@@ -348,6 +348,7 @@ update everything that said Liwonde, make sure of the connection, remove every t
 - DONE (committed; push after the live check-in proves the server uses the new DB): mailer no longer borrows a hotel DB's email_settings; docs/guide/.env.example updated.
   Push only after the server .env is switched (else live mail stops).
 - Scripts used (scratchpad, not in git): dbmove.php backup | copy [--replace] | verify (OLD read-only).
+- 2026-12-01 13:38: owner switched the server .env; re-copied (identical), and Liwonde's next check-in (13:38:40) landed in the NEW DB only: LIVE ON THE NEW DB. Earlier, 13:25 (DB clock): Liwonde's live check-in landed in the OLD DB (437 rows vs 435 in NEW): the server .env is NOT switched yet. Nothing pushed, nothing dropped.
 - NEXT: (1) owner: server `msp-control-panel/.env` -> new DB_NAME/USER/PASS + SMTP_* (same as laptop), remove
   MAIL_SETTINGS_FROM_DB. (2) re-copy `copy --replace` right after (check-ins written to OLD since the copy), verify,
   push. (3) owner confirms -> DROP the 22 cp_ tables from `p601229_hotels` (hotel tables untouched). Hotel code keeps
