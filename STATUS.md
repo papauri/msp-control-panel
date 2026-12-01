@@ -352,7 +352,15 @@ everything that said Liwonde, make sure of the connection, remove every trace in
 - LATER: the server `.env` should have SMTP_* filled and no MAIL_SETTINGS_FROM_DB line (owner said it is updated; check
   Settings > email shows `settings from env` and send a test email). Copy scripts lived in the session scratchpad only.
 
-## IN PROGRESS 2026-12-01 (ClaudeWorkOne): SIGNING KEY LOST ON THE SERVER -> new key (owner chose option 2)
+## RESOLVED 2026-12-02 (ClaudeWorkOne): SIGNING KEY LOST ON THE SERVER -> new key (owner chose option 2)
+- RESOLVED: cause of the post-key silence was the ADDRESS: hotels' LICENCE_URL pointed at an old temp panel host
+  (vivacious-azure-beagle…cpanel.site) while the panel with the new key was at beautiful-magenta-anteater…cpanel.site.
+  OWNER 2026-12-02: panel now has a permanent address https://licence.promanaged-it.com (subdomain, AutoSSL, APP_URL
+  set, panel_base_url saved on sign-in 19:48 DB clock); both hotels' server LICENCE_URL =
+  https://licence.promanaged-it.com/api/licence.php. Check-ins 19:51 DB clock: Liwonde (2) active, Rosalyn's (1) active.
+  The laptop copies of the hotel .env files still name the old host (local only, not changed).
+- STILL OWNER: steps (4)-(6) below; "Email me the signing key" for the offline copy; keep the old temp host about a
+  week, then remove it. Offered, not ordered: hotels follow a signed panel address in the licence answer.
 - What happened: the owner replaced the server panel folder with a copy of the laptop files (afternoon 2026-12-01).
   keys/ is git-ignored and was never on the laptop, so keys/licence-private.pem is gone from the server. Last proof it
   worked: admin sign-in 12:15, hotel check-ins 13:41 (DB clock). Since then every 6-digit code fails (secret sealed with
