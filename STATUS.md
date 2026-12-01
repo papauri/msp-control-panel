@@ -337,23 +337,20 @@ in each business (bank / mobile-money / email / site address), "virus definition
   (no IP sent outside); a Security page with the daily sign-off.
 - Note: `scripts/tests/security_test.php` already exists (another suite): pick a different name for new tests.
 
-## In progress 2026-12-01 (ClaudeWorkOne): DB move to p601229_msp_control_panel (owner 2026-12-01)
-**Owner asked:** move the panel's DB from the temporary Liwonde DB (`p601229_hotels`) to `p601229_msp_control_panel`,
-update everything that said Liwonde, make sure of the connection, remove every trace in Liwonde; mail settings from Liwonde.
-- DONE (laptop .env, backup in `storage/env-backups/`): DB_NAME = new DB (owner set user + password); SMTP_* copied from
-  Liwonde's `email_settings` (decrypted, never printed), MAIL_SETTINGS_FROM_DB=0. SMTP login OK (465 ssl). Connection OK.
-- DONE: pre-move file `storage/db-move/cp-old-20261201-124858.sql` (22 tables, export of OLD). Copy OLD -> NEW: 22 tables,
-  805 rows, row counts + CHECKSUM TABLE identical. `php scripts/move-check.php --smtp`: all OK except the signing key path
-  (server path; expected on the laptop). Fixed: move-check's SMTP step never loaded app/mailer.php (always "failed").
-- DONE (committed; push after the live check-in proves the server uses the new DB): mailer no longer borrows a hotel DB's email_settings; docs/guide/.env.example updated.
-  Push only after the server .env is switched (else live mail stops).
-- Scripts used (scratchpad, not in git): dbmove.php backup | copy [--replace] | verify (OLD read-only).
-- 2026-12-01 13:38: owner switched the server .env; re-copied (identical), and Liwonde's next check-in (13:38:40) landed in the NEW DB only: LIVE ON THE NEW DB. Earlier, 13:25 (DB clock): Liwonde's live check-in landed in the OLD DB (437 rows vs 435 in NEW): the server .env is NOT switched yet. Nothing pushed, nothing dropped.
-- NEXT: (1) owner: server `msp-control-panel/.env` -> new DB_NAME/USER/PASS + SMTP_* (same as laptop), remove
-  MAIL_SETTINGS_FROM_DB. (2) re-copy `copy --replace` right after (check-ins written to OLD since the copy), verify,
-  push. (3) owner confirms -> DROP the 22 cp_ tables from `p601229_hotels` (hotel tables untouched). Hotel code keeps
-  its cp_ skip in backups/restores (stops old backups recreating cp_ tables in Liwonde).
-- Lifetime feature: plan written (`.claude/LIFETIME_PLAN.md`); spec-check waits until the move is finished (016 goes to the new DB).
+## Shipped 2026-12-01 (ClaudeWorkOne): panel on its own database p601229_msp_control_panel (owner 2026-12-01)
+**Owner asked:** move the panel DB from the temporary Liwonde DB (`p601229_hotels`) to `p601229_msp_control_panel`, update
+everything that said Liwonde, make sure of the connection, remove every trace in Liwonde; mail settings from Liwonde.
+- LIVE on the new DB: owner switched the server `.env`; Liwonde check-in 13:38:40 landed in the new DB only.
+- Data: 22 cp_ tables copied (final copy 13:38, row counts + CHECKSUM TABLE identical). Pre-drop exports (git-ignored):
+  `storage/db-move/cp-old-20261201-124858.sql`, `-132919.sql`, `-133806.sql` (the last = final state of the old tables).
+- Liwonde: the 22 cp_ tables DROPPED from `p601229_hotels` with the owner OK (199 -> 177 tables, no hotel table touched,
+  no hotel foreign keys to them). Hotel code keeps its cp_ skip in backups/restores, so an old Liwonde backup can never
+  put cp_ tables back.
+- Mail: SMTP_* in `.env` (copied from Liwonde email_settings, never printed); SMTP login OK (465 ssl). The fallback that
+  borrowed a hotel DB's email_settings is removed (`5f37564`). move-check `--smtp` fixed (it never loaded the mailer).
+- Laptop `.env` backup before the edit: `storage/env-backups/.env.bak-20261201-move`.
+- LATER: the server `.env` should have SMTP_* filled and no MAIL_SETTINGS_FROM_DB line (owner said it is updated; check
+  Settings > email shows `settings from env` and send a test email). Copy scripts lived in the session scratchpad only.
 
 ## In progress 2026-12-01 (ClaudeWorkOne): lifetime licence type + HMS saved items (FEATURE, owner 2026-12-01)
 **Owner asked:** "build a proper lifetime licence type, not just for Rosalyn's, any business. Add more saved items for our
