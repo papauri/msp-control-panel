@@ -131,7 +131,17 @@ t_eq('settings errors', 3, count($err));
 t_eq('parse emails', ['a@b.com', 'c@d.org'], billing_parse_emails("a@b.com, c@d.org;A@B.com\n"));
 t_eq('bad emails', ['nope'], billing_parse_emails('a@b.com nope', true));
 t_eq('lines', ['Offaly,', 'Ireland'], billing_lines("Offaly,\r\n\r\nIreland\n"));
-t_eq('defaults complete (Part 3 adds 6 trial and plan keys)', 26, count(billing_setting_defaults()));
+t_eq('defaults complete (Part 3 adds 6 trial and plan keys, 2026-12-01 always_cc)', 27, count(billing_setting_defaults()));
+[$err, $c] = billing_settings_validate(['always_cc' => " me@pm.test;Me@PM.test\nboss@pm.test "]);
+t_eq('always cc: valid list tidied', [[], 'me@pm.test, boss@pm.test'], [$err, $c['always_cc']]);
+[$err] = billing_settings_validate(['always_cc' => 'me@pm.test, nope']);
+t_eq('always cc: invalid address refused', ['Always copy to: not a valid email address: nope'], $err);
+[$err] = billing_settings_validate(['always_cc' => implode(',', array_map(static fn($i) => "a$i@x.com", range(1, 11)))]);
+t_eq('always cc: at most 10', ['Always copy to: at most 10 addresses.'], $err);
+[$err, $c] = billing_settings_validate(['always_cc' => '']);
+t_eq('always cc: empty allowed', [[], ''], [$err, $c['always_cc']]);
+t_eq('cc merge: order kept, case-insensitive, never a To address', ['a@x.com', 'm@y.com'],
+    billing_cc_merge(['a@x.com', 'A@X.com'], ['t@x.com'], ['T@x.com', 'm@y.com']));
 
 // Lifetime licence (LIFETIME_PLAN.md R1-R3, R8, R9)
 t_ok('lifetime date passes tenant_valid_date', tenant_valid_date(BILLING_LIFETIME_UNTIL));

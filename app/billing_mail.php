@@ -61,8 +61,10 @@ function billing_mail_days_past_due(string $due, string $today): int
 /**
  * Default recipients. Pure. The client's email + cc first; a row without a client (older documents) falls back to the
  * business's billing_email + cc_emails, then to the document's customer_email. $opts to / cc override.
+ * $alwaysCc (Settings "Always copy to", owner 2026-12-01) joins the default copy list. When $opts has a 'cc' key (a Send
+ * form, which shows those addresses already filled in and lets the owner remove them) that list is used as it is.
  */
-function billing_mail_recipients(?array $client, ?array $tenant, ?array $doc, array $opts): array
+function billing_mail_recipients(?array $client, ?array $tenant, ?array $doc, array $opts, array $alwaysCc = []): array
 {
     $to = [];
     $cc = [];
@@ -84,8 +86,19 @@ function billing_mail_recipients(?array $client, ?array $tenant, ?array $doc, ar
     }
     if (array_key_exists('cc', $opts)) {
         $cc = mail_split($opts['cc'] ?? '');
+    } else {
+        $cc = array_merge($cc, mail_split($alwaysCc));
     }
-    return [$to, array_values(array_udiff($cc, $to, 'strcasecmp'))];
+    // No duplicates (case-insensitive) and never an address that is already in To; order kept.
+    $skip = array_map('strtolower', $to);
+    $out = [];
+    foreach ($cc as $a) {
+        $k = strtolower($a);
+        if (!in_array($k, $skip, true) && !isset($out[$k])) {
+            $out[$k] = $a;
+        }
+    }
+    return [$to, array_values($out)];
 }
 
 /**
@@ -592,7 +605,7 @@ function billing_mail_build(PDO $pdo, string $kind, int $id, array $opts, bool $
     }
 
     $out['client_id'] = $client ? (int)$client['id'] : null;
-    [$out['to'], $out['cc']] = billing_mail_recipients($client, $tenant, $doc, $opts);
+    [$out['to'], $out['cc']] = billing_mail_recipients($client, $tenant, $doc, $opts, billing_always_cc());
     $out['ok'] = true;
     $out['subject'] = $mail['subject'];
     $out['html'] = $mail['html'];

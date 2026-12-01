@@ -247,7 +247,7 @@ $sum = client_summary($pdo, $cid);
 $docs = client_documents($pdo, $cid);
 $payments = client_payments($pdo, $cid);
 $schedules = recurring_list($pdo, $cid);
-[$toList, $ccList] = client_recipients($client);
+[$toList, $ccList] = client_recipients($client, null, billing_always_cc()); // + Settings "Always copy to"
 $defTo = implode(', ', $toList);
 $defCc = implode(', ', $ccList);
 $methods = billing_payment_methods();
@@ -392,7 +392,7 @@ if (!$payments) {
             . '<details><summary>Send receipt</summary><form method="post" action="client.php?id=' . $cid . '" class="spaced">' . $hidden
             . '<input type="hidden" name="action" value="receipt_send"><input type="hidden" name="payment_id" value="' . (int)$p['id'] . '">'
             . '<label>To<input type="text" name="to" required maxlength="500" value="' . e($defTo) . '"></label>'
-            . '<label>Copy to<input type="text" name="cc" maxlength="500" value="' . e($defCc) . '"></label>'
+            . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($defCc) . '"></label>'
             . '<button type="submit">Send receipt</button></form></details></td></tr>';
     }
     echo '</tbody></table></div>';

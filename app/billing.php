@@ -145,6 +145,8 @@ function billing_setting_defaults(): array
             . "Account Numbers: 9100006400512\n----------------------------------\n"
             . 'Please contact us for more information about payment options.',
         'email_signature' => "John Paul\nProManaged IT\ninfo@promanaged-it.com",
+        // Owner 2026-12-01: addresses copied (CC) on every email the panel sends to a client (billing_always_cc).
+        'always_cc' => '',
         'reminder_days' => '3,0,7,14',
         'auto_reminders' => '1',
         'brand_color' => '#D40000',
@@ -204,7 +206,8 @@ function billing_settings_validate(array $in): array
     $err = [];
     $clean = [];
     $defaults = billing_setting_defaults();
-    $limits = ['payment_details' => 4000, 'company_address' => 1000, 'company_emails' => 1000, 'email_signature' => 1000, 'thank_you' => 500];
+    $limits = ['payment_details' => 4000, 'company_address' => 1000, 'company_emails' => 1000, 'email_signature' => 1000, 'thank_you' => 500,
+        'always_cc' => 1000];
     foreach ($defaults as $k => $d) {
         if (!array_key_exists($k, $in)) {
             continue;
@@ -220,6 +223,17 @@ function billing_settings_validate(array $in): array
         foreach (billing_parse_emails($clean['company_emails'], true) as $bad) {
             $err[] = 'Not a valid email address: ' . $bad;
         }
+    }
+    if (isset($clean['always_cc'])) {
+        $bad = billing_parse_emails($clean['always_cc'], true);
+        foreach ($bad as $b) {
+            $err[] = 'Always copy to: not a valid email address: ' . $b;
+        }
+        $good = billing_parse_emails($clean['always_cc']);
+        if (!$bad && count($good) > 10) {
+            $err[] = 'Always copy to: at most 10 addresses.';
+        }
+        $clean['always_cc'] = implode(', ', $good); // one tidy list: "a@x.com, b@y.com"
     }
     if (isset($clean['company_website']) && $clean['company_website'] !== ''
         && !preg_match('#^https?://[^\s/$.?\#].[^\s]*$#i', $clean['company_website'])) {
@@ -351,6 +365,31 @@ function billing_parse_emails(string $text, bool $invalidOnly = false): array
         }
     }
     return $invalidOnly ? $bad : array_values($ok);
+}
+
+/** The "Always copy to" addresses from Settings (owner 2026-12-01), as a list. */
+function billing_always_cc(): array
+{
+    return array_values(billing_parse_emails(billing_setting('always_cc')));
+}
+
+/**
+ * Pure. $cc plus $extra, without duplicates (case-insensitive) and without any address already in $to.
+ * Keeps the order: the existing copy-to addresses first, then the extra ones.
+ */
+function billing_cc_merge(array $cc, array $to, array $extra): array
+{
+    $skip = array_map('strtolower', array_map('trim', $to));
+    $out = [];
+    foreach (array_merge($cc, $extra) as $a) {
+        $a = trim((string)$a);
+        $k = strtolower($a);
+        if ($a === '' || in_array($k, $skip, true) || isset($out[$k])) {
+            continue;
+        }
+        $out[$k] = $a;
+    }
+    return array_values($out);
 }
 
 function billing_company(): array

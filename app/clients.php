@@ -430,13 +430,14 @@ function client_options(PDO $pdo, int $includeId = 0): array
  * Pure. Who an email about a document goes to: the client's email (+ its copy-to list); the document's printed
  * customer email only when the client has none. Returns [to, cc] (arrays of addresses).
  */
-function client_recipients(?array $client, ?array $doc = null): array
+function client_recipients(?array $client, ?array $doc = null, array $alwaysCc = []): array
 {
     $to = billing_parse_emails((string)($client['email'] ?? ''));
     if (!$to && $doc) {
         $to = billing_parse_emails((string)($doc['customer_email'] ?? ''));
     }
-    $cc = array_values(array_filter(billing_parse_emails((string)($client['cc_emails'] ?? '')),
-        static fn($e) => !in_array(strtolower($e), array_map('strtolower', $to), true)));
+    // The client's copy-to list, then $alwaysCc (Settings "Always copy to", owner 2026-12-01: the pages pass
+    // billing_always_cc()); never an address already in To.
+    $cc = billing_cc_merge(array_values(billing_parse_emails((string)($client['cc_emails'] ?? ''))), array_values($to), $alwaysCc);
     return [$to, $cc];
 }

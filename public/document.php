@@ -630,7 +630,7 @@ function doc_totals_html(array $doc): string
 if (!$isNew) {
     $hidden = csrf_field() . '<input type="hidden" name="id" value="' . (int)$doc['id'] . '">';
     // Recipients: the client's email and copy-to list; the printed customer email only when the client has none.
-    [$toList, $ccList] = client_recipients($client, $doc);
+    [$toList, $ccList] = client_recipients($client, $doc, billing_always_cc()); // + Settings "Always copy to"
     $defTo = implode(', ', $toList);
     $defCc = implode(', ', $ccList);
     $canSend = !in_array($doc['status'], ['void', 'converted'], true);
@@ -640,7 +640,7 @@ if (!$isNew) {
             . '<p class="muted">Sends a branded email with the ' . e(strtolower($label)) . ' attached as a PDF. Sending a draft marks it as sent.</p>'
             . '<form method="post" action="document.php?id=' . (int)$doc['id'] . '">' . $hidden
             . '<label>To<small class="hint">Separate several with commas</small><input type="text" name="to" required maxlength="500" value="' . e($defTo) . '"></label>'
-            . '<label>Copy to<input type="text" name="cc" maxlength="500" value="' . e($defCc) . '"></label>'
+            . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($defCc) . '"></label>'
             . '<label>Personal note<small class="hint">Shown at the top of the email</small><textarea name="message" rows="3" maxlength="2000"></textarea></label>'
             . '<button type="submit" name="action" value="send">Send ' . e(strtolower($label)) . '</button>'
             . ($canRemind ? ' <button type="submit" name="action" value="reminder" class="secondary">Send reminder</button>' : '')
@@ -716,7 +716,7 @@ if (!$isNew) {
                     . '<details><summary>Send receipt</summary><form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="spaced">' . $hidden
                     . '<input type="hidden" name="action" value="receipt_send"><input type="hidden" name="payment_id" value="' . (int)$p['id'] . '">'
                     . '<label>To<input type="text" name="to" required maxlength="500" value="' . e($defTo) . '"></label>'
-                    . '<label>Copy to<input type="text" name="cc" maxlength="500" value="' . e($defCc) . '"></label>'
+                    . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($defCc) . '"></label>'
                     . '<button type="submit">Send receipt</button></form></details>' . $fix . '</td></tr>';
             }
             echo '</tbody></table></div></section>';

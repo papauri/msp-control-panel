@@ -94,6 +94,19 @@ t_eq('days overdue across year', 7, billing_mail_days_past_due('2025-12-28', '20
 t_eq('recipients: billing + cc', [['b@x.com'], ['c@x.com']], billing_mail_recipients(null, ['billing_email' => 'b@x.com', 'cc_emails' => 'c@x.com, B@x.com'], null, []));
 t_eq('recipients: prospect', [['p@y.com'], []], billing_mail_recipients(null, null, ['customer_email' => 'p@y.com'], []));
 t_eq('recipients: override', [['o@z.com'], ['k@z.com']], billing_mail_recipients(null, ['billing_email' => 'b@x.com', 'cc_emails' => 'c@x.com'], null, ['to' => 'o@z.com', 'cc' => ['k@z.com']]));
+// Always copy to (owner 2026-12-01): added to automatic emails; a Send form's own copy list is used as it is.
+t_eq('always cc: joins the default copy list', [['b@x.com'], ['c@x.com', 'me@pm.test']],
+    billing_mail_recipients(null, ['billing_email' => 'b@x.com', 'cc_emails' => 'c@x.com'], null, [], ['me@pm.test']));
+t_eq('always cc: no duplicates (first spelling kept), never the To address', [['b@x.com'], ['c@x.com', 'ME@pm.test']],
+    billing_mail_recipients(null, ['billing_email' => 'b@x.com', 'cc_emails' => 'c@x.com'], null, [], ['ME@pm.test', 'C@x.com', 'B@x.com', 'me@pm.test']));
+t_eq('always cc: with no client copy list', [['p@y.com'], ['me@pm.test']],
+    billing_mail_recipients(null, null, ['customer_email' => 'p@y.com'], [], ['me@pm.test']));
+t_eq('always cc: a Send form list is used as it is (removed for this email)', [['o@z.com'], ['k@z.com']],
+    billing_mail_recipients(null, ['billing_email' => 'b@x.com'], null, ['to' => 'o@z.com', 'cc' => ['k@z.com']], ['me@pm.test']));
+t_eq('always cc: empty Send form copy list sends no copy', [['o@z.com'], []],
+    billing_mail_recipients(null, ['billing_email' => 'b@x.com'], null, ['to' => 'o@z.com', 'cc' => []], ['me@pm.test']));
+t_eq('always cc: invalid extra address is dropped', [['b@x.com'], []],
+    billing_mail_recipients(null, ['billing_email' => 'b@x.com'], null, [], ['not-an-email']));
 t_eq('recipients: client wins', [['grace@acme.test'], ['books@acme.test']],
     billing_mail_recipients($client, ['billing_email' => 'b@x.com', 'cc_emails' => 'c@x.com'], ['customer_email' => 'p@y.com'], []));
 t_eq('recipients: client without email falls back to tenant', [['b@x.com'], ['c@x.com']],

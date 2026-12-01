@@ -352,6 +352,15 @@ everything that said Liwonde, make sure of the connection, remove every trace in
 - LATER: the server `.env` should have SMTP_* filled and no MAIL_SETTINGS_FROM_DB line (owner said it is updated; check
   Settings > email shows `settings from env` and send a test email). Copy scripts lived in the session scratchpad only.
 
+## Shipped 2026-12-01 (ClaudeWorkOne): Always copy to (CC) on client emails (FEATURE, owner 2026-12-01)
+- Settings > Email copies > "Always copy to (CC)" (setting `always_cc`, max 10 valid addresses, no migration). Added to every
+  email sent to a client: automatic ones (thank-yous, reminders, recurring, trial emails, Outbox) through
+  `billing_mail_recipients(..., billing_always_cc())`; Send forms (document, statement, client receipt) show them pre-filled
+  in "Copy to" (client_recipients) so they can be removed for one email. Never duplicated, never the To address.
+  MAIL_TEST_TO still sends only to the test address. Not added to: Settings test email, maintenance notices, password resets.
+- reviewer-critical PASS; pure suites 0 failed (billing 142, email 266). "Copy to" boxes widened to 1500 characters.
+- LATER: confirm with the owner that maintenance notices to hotel staff should NOT get the copy (by design today).
+
 ## Shipped 2026-12-01 (ClaudeWorkOne): lifetime licence type + HMS saved items (FEATURE, owner 2026-12-01)
 **Owner asked:** "build a proper lifetime licence type, not just for Rosalyn's, any business. Add more saved items for our
 HMS. For Rosalyn's I am charging MWK4,000,000 for the whole system, so make the item detailed."

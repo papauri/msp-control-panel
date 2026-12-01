@@ -126,6 +126,11 @@ echo '<form method="post" action="settings.php">' . csrf_field() . '<input type=
     . '</div><p class="muted">A trial sets paid until to its last day; after it the business gets the grace and view-only days above, then the staff area pauses '
     . '(data is never deleted). Reminder days: for example <code>7,3,1</code> emails 7, 3 and 1 days before the end. Converting a trial restores the normal days. '
     . 'The annual discount is shown as a discount line when a monthly plan is billed once a year. Which trial emails go out is set on <a href="automations.php">Automations</a>.</p></section>'
+    . '<section class="card" id="always-cc"><h2>Email copies</h2>'
+    . $text('always_cc', 'Always copy to (CC)', 1000)
+    . '<p class="muted">These addresses get a copy of every email sent to a client: quotations, invoices, reminders, receipts, statements and the automatic emails. '
+    . 'Separate several with commas (at most 10). On each Send form they are already filled in under "Copy to", so you can remove them for that one email. '
+    . 'Leave empty for no extra copies.</p></section>'
     . '<section class="card"><h2>Email signature</h2>' . $area('email_signature', 'Signature (under every email)', 4, 1000) . '</section>'
     . '<p><button type="submit">Save settings</button></p></form>';
 
