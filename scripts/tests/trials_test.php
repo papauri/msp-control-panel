@@ -248,6 +248,71 @@ t_eq('licence back: a later payment moved it on, months off now', '2027-01-31', 
 t_eq('licence back: never before where it started', '2026-11-30', billing_licence_back_until('2027-01-15', '2026-11-30', '2026-12-31', 3)[0]);
 $lb = billing_licence_back_until('2026-12-10', '2026-11-30', '2026-12-31', 1);
 t_ok('licence back: already moved back by hand, left as it is', $lb[0] === '2026-12-10' && strpos($lb[1], 'by hand') !== false);
+
+// ---------------------------------------------------------------- lifetime take-back (LIFETIME_PLAN.md R4/R5)
+$lt = ['id' => 5, 'paid_until' => '2100-12-31', 'lifetime_at' => '2026-12-01 10:00:00', 'lifetime_before' => '2026-11-30', 'lifetime_payment_id' => 50];
+$gp = ['id' => 50, 'lifetime' => 1, 'months' => 0, 'paid_until_before' => '2026-11-30', 'paid_until_after' => '2100-12-31', 'licence_back_at' => null];
+$b = billing_lifetime_back($lt, $gp);
+t_eq('R4: granting payment back: paid until = lifetime_before, cleared, back', ['2026-11-30', null, true, true],
+    [$b['paid_until'], $b['lifetime_before'], $b['clear'], $b['back']]);
+t_ok('R4: words say paused schedules stay paused', strpos($b['words'], 'Licence schedules paused when it became lifetime stay paused.') !== false
+    && strpos($b['words'], '30/11/2026') !== false);
+$ended = ['paid_until' => '2027-01-31', 'lifetime_at' => null, 'lifetime_before' => null, 'lifetime_payment_id' => null] + $lt;
+$b = billing_lifetime_back($ended, $gp);
+t_eq('End lifetime by hand, then refund: no change, not marked back', [null, null, false, false], [$b['paid_until'], $b['lifetime_before'], $b['clear'], $b['back']]);
+t_ok('... and the words say so', strpos($b['words'], 'already ended or replaced') !== false);
+$b = billing_lifetime_back(['lifetime_payment_id' => 60] + $lt, $gp);
+t_eq('re-granted by another payment: no change', [null, false, false], [$b['paid_until'], $b['clear'], $b['back']]);
+$b = billing_lifetime_back(['lifetime_payment_id' => null] + $lt, $gp);
+t_eq('made lifetime again by hand (no payment id): no change', [null, false, false], [$b['paid_until'], $b['clear'], $b['back']]);
+$b = billing_lifetime_back($lt, ['licence_back_at' => '2026-12-02 09:00:00'] + $gp);
+t_eq('double take-back: nothing the second time', ['paid_until' => null, 'lifetime_before' => null, 'clear' => false, 'back' => false, 'words' => ''], $b);
+$b = billing_lifetime_back(['lifetime_before' => null] + $lt, $gp);
+t_eq('R4 with lifetime_before missing: no change, not back', [null, false, false], [$b['paid_until'], $b['clear'], $b['back']]);
+t_ok('... words say check the business page', strpos($b['words'], 'check the business page') !== false);
+// R5: an older 3-month payment voided while lifetime
+$mp = ['id' => 40, 'lifetime' => 0, 'months' => 3, 'paid_until_before' => '2027-06-30', 'paid_until_after' => '2027-09-30', 'licence_back_at' => null];
+$lt2 = ['lifetime_before' => '2027-09-30'] + $lt;
+$b = billing_lifetime_back($lt2, $mp);
+t_eq('R5: paid until kept, lifetime_before lowered by its months, back', [null, '2027-06-30', false, true], [$b['paid_until'], $b['lifetime_before'], $b['clear'], $b['back']]);
+t_ok('R5 words', strpos($b['words'], 'If lifetime ends, paid until goes back to 30/06/2027 (was 30/09/2027).') !== false);
+// PAIR: then the granting payment is taken back: the lowered date, not the payment's paid_until_before
+$b2 = billing_lifetime_back(['lifetime_before' => $b['lifetime_before']] + $lt2, ['paid_until_before' => '2027-09-30'] + $gp);
+t_eq('PAIR: take back the grant after R5 -> 2027-06-30', '2027-06-30', $b2['paid_until']);
+t_eq('R5 the same payment again: nothing', false, billing_lifetime_back($lt2, ['licence_back_at' => '2026-12-02 09:00:00'] + $mp)['back']);
+$b = billing_lifetime_back(['lifetime_before' => null] + $lt, $mp);
+t_eq('R5 with lifetime_before NULL: no change, not back', [null, null, false], [$b['paid_until'], $b['lifetime_before'], $b['back']]);
+t_ok('... words say check the business page', strpos($b['words'], 'check the business page') !== false);
+t_eq('a months payment on a normal business is not this helper\'s', false, billing_lifetime_back($ended, $mp)['back']);
+
+// ---------------------------------------------------------------- lifetime: schedules and trials (R6, R10)
+$sch = static fn(int $ext, array $lines, int $active = 1) => ['extend_months' => $ext, 'is_active' => $active, 'items_json' => json_encode($lines)];
+$fixed = [['item' => 'Licence', 'qty' => 1, 'unit_price' => 100, 'follow' => '']];
+$feeLine = [['item' => 'Monthly fee', 'qty' => 1, 'unit_price' => 100, 'follow' => 'monthly_fee']];
+$support = [['item' => 'Support', 'qty' => 1, 'unit_price' => 100, 'follow' => 'plan'], ['item' => 'Hosting', 'qty' => 1, 'unit_price' => 50]];
+t_ok('licence schedule: extend 1 + fixed line', recurring_is_licence($sch(1, $fixed)));
+t_ok('licence schedule: extend 0 + monthly_fee line', recurring_is_licence($sch(0, $feeLine)));
+t_ok('not a licence schedule: support/hosting', !recurring_is_licence($sch(0, $support)));
+t_ok('not a licence schedule: bad items_json', !recurring_is_licence(['extend_months' => 0, 'items_json' => '{bad']));
+$ltT = ['lifetime_at' => '2026-12-01 10:00:00'];
+t_ok('lifetime: active extend schedule refused', recurring_lifetime_problem($sch(1, $fixed), $ltT) !== '');
+t_ok('lifetime: active monthly_fee schedule refused', recurring_lifetime_problem($sch(0, $feeLine), $ltT) !== '');
+t_eq('lifetime: a paused one may be saved', '', recurring_lifetime_problem($sch(1, $fixed, 0), $ltT));
+t_eq('lifetime: support schedule carries on', '', recurring_lifetime_problem($sch(0, $support), $ltT));
+t_eq('normal business: allowed', '', recurring_lifetime_problem($sch(1, $fixed), ['lifetime_at' => null]));
+t_eq('no business: allowed', '', recurring_lifetime_problem($sch(1, $fixed), null));
+t_eq('flags in the schedule tables', ['Lifetime licence: licence fee not billed', 'Paused (lifetime licence)', '', ''],
+    [recurring_lifetime_flag($sch(1, $fixed) + ['tenant_lifetime_at' => '2026-12-01']), recurring_lifetime_flag($sch(0, $feeLine, 0) + ['tenant_lifetime_at' => '2026-12-01']),
+     recurring_lifetime_flag($sch(0, $support) + ['tenant_lifetime_at' => '2026-12-01']), recurring_lifetime_flag($sch(1, $fixed))]);
+$pz = new ReflectionFunction('recurring_pause_licence');
+$pzSrc = implode('', array_slice(file($pz->getFileName()), $pz->getStartLine() - 1, $pz->getEndLine() - $pz->getStartLine() + 1));
+t_ok('R10 pause uses the same test (recurring_is_licence) on active rows, locked', strpos($pzSrc, 'if (!recurring_is_licence($r))') !== false
+    && strpos($pzSrc, 'is_active = 1 FOR UPDATE') !== false);
+$ltTrial = ['trial_started' => '2026-11-01', 'trial_until' => '2026-12-15', 'trial_converted_at' => null, 'lifetime_at' => '2026-12-01 10:00:00', 'paid_until' => '2100-12-31'];
+t_eq('trial restart / convert / extend / end refused on lifetime', array_fill(0, 4, 'This business has a lifetime licence.'),
+    [trial_restart_error(['trial_until' => null, 'trial_converted_at' => null] + $ltTrial), trial_change_error($ltTrial, 'convert', '2026-12-02'),
+     trial_change_error($ltTrial, 'add', '2026-12-02'), trial_change_error($ltTrial, 'end', '2026-12-02')]);
+t_eq('trial restart still allowed for a normal business', '', trial_restart_error(['trial_until' => null, 'trial_converted_at' => null, 'lifetime_at' => null]));
 $stm = billing_statement_build([['id' => 1, 'number' => 'INV-1', 'issue_date' => '2026-11-01', 'total' => '100000.00']],
     [['id' => 7, 'document_id' => 1, 'created_at' => '2026-11-02 10:00:00', 'reference' => 'T1', 'amount' => '100000.00', 'method' => 'bank_transfer', 'voided_at' => null],
      ['id' => 8, 'document_id' => 1, 'created_at' => '2026-11-03 10:00:00', 'reference' => 'R1', 'amount' => '-30000.00', 'method' => 'bank_transfer', 'voided_at' => null],

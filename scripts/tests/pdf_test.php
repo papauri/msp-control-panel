@@ -118,7 +118,50 @@ $vat['total'] = round(602000 + $vat['tax'], 2);
 $vat['balance'] = $vat['total'];
 $vat['notes'] = 'Hosting renews monthly; domains renew every two years.';
 
+// Lifetime licence (LIFETIME_PLAN.md task 8): the real saved item 1 from migrations/016_lifetime.sql (1881 characters).
+$sql016 = (string)file_get_contents($root . '/migrations/016_lifetime.sql');
+t_ok('016 item 1 description found', (bool)preg_match("/'Hotel Management System - Full system, lifetime licence \\(once-off\\)',\\s*'([^']*)'/", $sql016, $m016));
+$fullDesc = str_replace("\r\n", "\n", $m016[1] ?? '');
+t_ok('item 1 description is the long one', mb_strlen($fullDesc) > 1800);
+$lifeQuote = $quote;
+$lifeQuote['number'] = 'Q-1002';
+$lifeQuote['lifetime'] = 1;
+$lifeQuote['notes'] = '';
+$lifeQuote['items'] = [item(1, 1, 'Hotel Management System - Full system, lifetime licence (once-off)', $fullDesc, 4000000)];
+$lifeQuote['subtotal'] = $lifeQuote['total'] = $lifeQuote['balance'] = 4000000.00;
+
+// pdf__fit_text: the part that fits + the rest is the whole text; the part is never taller than the room.
+$fp = pdf__new('Quotation', 'T-1', $company);
+$fp->SetFont('helvetica', '', 9.5);
+$fp->setCellPaddings(1.6, 1.4, 1.6, 1.0);
+[$fit, $rest] = pdf__fit_text($fp, 68.5, $fullDesc, 100.0);
+t_ok('fit + rest = the text', $fit . $rest === $fullDesc);
+t_ok('fit is not empty and not all of it', $fit !== '' && $rest !== '');
+t_ok('fit height <= the room', $fp->getStringHeight(68.5, ltrim($fit)) <= 100.0);
+t_ok('fit cut between words (rest starts with a space or line break)', (bool)preg_match('/^\s/', $rest));
+t_eq('a short text fits whole', ['Short', ''], pdf__fit_text($fp, 68.5, 'Short', 50.0));
+t_eq('nothing fits in 1 mm', ['', 'Two words'], pdf__fit_text($fp, 68.5, 'Two words', 1.0));
+$huge = $fullDesc . "\n\n" . $fullDesc . "\n\n" . $fullDesc; // taller than two pages
+$parts = [];
+$left = $huge;
+for ($guard = 0; $left !== '' && $guard < 20; $guard++) {
+    [$f, $left] = pdf__fit_text($fp, 68.5, $left, 250.0);
+    $parts[] = $f;
+}
+t_ok('a text taller than two pages splits into 3+ parts', count($parts) >= 3);
+t_eq('the parts joined are the text', $huge, implode('', $parts));
+t_ok('each part <= the room', !array_filter($parts, static fn($pt) => $fp->getStringHeight(68.5, ltrim($pt)) > 250.0));
+t_eq('lifetime line: invoice', 'When this invoice is paid in full, the licence becomes a lifetime licence (software only).', pdf_lifetime_line(['kind' => 'invoice', 'lifetime' => 1]));
+t_ok('lifetime line: quote says the resulting invoice', strpos(pdf_lifetime_line(['kind' => 'quote', 'lifetime' => '1']), 'resulting invoice') !== false);
+t_eq('lifetime line: none for other documents', '', pdf_lifetime_line(['kind' => 'invoice', 'lifetime' => 0]));
+$lifeBytes = pdf_document($lifeQuote, $company);
+$hugeQuote = $lifeQuote;
+$hugeQuote['number'] = 'Q-1003';
+$hugeQuote['items'] = [item(1, 1, 'Hotel Management System - Full system, lifetime licence (once-off)', $huge, 4000000)];
+
 $files = [
+    'sample-quote-lifetime.pdf' => [$lifeBytes, 2],
+    'sample-quote-lifetime-3x.pdf' => [pdf_document($hugeQuote, $company), 4], // 3 pages of description, then the totals and payment details
     'sample-invoice.pdf' => [pdf_document($invoice, $company), 1],
     'sample-invoice-vat.pdf' => [pdf_document($vat, $company), 1],
     'sample-invoice-long.pdf' => [pdf_document($long, $company), 2],

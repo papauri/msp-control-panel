@@ -80,8 +80,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pay = billing_payment($pdo, (int)$r['payment_id']);
             flash_set('ok', 'Payment recorded against invoice ' . $after['number'] . '.'
                 . ($r['paid_in_full'] ? ' It is now paid.' : ' Balance due: ' . billing_money($after['balance'], $after['currency']) . '.')
-                . ($pay && (int)$pay['months'] > 0 ? ' Licence extended: paid until is now ' . $pay['paid_until_after'] . '.' : ''));
-            if ($pay && (int)$pay['months'] > 0 && !empty($pay['tenant_id'])) {
+                . ($pay && (int)$pay['months'] > 0 ? ' Licence extended: paid until is now ' . $pay['paid_until_after'] . '.' : '')
+                . (($r['words'] ?? '') !== '' ? ' ' . $r['words'] : ''));
+            if ($pay && ((int)$pay['months'] > 0 || (int)($pay['lifetime'] ?? 0) === 1) && !empty($pay['tenant_id'])) {
                 header('Location: client.php?id=' . $postId . '#payments');
                 if (session_status() === PHP_SESSION_ACTIVE) {
                     session_write_close();
@@ -377,7 +378,8 @@ if (!$payments) {
             . '<td data-label="Amount" class="nw num">' . (!$isLive ? '<s>' : '') . e(billing_money((float)$p['amount'], (string)$p['currency'])) . (!$isLive ? '</s>' : '')
             . ($state !== '' ? '<br><span class="pill pill-' . (!$isLive ? 'suspended' : 'grace') . '">' . e($state) . '</span>' : '') . '</td>'
             . '<td data-label="For">' . ($p['document_id'] !== null ? '<a href="document.php?id=' . (int)$p['document_id'] . '">Invoice ' . e((string)$p['doc_number']) . '</a>'
-                : 'Licence' . ((int)$p['months'] > 0 ? ', ' . (int)$p['months'] . ' month' . ((int)$p['months'] === 1 ? '' : 's') : '')) . '</td>'
+                    . ((int)($p['lifetime'] ?? 0) === 1 ? ' (licence, lifetime)' : '')
+                : 'Licence' . ((int)($p['lifetime'] ?? 0) === 1 ? ', lifetime' : ((int)$p['months'] > 0 ? ', ' . (int)$p['months'] . ' month' . ((int)$p['months'] === 1 ? '' : 's') : ''))) . '</td>'
             . '<td data-label="Paid by">' . ($p['method'] ? e($methods[(string)$p['method']] ?? (string)$p['method']) : view_empty()) . '</td>'
             . '<td data-label="Reference">' . (($p['reference'] ?? '') !== '' ? e($p['reference']) : view_empty()) . '</td>';
         if (!$isLive || billing_payment_is_refund($p)) {
@@ -413,7 +415,8 @@ if (!$schedules) {
             . '<td data-label="Next invoice" class="nw">' . e(billing_date($r['next_date'])) . '</td>'
             . '<td data-label="Amount" class="nw num">' . e(billing_money($tot['subtotal'], $r['currency'])) . '</td>'
             . '<td data-label="Then">' . e($modes[$r['send_mode']] ?? $r['send_mode']) . '</td>'
-            . '<td data-label="Status">' . ((int)$r['is_active'] === 1 ? '<span class="pill pill-active">Active</span>' : '<span class="pill pill-suspended">Paused</span>') . '</td></tr>';
+            . '<td data-label="Status">' . ((int)$r['is_active'] === 1 ? '<span class="pill pill-active">Active</span>' : '<span class="pill pill-suspended">Paused</span>')
+                . (recurring_lifetime_flag($r) !== '' ? ' <span class="muted">' . e(recurring_lifetime_flag($r)) . '</span>' : '') . '</td></tr>';
     }
     echo '</tbody></table></div>';
 }

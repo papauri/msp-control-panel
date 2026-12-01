@@ -256,10 +256,69 @@ function recurring_items(array $r): array
     return is_array($items) ? array_values(array_filter($items, 'is_array')) : [];
 }
 
-// Schedules (with the client's name), optionally of one client; active first, soonest first.
+/**
+ * Pure. A licence schedule: it extends a licence by months, or a line follows the business's monthly (licence) fee.
+ * Support, hosting and add-on schedules are not. The one test for lifetime (R10 pause, recurring_lifetime_problem).
+ */
+function recurring_is_licence(array $r): bool
+{
+    if ((int)($r['extend_months'] ?? 0) > 0) {
+        return true;
+    }
+    foreach (recurring_items($r) as $it) {
+        if (($it['follow'] ?? '') === 'monthly_fee') {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Pure. '' or why schedule $r may not be active: a licence schedule of a business with a lifetime licence (R6). */
+function recurring_lifetime_problem(array $r, ?array $tenant): string
+{
+    if ($tenant && !empty($tenant['lifetime_at']) && (int)($r['is_active'] ?? 0) === 1 && recurring_is_licence($r)) {
+        return 'This business has a lifetime licence, so a licence schedule (extend by months, or a line that follows the monthly fee) cannot be active. '
+            . 'Save it paused, or bill support or hosting only.';
+    }
+    return '';
+}
+
+/** Pure. Status note for a schedule row from recurring_list (tenant_lifetime_at joined): '' when not a lifetime business's licence schedule. */
+function recurring_lifetime_flag(array $r): string
+{
+    if (empty($r['tenant_lifetime_at']) || !recurring_is_licence($r)) {
+        return '';
+    }
+    return (int)($r['is_active'] ?? 0) === 1 ? 'Lifetime licence: licence fee not billed' : 'Paused (lifetime licence)';
+}
+
+/**
+ * R10, inside the caller's transaction (the business locked): pauses business $tenantId's ACTIVE licence schedules
+ * (recurring_is_licence), each audited recurring_saved with _why $why. Returns the titles paused.
+ */
+function recurring_pause_licence(PDO $pdo, int $tenantId, int $adminId, string $why): array
+{
+    $st = $pdo->prepare('SELECT * FROM cp_recurring WHERE tenant_id = ? AND is_active = 1 FOR UPDATE');
+    $st->execute([$tenantId]);
+    $titles = [];
+    foreach ($st->fetchAll() as $r) {
+        if (!recurring_is_licence($r)) {
+            continue; // support / hosting carry on
+        }
+        $pdo->prepare('UPDATE cp_recurring SET is_active = 0 WHERE id = ?')->execute([(int)$r['id']]);
+        $rAfter = recurring_find($pdo, (int)$r['id']);
+        $rAfter['_why'] = $why;
+        audit_log($pdo, $adminId ?: null, 'recurring_saved', $tenantId, $r, $rAfter);
+        $titles[] = (string)$r['title'];
+    }
+    return $titles;
+}
+
+// Schedules (with the client's name and the business's lifetime_at), optionally of one client; active first, soonest first.
 function recurring_list(PDO $pdo, ?int $clientId = null): array
 {
-    $sql = 'SELECT r.*, c.name AS client_name FROM cp_recurring r JOIN cp_clients c ON c.id = r.client_id';
+    $sql = 'SELECT r.*, c.name AS client_name, t.lifetime_at AS tenant_lifetime_at FROM cp_recurring r JOIN cp_clients c ON c.id = r.client_id
+        LEFT JOIN cp_tenants t ON t.id = r.tenant_id';
     $args = [];
     if ($clientId !== null) {
         $sql .= ' WHERE r.client_id = ?';
@@ -298,6 +357,14 @@ function recurring_save(PDO $pdo, array $r, int $adminId): int
             if (($it['follow'] ?? '') === 'monthly_fee' && $tenantId === null) {
                 throw new InvalidArgumentException('The line "' . $it['item'] . '" follows the business\'s monthly fee, but ' . $client['name']
                     . ' has no hosted business. Set it to a fixed price.');
+            }
+        }
+        if ($tenantId !== null) {
+            // R6 safety net: locked, so a lifetime grant (which pauses licence schedules, R10) cannot pass it unseen
+            $lp = recurring_lifetime_problem(['extend_months' => (int)($r['extend_months'] ?? 0), 'is_active' => (int)($r['is_active'] ?? 0),
+                'items_json' => json_encode(array_values($items))], tenant_find($pdo, $tenantId, true));
+            if ($lp !== '') {
+                throw new InvalidArgumentException($lp);
             }
         }
         $vals = [(int)$client['id'], $tenantId, (string)$r['title'], (int)$r['interval_months'], (string)$r['next_date'],
@@ -391,6 +458,12 @@ function recurring_run_one(PDO $pdo, int $id, int $adminId, string $today, bool 
         $chk = billing_calc_totals(array_map(static fn($it) => ['qty' => (float)($it['qty'] ?? 1), 'unit_price' => (float)($it['unit_price'] ?? 0)], $items), 0, 0);
         if ($fail === '' && (int)$r['extend_months'] > 0 && $chk['total'] <= BILLING_TOLERANCE) {
             $fail = 'This schedule extends a licence but its lines total 0, so no invoice was made (it would give the licence away). Set its prices.';
+        }
+        if ($fail === '' && $r['tenant_id'] !== null && recurring_is_licence($r)) {
+            $lt = tenant_find($pdo, (int)$r['tenant_id']);
+            if ($lt && !empty($lt['lifetime_at'])) {
+                $fail = 'This business has a lifetime licence: this licence schedule makes no invoice. Pause it.';
+            }
         }
         if ($fail === '' && $chk['total'] < -BILLING_TOLERANCE) {
             $fail = 'This schedule\'s lines now total below zero, so no invoice was made. Check its prices.';

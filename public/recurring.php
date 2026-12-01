@@ -144,7 +144,8 @@ if (!$rec && !$isNew) {
                 . '<td data-label="Next invoice" class="nw">' . e(billing_date($r['next_date'])) . ($due ? ' <span class="pill pill-grace">Due</span>' : '') . '</td>'
                 . '<td data-label="Amount" class="nw num">' . e(billing_money($tot['subtotal'], $r['currency'])) . '</td>'
                 . '<td data-label="Then">' . e($modes[$r['send_mode']] ?? $r['send_mode']) . '</td>'
-                . '<td data-label="Status">' . ((int)$r['is_active'] === 1 ? '<span class="pill pill-active">Active</span>' : '<span class="pill pill-suspended">Paused</span>') . '</td></tr>';
+                . '<td data-label="Status">' . ((int)$r['is_active'] === 1 ? '<span class="pill pill-active">Active</span>' : '<span class="pill pill-suspended">Paused</span>')
+                . (recurring_lifetime_flag($r) !== '' ? ' <span class="muted">' . e(recurring_lifetime_flag($r)) . '</span>' : '') . '</td></tr>';
         }
         echo '</tbody></table></div>';
     }

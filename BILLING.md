@@ -35,7 +35,31 @@ Database: the tables below already exist (migration 004 applied). NO other schem
   "Record payment" does in `public/tenant.php` (from max(paid_until, today)), one transaction, audited.
 - Void: only an invoice with `amount_paid = 0`. Paid/void invoices are not editable. Sent invoices are editable only in
   their lines while unpaid (re-sending is the owner's choice).
-- Quote → invoice: copies customer + lines into a new draft invoice, quote status `converted`, invoice `source_id`.
+- Quote → invoice: copies customer + lines into a new draft invoice, quote status `converted`, invoice `source_id`
+  (and `lifetime` when the quote has a business).
+- Lifetime licence (owner 2026-12-01, migration 016, `.claude/LIFETIME_PLAN.md` R1-R10): software only, any hosted business.
+  - R1 Grant: an invoice with `lifetime = 1` and a business, on reaching paid in full: `paid_until = BILLING_LIFETIME_UNTIL`
+    (2100-12-31), `lifetime_at` now, `lifetime_before` = the old paid until, `lifetime_payment_id` = the payment;
+    `cp_payments.lifetime = 1`, months 0; a trial ends; audited `payment_recorded`.
+  - R2 Never add months to a lifetime business (`billing_lifetime_on_paid`); a second lifetime invoice pays but grants nothing.
+  - R3 `billing_settle_zero` (zero-total invoice) never grants.
+  - R4 Take-back (void, refund, amount paid below total) of the granting payment, while lifetime still comes from it:
+    paid until back to `tenant.lifetime_before`, lifetime fields cleared, `licence_back_at` set, audited. Lifetime
+    ended or granted again since: nothing changes. Paused schedules stay paused.
+  - R5 Take-back of a months payment while lifetime: paid until stays 2100-12-31; `lifetime_before` loses those months
+    (`billing_licence_back_until`), `licence_back_at` set, once.
+  - R6 A lifetime business takes no new licence time: new/fully edited documents with extend months or lifetime are
+    refused; active licence schedules are refused on save and make no invoice; trial restart/convert/extend refused.
+  - R7 Make lifetime / End lifetime by hand on the business page (`billing_lifetime_set` / `billing_lifetime_end`,
+    reason 5-255, CSRF + one-time token, audited `licence_lifetime_set` / `licence_lifetime_ended`); Make lifetime is
+    refused while an open month or lifetime invoice exists; End lifetime does not resume schedules.
+  - PDF: a table row taller than 50 mm that does not fit is split across pages at line breaks / words (`pdf__fit_text`).
+  - R8 Validation: lifetime + extend months refused; lifetime needs a hosted business; a lifetime invoice must cost
+    something.
+  - R9 Month invoices (`extend_months > 0`) of a lifetime business: payment refused (`billing_payment_lifetime_error`), no
+    reminders (`billing_reminder_skips_lifetime`), named after a grant (`billing_open_month_invoices`).
+  - R10 On a grant the business's active licence schedules (`recurring_is_licence`: extend months, or a line following
+    the monthly fee) are paused in the same transaction, audited; support/hosting schedules carry on.
 
 ## Settings keys (`billing_setting($key)` returns the stored value or the default below)
 company_name "ProManaged IT" · company_address "Offaly,\nIreland" · company_emails "info@promanaged-it.com\nsales@promanaged-it.com"

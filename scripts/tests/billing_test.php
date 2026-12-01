@@ -133,4 +133,95 @@ t_eq('bad emails', ['nope'], billing_parse_emails('a@b.com nope', true));
 t_eq('lines', ['Offaly,', 'Ireland'], billing_lines("Offaly,\r\n\r\nIreland\n"));
 t_eq('defaults complete (Part 3 adds 6 trial and plan keys)', 26, count(billing_setting_defaults()));
 
+// Lifetime licence (LIFETIME_PLAN.md R1-R3, R8, R9)
+t_ok('lifetime date passes tenant_valid_date', tenant_valid_date(BILLING_LIFETIME_UNTIL));
+t_ok('one day past it fails', !tenant_valid_date(status_add_days(BILLING_LIFETIME_UNTIL, 1)));
+$lv = static fn(array $over, string $price = '4000000') => billing_doc_validate($over + ['kind' => 'invoice', 'customer_name' => 'Demo Lodge',
+    'issue_date' => '2026-12-02', 'currency' => 'MWK', 'tenant_id' => '5'], [['qty' => '1', 'item' => 'HMS lifetime', 'unit_price' => $price]]);
+[$e, $d] = $lv(['lifetime' => '1']);
+t_eq('lifetime invoice for a business is fine', [], $e);
+t_eq('lifetime flag kept', 1, $d['lifetime']);
+t_eq('no flag = 0', 0, $lv([])[1]['lifetime']);
+t_eq('only "1" ticks it', 0, $lv(['lifetime' => 'yes'])[1]['lifetime']);
+t_ok('lifetime + extend months refused', in_array('Choose one: lifetime licence or extend by months.', $lv(['lifetime' => '1', 'extend_months' => '12'])[0], true));
+t_ok('lifetime without a business refused', in_array('A lifetime licence needs a hosted business.', $lv(['lifetime' => '1', 'tenant_id' => ''])[0], true));
+t_eq('lifetime with a client chosen: billing_doc_save checks the business', [], $lv(['lifetime' => '1', 'tenant_id' => '', 'client_id' => '9'])[0]);
+t_ok('free lifetime invoice refused', (bool)array_filter($lv(['lifetime' => '1'], '0')[0], static fn($m) => strpos($m, 'grants a lifetime licence must cost something') !== false));
+t_eq('lifetime quote at 0 is allowed (only an invoice grants)', [], $lv(['lifetime' => '1', 'kind' => 'quote'], '0')[0]);
+t_ok('a tiny total within the tolerance is still free', (bool)$lv(['lifetime' => '1'], '0.00')[0]);
+
+$tn = ['id' => 5, 'paid_until' => '2026-11-30', 'lifetime_at' => null];
+$life = ['lifetime' => 1, 'extend_months' => 0];
+t_eq('grant on full payment', ['grant' => true, 'months' => 0, 'paid_until' => '2100-12-31', 'lifetime_before' => '2026-11-30'],
+    billing_lifetime_on_paid($tn, $life, true, '2026-12-02'));
+t_eq('a part payment grants nothing', ['grant' => false, 'months' => 0, 'paid_until' => '2026-11-30', 'lifetime_before' => null],
+    billing_lifetime_on_paid($tn, $life, false, '2026-12-02'));
+$lifeT = ['paid_until' => '2100-12-31', 'lifetime_at' => '2026-12-01 10:00:00'] + $tn;
+t_eq('already lifetime: a second lifetime invoice grants nothing', ['grant' => false, 'months' => 0, 'paid_until' => '2100-12-31', 'lifetime_before' => null],
+    billing_lifetime_on_paid($lifeT, $life, true, '2026-12-02'));
+t_eq('R2: months never added to a lifetime business', ['grant' => false, 'months' => 0, 'paid_until' => '2100-12-31', 'lifetime_before' => null],
+    billing_lifetime_on_paid($lifeT, ['lifetime' => 0, 'extend_months' => 3], true, '2026-12-02'));
+t_eq('no hosted business: nothing', ['grant' => false, 'months' => 0, 'paid_until' => '', 'lifetime_before' => null],
+    billing_lifetime_on_paid(null, $life, true, '2026-12-02'));
+t_eq('R3: zero-settle override never grants', false, billing_lifetime_on_paid($tn, ['extend_months' => 0, 'lifetime' => 0] + $life, true, '2026-12-02')['grant']);
+t_eq('months still from the later of today and paid until', ['grant' => false, 'months' => 1, 'paid_until' => '2027-01-02', 'lifetime_before' => null],
+    billing_lifetime_on_paid($tn, ['extend_months' => 1], true, '2026-12-02'));
+t_eq('a document without the lifetime key (older callers) extends as before', 3, billing_lifetime_on_paid($tn, ['extend_months' => 3], true, '2026-12-02')['months']);
+
+$r9a = 'This business has a lifetime licence, so this invoice\'s months would add nothing. Void the invoice, or End lifetime first if the business should pay by the month.';
+t_eq('R9a: month invoice of a lifetime business refused', $r9a, billing_payment_lifetime_error(['extend_months' => 1, 'lifetime' => 0], $lifeT));
+t_eq('R9a: lifetime invoice of a lifetime business pays', '', billing_payment_lifetime_error(['extend_months' => 0, 'lifetime' => 1], $lifeT));
+t_eq('R9a: month invoice of a normal business pays', '', billing_payment_lifetime_error(['extend_months' => 1, 'lifetime' => 0], $tn));
+t_eq('R9a: no business', '', billing_payment_lifetime_error(['extend_months' => 1], null));
+t_eq('R9d: reminders skip only month invoices of a lifetime business',
+    [true, false, false, false],
+    [billing_reminder_skips_lifetime(['extend_months' => '2', 'tenant_lifetime_at' => '2026-12-01 10:00:00']),
+     billing_reminder_skips_lifetime(['extend_months' => '0', 'tenant_lifetime_at' => '2026-12-01 10:00:00']),
+     billing_reminder_skips_lifetime(['extend_months' => '2', 'tenant_lifetime_at' => null]),
+     billing_reminder_skips_lifetime(['extend_months' => '2'])]);
+t_eq('paid until words', ['Lifetime licence', '2026-11-30'], [billing_paid_until_words($lifeT), billing_paid_until_words($tn)]);
+
+// R4 entry points: lowering amount paid takes the licence back only when the invoice stops being paid in full
+$paidLife = ['status' => 'paid', 'total' => '4000000.00', 'amount_paid' => '4000000.00', 'extend_months' => 0, 'lifetime' => 1];
+t_ok('full void of a lifetime invoice takes back', billing_reduce_takes_back($paidLife, 4000000.0));
+t_ok('partial refund of a lifetime invoice takes back', billing_reduce_takes_back($paidLife, 1000.0));
+t_ok('a refund within the tolerance does not', !billing_reduce_takes_back($paidLife, 0.004));
+t_ok('a months invoice still takes back', billing_reduce_takes_back(['lifetime' => 0, 'extend_months' => 1] + $paidLife, 10.0));
+t_ok('an invoice that gives no licence does not', !billing_reduce_takes_back(['lifetime' => 0] + $paidLife, 10.0));
+t_ok('a sent (part-paid) invoice does not', !billing_reduce_takes_back(['status' => 'sent', 'amount_paid' => '1000.00'] + $paidLife, 500.0));
+
+// R7 / R9b: Make lifetime and End lifetime by hand
+t_eq('make lifetime: allowed', '', billing_lifetime_set_error($tn, null, 'paid in cash, receipt 123'));
+t_eq('make lifetime: already lifetime', 'This business already has a lifetime licence.', billing_lifetime_set_error($lifeT, null, 'paid in cash'));
+t_eq('make lifetime: open lifetime invoice', 'Invoice INV-9 grants a lifetime licence when paid. Record its payment instead.',
+    billing_lifetime_set_error($tn, ['number' => 'INV-9', 'lifetime' => '1', 'extend_months' => '0'], 'paid in cash'));
+t_eq('make lifetime: open month invoice', 'Invoice INV-8 would extend this licence by months. Void it first, then make the business lifetime.',
+    billing_lifetime_set_error($tn, ['number' => 'INV-8', 'lifetime' => '0', 'extend_months' => '3'], 'paid in cash'));
+t_ok('make lifetime: short reason', strpos(billing_lifetime_set_error($tn, null, ' abc '), '5 to 255') !== false);
+t_ok('make lifetime: reason too long', billing_lifetime_set_error($tn, null, str_repeat('x', 256)) !== '');
+t_eq('end lifetime: allowed', '', billing_lifetime_end_error($lifeT, '2027-01-31', 'refunded outside'));
+t_eq('end lifetime: not lifetime', 'This business does not have a lifetime licence.', billing_lifetime_end_error($tn, '2027-01-31', 'refunded outside'));
+t_eq('end lifetime: date invalid', 'Choose the new paid-until date.', billing_lifetime_end_error($lifeT, '2027-02-30', 'refunded outside'));
+t_ok('end lifetime: date = 2100-12-31 refused', strpos(billing_lifetime_end_error($lifeT, '2100-12-31', 'refunded outside'), 'before 31/12/2100') !== false);
+t_eq('end lifetime: the day before is fine', '', billing_lifetime_end_error($lifeT, '2100-12-30', 'refunded outside'));
+t_ok('end lifetime: short reason', strpos(billing_lifetime_end_error($lifeT, '2027-01-31', 'no'), '5 to 255') !== false);
+
+// Saved items carry the lifetime flag (only when the form sends it)
+$ci = ['item' => 'HMS lifetime', 'unit_price' => '0', 'currency' => 'MWK', 'category' => 'licence'];
+[$e, $c] = billing_catalog_validate($ci + ['lifetime' => '1']);
+t_eq('catalog: lifetime flag kept', [[], 1], [$e, $c['lifetime']]);
+t_eq('catalog: unticked (hidden 0)', 0, billing_catalog_validate($ci + ['lifetime' => '0'])[1]['lifetime']);
+t_ok('catalog: not sent = not touched', !array_key_exists('lifetime', billing_catalog_validate($ci)[1]));
+t_ok('catalog: lifetime + plan refused', (bool)billing_catalog_validate($ci + ['lifetime' => '1', 'billing_interval' => '1'])[0]);
+[$e, $c] = billing_catalog_validate($ci + ['lifetime' => '0']);
+t_eq('catalog: price 0 and inactive allowed', [[], '0', 0], [$e, $c['unit_price'], $c['is_active']]);
+
+// Quote -> invoice copies the flag (a database function: its source is checked here, the --db suite runs it)
+$qi = new ReflectionFunction('billing_quote_to_invoice');
+$qiSrc = implode('', array_slice(file($qi->getFileName()), $qi->getStartLine() - 1, $qi->getEndLine() - $qi->getStartLine() + 1));
+t_ok('quote -> invoice copies lifetime when it has a business', strpos($qiSrc, "'lifetime' => \$q['tenant_id'] !== null ? (int)\$q['lifetime'] : 0") !== false);
+$sz = new ReflectionFunction('billing_settle_zero');
+$szSrc = implode('', array_slice(file($sz->getFileName()), $sz->getStartLine() - 1, $sz->getEndLine() - $sz->getStartLine() + 1));
+t_ok('settle zero passes lifetime 0 (R3)', strpos($szSrc, "['extend_months' => 0, 'lifetime' => 0] + \$doc") !== false);
+
 t_done('billing_test');

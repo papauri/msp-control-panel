@@ -186,6 +186,30 @@
 
   var clientSel = document.getElementById('client-pick');
   var pick = document.getElementById('catalog-pick');
+
+  // Lifetime licence box: one or the other with "extend by months"; only for a hosted business (the server checks both).
+  var lifeBox = document.getElementById('lifetime');
+  var lifeWrap = document.getElementById('lifetime-wrap');
+  var extBox = document.getElementById('extend_months');
+  function setLifetime(on) {
+    if (!lifeBox || lifeBox.disabled) { return; }
+    lifeBox.checked = !!on;
+    if (on && extBox && !extBox.disabled) { extBox.value = '0'; }
+  }
+  function lifetimeFollowClient() {
+    if (!lifeWrap || !clientSel || clientSel.disabled) { return; }
+    var o = clientSel.options[clientSel.selectedIndex];
+    var hosted = !!(o && o.value && o.getAttribute('data-hosted') === '1');
+    lifeWrap.hidden = !hosted;
+    if (!hosted) { setLifetime(false); }
+  }
+  if (lifeBox) {
+    lifeBox.addEventListener('change', function () { if (lifeBox.checked) { setLifetime(true); } });
+  }
+  if (extBox) {
+    extBox.addEventListener('input', function () { if ((parseInt(extBox.value, 10) || 0) > 0) { setLifetime(false); } });
+  }
+  lifetimeFollowClient();
   var addCat = document.getElementById('add-catalog');
   if (pick && addCat) {
     addCat.addEventListener('click', function () {
@@ -199,6 +223,7 @@
         if (dm) { desc = desc.replace('<domain>', dm); }
       }
       addLine('1', opt.getAttribute('data-item') || '', desc, opt.getAttribute('data-price') || '', opt.getAttribute('data-cost') || '', opt.value, 'plan');
+      if (opt.getAttribute('data-lifetime') === '1') { setLifetime(true); } // a lifetime saved item: the licence becomes lifetime, not months
       var rows = body.querySelectorAll('tr.line');
       var last = rows.length ? rows[rows.length - 1].querySelector('.in-item') : null;
       if (last) { last.setAttribute('data-picked', last.value); }
@@ -233,6 +258,7 @@
       var desc = (opt.getAttribute('data-sub-desc') || '').replace(/\n1 month at the monthly fee\.$/, '\n' + months + ' month' + (months === 1 ? '' : 's') + ' at the monthly fee.');
       addLine(String(months), opt.getAttribute('data-sub-item') || 'Licence', desc, opt.getAttribute('data-sub-price') || '0', '', '', 'monthly_fee');
       var ext = document.getElementById('extend_months');
+      setLifetime(false); // a monthly licence line is never a lifetime licence
       if (ext && !ext.disabled && (!ext.value || ext.value === '0')) { ext.value = String(months); }
     });
   }
@@ -264,6 +290,7 @@
       }
       lastOpt = opt;
       if (subMsg) { subMsg.hidden = true; }
+      lifetimeFollowClient();
       recalc();
     });
   }

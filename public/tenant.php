@@ -91,6 +91,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $pdo->rollBack();
                     back_to(0);
                 }
+                if (!empty($before['lifetime_at']) && (string)$clean['paid_until'] !== substr((string)$before['paid_until'], 0, 10)) {
+                    // R6: the lifetime date only changes through End lifetime
+                    throw new InvalidArgumentException('This business has a lifetime licence, so paid until cannot be changed here. Use End lifetime first.');
+                }
                 $st = $pdo->prepare(
                     'UPDATE cp_tenants SET name=?, business_type=?, modules=?, domain=?, plan=?, monthly_fee=?, currency=?, paid_until=?,
                         grace_days=?, readonly_days=?, notes=?, contact_name=?, billing_email=?, cc_emails=?, contact_phone=?, billing_address=? WHERE id=?'
@@ -145,6 +149,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (mb_strlen($ref) < 3 || mb_strlen($ref) > 190) {
                 $errors[] = 'A payment reference of 3 to 190 characters is required (receipt, transfer or cheque number).';
             }
+            $lifetimeMsg = 'This business has a lifetime licence. End lifetime first if it should pay by the month.';
+            $tLife = tenant_find($pdo, $postId);
+            if ($tLife && !empty($tLife['lifetime_at'])) {
+                $errors = [$lifetimeMsg]; // R6: months are never added to a lifetime licence
+            }
             // Owner 2026-11-10: 0 is a free month, and only on a free trial. It lengthens the trial (still a trial, its
             // emails still go); no payment is recorded (a 0 payment would end the trial and send a receipt for nothing).
             $zero = !$errors && round((float)$amount, 2) <= BILLING_TOLERANCE;
@@ -172,8 +181,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // An open invoice that extends the licence when paid would extend it a second time.
             $extInv = !$errors ? billing_open_extending_invoice($pdo, $postId) : null;
             if ($extInv) {
-                flash_set('error', 'Invoice ' . $extInv['number'] . ' extends this licence by ' . (int)$extInv['extend_months']
-                    . ' month(s) when it is paid. Record the payment on that invoice instead (Billing, invoice ' . $extInv['number'] . '), or void it first.');
+                flash_set('error', 'Invoice ' . $extInv['number'] . ((int)($extInv['lifetime'] ?? 0) === 1 ? ' grants a lifetime licence'
+                    : ' extends this licence by ' . (int)$extInv['extend_months'] . ' month(s)')
+                    . ' when it is paid. Record the payment on that invoice instead (Billing, invoice ' . $extInv['number'] . '), or void it first.');
                 header('Location: document.php?id=' . (int)$extInv['id']);
                 exit;
             }
@@ -183,6 +193,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$before) {
                     $pdo->rollBack();
                     back_to(0);
+                }
+                if (!empty($before['lifetime_at'])) {
+                    throw new InvalidArgumentException($lifetimeMsg); // re-checked under the lock (R6)
                 }
                 $payClient = client_for_tenant($pdo, $postId);
                 $base = max($today, $before['paid_until']);
@@ -209,6 +222,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash_set('ok', 'Payment recorded. Paid until is now ' . $newDate . '.');
                 back_to($postId);
             }
+        } elseif (($action === 'lifetime_set' || $action === 'lifetime_end') && $postId > 0) {
+            // R7: Make lifetime (a deal paid outside the panel, no money recorded) / End lifetime. CSRF above, one-time token here.
+            if (!billing_once_consume('lifetime_' . $postId, (string)($_POST['once'] ?? ''))) {
+                flash_set('info', 'That was already done (the form was sent twice).');
+                back_to($postId);
+            }
+            $reason = isset($_POST['reason']) && is_string($_POST['reason']) ? $_POST['reason'] : '';
+            $r = $action === 'lifetime_set'
+                ? billing_lifetime_set($pdo, $postId, $reason, $adminId)
+                : billing_lifetime_end($pdo, $postId, isset($_POST['until']) && is_string($_POST['until']) ? $_POST['until'] : '', $reason, $adminId);
+            flash_set($r['ok'] ? 'ok' : 'error', $r['ok'] ? $r['words'] . ' The business picks it up at its next check-in.' : $r['error']);
+            back_to($postId); // nudges the business after a change
         } elseif ($action === 'override_set' && $postId > 0) {
             $ov = isset($_POST['override']) && is_string($_POST['override']) ? $_POST['override'] : '';
             $reason = isset($_POST['reason']) && is_string($_POST['reason']) ? trim($_POST['reason']) : '';
@@ -435,6 +460,20 @@ if ($tenant) {
     if (!empty($tenant['status_override'])) {
         echo '<p class="muted">Set by hand: ' . e($tenant['override_reason']) . '. Without the override the date would give: '
             . e($sched) . '.</p>';
+    } elseif (!empty($tenant['lifetime_at'])) {
+        echo '<p><strong>Lifetime licence since ' . e(billing_date(substr((string)$tenant['lifetime_at'], 0, 10))) . '</strong> (software only). '
+            . '<span class="muted">The hotel is sent paid until ' . e(billing_date(BILLING_LIFETIME_UNTIL)) . '. If the lifetime licence ends, paid until goes back to '
+            . e(!empty($tenant['lifetime_before']) ? billing_date((string)$tenant['lifetime_before']) : 'the date you choose') . '.</span></p>';
+        $openMonth = billing_open_month_invoices($pdo, (int)$tenant['id']);
+        if ($openMonth) {
+            echo '<p class="flash flash-info">Open month invoices for this business: ' . implode(', ', array_map(static fn($d) => '<a href="document.php?id=' . (int)$d['id'] . '">'
+                . e($d['number']) . '</a>', $openMonth)) . '. Paying them would add nothing: void them.</p>';
+        }
+        $pausedLic = billing_paused_licence_schedules($pdo, (int)$tenant['id']);
+        if ($pausedLic) {
+            echo '<p class="muted">Paused licence schedules: ' . implode(', ', array_map(static fn($r) => '<a href="recurring.php?id=' . (int)$r['id'] . '">'
+                . e($r['title']) . '</a>', $pausedLic)) . '.</p>';
+        }
     } else {
         $graceEnd = status_add_days($tenant['paid_until'], (int)$tenant['grace_days']);
         $roEnd = status_add_days($graceEnd, (int)$tenant['readonly_days']);
@@ -631,13 +670,46 @@ if ($tenant) {
     echo '</section>';
 
     $extInv = billing_open_extending_invoice($pdo, $tid);
+    $isLifetime = !empty($tenant['lifetime_at']);
+    $lifeOnce = e(billing_once_issue('lifetime_' . $tid));
+    $lifeHidden = csrf_field() . '<input type="hidden" name="id" value="' . $tid . '"><input type="hidden" name="once" value="' . $lifeOnce . '">';
+    echo '<section class="card" id="lifetime"><h2>Lifetime licence</h2>';
+    if ($isLifetime) {
+        $endDefault = !empty($tenant['lifetime_before']) ? substr((string)$tenant['lifetime_before'], 0, 10) : $today;
+        echo '<p class="muted">This business has a lifetime licence (software only). Ending it sets paid until to the date below; '
+            . 'licence schedules paused when it became lifetime stay paused.</p><div class="tools">'
+            . '<form method="post" action="tenant.php?id=' . $tid . '#lifetime" class="tool tool-warn js-once" data-confirm="End the lifetime licence of this business?">' . $lifeHidden
+            . '<input type="hidden" name="action" value="lifetime_end"><h3>End lifetime</h3>'
+            . '<p class="muted">For example after a refund outside the panel. Voiding or refunding the payment that granted it does this by itself.</p>'
+            . '<div class="tool-fields"><label>New paid until<input type="date" name="until" required max="' . e(status_add_days(BILLING_LIFETIME_UNTIL, -1)) . '" value="' . e($endDefault) . '"></label>'
+            . '<label>Reason<input type="text" name="reason" required minlength="5" maxlength="255"></label></div>'
+            . '<button type="submit" class="danger">End lifetime</button></form></div>';
+    } else {
+        $setBlock = billing_lifetime_set_error($tenant, $extInv, 'xxxxx'); // the reason is checked when the form is sent
+        echo '<p class="muted">The normal way is an invoice with "Lifetime licence when paid in full" ticked: paying it in full makes the business lifetime. '
+            . 'Use Make lifetime only for a deal paid outside the panel: no money is recorded. Its licence schedules are paused; support and hosting schedules carry on.</p>';
+        if ($setBlock !== '') {
+            echo '<p class="flash flash-info">' . e($setBlock) . '</p>';
+        } else {
+            echo '<div class="tools"><form method="post" action="tenant.php?id=' . $tid . '#lifetime" class="tool js-once" data-confirm="Give this business a lifetime licence? No payment is recorded.">' . $lifeHidden
+                . '<input type="hidden" name="action" value="lifetime_set"><h3>Make lifetime</h3><p class="muted">Paid until becomes ' . e(billing_date(BILLING_LIFETIME_UNTIL)) . ' and never runs out.</p>'
+                . '<div class="tool-fields"><label>Reason<input type="text" name="reason" required minlength="5" maxlength="255" placeholder="Paid in cash, receipt 123"></label></div>'
+                . '<button type="submit" class="secondary">Make lifetime</button></form></div>';
+        }
+    }
+    echo '</section>';
+    if ($isLifetime) {
+        echo '<section class="card"><h2>Record payment</h2><p class="muted">This business has a lifetime licence. End lifetime first if it should pay by the month. '
+            . 'For money against an invoice (support, hosting), use Record payment on the invoice.</p></section>';
+    } else {
     echo '<section class="card"><h2>Record payment</h2>'
         . '<p class="muted">Extends "paid until" from today or the current paid-until date, whichever is later. '
         . 'For money against an invoice, use Record payment on the invoice instead.</p>'
         . (trial_is_on($tenant) ? '<p class="flash flash-info">This business is on a free trial. A payment recorded here ends the trial: it becomes a paying customer with the normal step-down days. '
             . 'To set up its monthly billing as well, use <a href="#trial">Convert to paid</a> instead. '
             . 'An amount of 0 gives free months instead: the trial carries on that many months longer, and no payment is recorded.</p>' : '')
-        . ($extInv ? '<p class="flash flash-info">Invoice <a href="document.php?id=' . (int)$extInv['id'] . '">' . e($extInv['number']) . '</a> extends this licence when it is paid: record the payment there, not here, or the licence would be extended twice.</p>' : '')
+        . ($extInv ? '<p class="flash flash-info">Invoice <a href="document.php?id=' . (int)$extInv['id'] . '">' . e($extInv['number']) . '</a> '
+            . ((int)($extInv['lifetime'] ?? 0) === 1 ? 'grants a lifetime licence' : 'extends this licence') . ' when it is paid: record the payment there, not here, or the licence would be extended twice.</p>' : '')
         . '<form method="post" action="tenant.php?id=' . (int)$tenant['id'] . '" class="js-once">' . csrf_field()
         . '<input type="hidden" name="action" value="payment"><input type="hidden" name="id" value="' . (int)$tenant['id'] . '">'
         . '<input type="hidden" name="once" value="' . e(billing_once_issue('tenant_pay_' . $tid)) . '">'
@@ -646,6 +718,7 @@ if ($tenant) {
         . ' value="' . e($tenant['monthly_fee']) . '"></label>'
         . '<label>Reference<small class="hint">Receipt, transfer or cheque number</small><input type="text" name="reference" required minlength="3" maxlength="190"></label></div>'
         . '<button type="submit">Record payment</button></form></section>';
+    }
 
     echo '<section class="card"><h2>Status override</h2>'
         . '<p class="muted">Forces a status regardless of the date, for example to keep a friendly customer active or to lock one at once. '
@@ -701,7 +774,9 @@ echo '<h3 class="form-sec">Licence and price</h3><div class="bill-grid">'
     . '<label>Plan<small class="hint">Name shown on the licence</small><input type="text" name="plan" maxlength="60" value="' . e($v('plan')) . '"></label>'
     . '<label>Monthly fee<input type="text" name="monthly_fee" inputmode="decimal" required value="' . e($v('monthly_fee', '0')) . '"></label>'
     . '<label>Currency<input type="text" name="currency" required maxlength="3" value="' . e($v('currency', 'MWK')) . '"></label>'
-    . '<label>Paid until<small class="hint">Use Record payment to extend it' . (!$tenant ? '; not needed with a free trial' : '') . '</small><input type="date" name="paid_until"' . ($tenant ? ' required' : '') . ' value="' . e($v('paid_until')) . '"></label>'
+    . ($tenant && !empty($tenant['lifetime_at'])
+        ? '<label>Paid until<small class="hint">Lifetime licence: use End lifetime to change it</small><input type="date" name="paid_until" readonly value="' . e(substr((string)$tenant['paid_until'], 0, 10)) . '"></label>'
+        : '<label>Paid until<small class="hint">Use Record payment to extend it' . (!$tenant ? '; not needed with a free trial' : '') . '</small><input type="date" name="paid_until"' . ($tenant ? ' required' : '') . ' value="' . e($v('paid_until')) . '"></label>')
     . '<label>Grace days<small class="hint">Banner shown, everything works</small><input type="number" name="grace_days" min="0" max="365" required value="' . e($v('grace_days', billing_setting('default_grace_days'))) . '"></label>'
     . '<label>Read-only days<small class="hint">View, check-out and export only</small><input type="number" name="readonly_days" min="0" max="365" required value="' . e($v('readonly_days', billing_setting('default_readonly_days'))) . '"></label>'
     . '</div>'
@@ -742,7 +817,7 @@ if ($tenant) {
         echo '<div class="scroll"><table><thead><tr>'
             . view_th('Recorded', 'When the payment was entered here.', 'When entered')
             . view_th('Amount', 'Money received.')
-            . view_th('Months', 'How many months it covered.')
+            . view_th('Months', 'How many months it covered, or Lifetime for the payment that made the licence lifetime.')
             . view_th('Paid until', 'The paid-until date before and after this payment.', 'Before and after')
             . view_th('Reference', 'Receipt, transfer or cheque number you entered.', 'Receipt or transfer no.')
             . view_th('', 'Void a payment entered by mistake, or record money given back.', 'Void or refund')
@@ -787,7 +862,7 @@ if ($tenant) {
             echo '<tr' . (!$isLive ? ' class="muted"' : '') . '><td data-label="Recorded" class="nw">' . e($p['created_at']) . '</td>'
                 . '<td data-label="Amount" class="nw">' . (!$isLive ? '<s>' : '') . e($p['amount']) . ' ' . e($p['currency']) . (!$isLive ? '</s>' : '')
                 . ($state !== '' ? '<br><span class="pill pill-' . (!$isLive ? 'suspended' : 'grace') . '">' . e($state) . '</span>' : '') . '</td>'
-                . '<td data-label="Months">' . (int)$p['months'] . '</td>'
+                . '<td data-label="Months">' . ((int)($p['lifetime'] ?? 0) === 1 ? 'Lifetime' : (int)$p['months']) . '</td>'
                 . '<td data-label="Paid until" class="nw">' . e($p['paid_until_before']) . ' to ' . e($p['paid_until_after']) . '</td>'
                 . '<td data-label="Reference">' . (($p['reference'] ?? '') !== '' ? e($p['reference']) : view_empty()) . '</td>'
                 . '<td data-label="Void or refund">' . $fix . '</td></tr>';

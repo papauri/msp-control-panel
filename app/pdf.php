@@ -13,6 +13,8 @@ const PDF_TP = 5.2;          // totals line pitch
 const PDF_DP = 3.4;          // payment details line pitch
 const PDF_RP = 5.2;          // remittance line pitch
 const PDF_TOL = 0.005;       // money tolerance (same as BILLING_TOLERANCE)
+const PDF_SPLIT_ROW = 50.0;  // a table row taller than this is split across pages instead of moved whole (pdf__table)
+const PDF_SPLIT_ROOM = 20.0; // ... but only when at least this much room is left on the page
 
 // ---------------------------------------------------------------- formatting helpers
 
@@ -301,24 +303,23 @@ function pdf__table(TCPDF $pdf, array $company, array $cols, array $rows, float 
     $y = $drawHeader($y);
     $startPage = $pdf->getPage();
     $pdf->SetFont('helvetica', '', 9.5);
-    foreach (array_values($rows) as $n => $row) {
+    $freshTop = PDF_TOP + 7.0 + $headH; // where rows start on a continuation page (pdf__continued + header)
+    $newPage = function () use ($pdf, $contLabel, $drawHeader, &$y): void {
+        $pdf->Line(PDF_L, $y, PDF_L + PDF_W, $y);
+        $pdf->AddPage();
+        $y = pdf__continued($pdf, $contLabel);
+        $y = $drawHeader($y);
+        $pdf->SetFont('helvetica', '', 9.5);
         $pdf->setCellPaddings(1.6, 1.4, 1.6, 1.0);
+    };
+    $rowH = function (array $row) use ($pdf, $cols): float {
         $h = 6.8;
         foreach ($cols as $i => $c) {
-            // Long domains / URLs break after / . - _ instead of mid-word (cell padding 1.6 + 1.6, small safety margin).
-            $row[$i] = pdf_wrap_long((string)($row[$i] ?? ''), $c['w'] - 3.6, function (string $t) use ($pdf): float {
-                return (float)$pdf->GetStringWidth($t);
-            });
-            $h = max($h, $pdf->getStringHeight($c['w'], $row[$i]));
+            $h = max($h, $pdf->getStringHeight($c['w'], (string)($row[$i] ?? '')));
         }
-        if ($y + $h > PDF_LIMIT) {
-            $pdf->Line(PDF_L, $y, PDF_L + PDF_W, $y);
-            $pdf->AddPage();
-            $y = pdf__continued($pdf, $contLabel);
-            $y = $drawHeader($y);
-            $pdf->SetFont('helvetica', '', 9.5);
-            $pdf->setCellPaddings(1.6, 1.4, 1.6, 1.0);
-        }
+        return $h;
+    };
+    $drawRow = function (array $row, float $h, int $n) use ($pdf, $cols, $edges, $verticals, &$y): void {
         if ($n % 2 === 1) {
             $pdf->SetFillColor(230, 230, 230);
             $pdf->Rect(PDF_L, $y, PDF_W, $h, 'F');
@@ -328,6 +329,49 @@ function pdf__table(TCPDF $pdf, array $company, array $cols, array $rows, float 
         }
         $verticals($y, $y + $h);
         $y += $h;
+    };
+    foreach (array_values($rows) as $n => $row) {
+        $pdf->setCellPaddings(1.6, 1.4, 1.6, 1.0);
+        foreach ($cols as $i => $c) {
+            // Long domains / URLs break after / . - _ instead of mid-word (cell padding 1.6 + 1.6, small safety margin).
+            $row[$i] = pdf_wrap_long((string)($row[$i] ?? ''), $c['w'] - 3.6, function (string $t) use ($pdf): float {
+                return (float)$pdf->GetStringWidth($t);
+            });
+        }
+        $h = $rowH($row);
+        if ($y + $h > PDF_LIMIT) {
+            if ($h <= PDF_SPLIT_ROW) {
+                $newPage(); // a short row moves to the next page whole (as before)
+            } elseif (PDF_LIMIT - $y < PDF_SPLIT_ROOM) {
+                $newPage(); // too little room here for a useful first part
+            }
+        }
+        // A tall row that does not fit is split at line breaks / words: what fits stays here (down to the page
+        // bottom), the rest goes on the next page with the other cells blank, again and again until it all fits.
+        while ($y + $h > PDF_LIMIT) {
+            $room = PDF_LIMIT - $y;
+            $part = [];
+            $rest = [];
+            $any = false;
+            foreach ($cols as $i => $c) {
+                [$fit, $more] = pdf__fit_text($pdf, $c['w'], (string)($row[$i] ?? ''), $room);
+                $part[$i] = ltrim($fit);
+                $rest[$i] = ltrim($more);
+                $any = $any || $part[$i] !== '';
+            }
+            if (!$any) {
+                if ($y <= $freshTop + 0.01) {
+                    break; // not even one word fits on a fresh page: draw it as it is (cannot happen with 2000-character lines)
+                }
+                $newPage();
+                continue;
+            }
+            $drawRow($part, $room, $n);
+            $newPage();
+            $row = $rest;
+            $h = $rowH($row);
+        }
+        $drawRow($row, $h, $n);
     }
     $pdf->setCellPaddings(0, 0, 0, 0);
 
@@ -339,6 +383,44 @@ function pdf__table(TCPDF $pdf, array $company, array $cols, array $rows, float 
     }
     $pdf->Line(PDF_L, $y, PDF_L + PDF_W, $y);
     return ['bottom' => $y, 'edges' => $edges];
+}
+
+/**
+ * Splits $text so that the first part, drawn in a table cell $w mm wide with the current font and cell paddings, is at
+ * most $maxH mm tall: [fit, rest] with fit . rest === $text, cut at a line break or between words (fit never ends in
+ * white space; rest starts with it). fit is '' when not even the first word fits. The height is measured on ltrim(fit),
+ * which is what pdf__table draws.
+ */
+function pdf__fit_text(TCPDF $pdf, float $w, string $text, float $maxH): array
+{
+    if ($text === '' || $pdf->getStringHeight($w, ltrim($text)) <= $maxH) {
+        return [$text, ''];
+    }
+    $tok = preg_split('/(\s+)/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE);
+    if (!is_array($tok)) {
+        return ['', $text];
+    }
+    // Word tokens sit at even indices; cutting after word k keeps tokens 0..2k. Binary search the last k that fits.
+    $words = intdiv(count($tok) + 1, 2);
+    $prefix = static function (int $k) use ($tok): string {
+        return implode('', array_slice($tok, 0, 2 * $k + 1));
+    };
+    $lo = -1;         // largest k known to fit (-1 = none)
+    $hi = $words - 1; // the whole text does not fit
+    while ($hi - $lo > 1) {
+        $mid = intdiv($lo + $hi, 2);
+        $cand = $prefix($mid);
+        if (trim($cand) === '' || $pdf->getStringHeight($w, ltrim($cand)) <= $maxH) {
+            $lo = $mid;
+        } else {
+            $hi = $mid;
+        }
+    }
+    $fit = $lo < 0 ? '' : $prefix($lo);
+    if (trim($fit) === '') {
+        return ['', $text];
+    }
+    return [$fit, (string)substr($text, strlen($fit))];
 }
 
 function pdf__continued(TCPDF $pdf, string $label): float
@@ -362,7 +444,8 @@ function pdf__closing_height(TCPDF $pdf, array $c): float
         $h += $pdf->getStringHeight(PDF_W, (string)$c['notes']) + 3.0;
     }
     if ($c['line'] !== '') {
-        $h += 6.0;
+        $pdf->SetFont('helvetica', 'B', 10);
+        $h += 6.0 + (max(1, $pdf->getNumLines((string)$c['line'], PDF_W)) - 1) * 5.2; // a lifetime sentence may wrap
     }
     $h += 6.0;
     $h += count(pdf__detail_lines((string)$c['details'])) * PDF_DP + 2.0;
@@ -417,8 +500,9 @@ function pdf__closing(TCPDF $pdf, array $company, array $edges, float $y, array 
     }
     if ($c['line'] !== '') {
         $pdf->SetFont('helvetica', 'B', 10);
+        $n = max(1, $pdf->getNumLines((string)$c['line'], PDF_W));
         $pdf->MultiCell(PDF_W, 5, (string)$c['line'], 0, 'L', false, 1, PDF_L, $y);
-        $y += 6.0;
+        $y += 6.0 + ($n - 1) * 5.2;
     }
     $pdf->SetFont('helvetica', 'B', 10);
     $pdf->MultiCell(PDF_W, 5, (string)$c['thank_you'], 0, 'L', false, 1, PDF_L, $y);
@@ -572,8 +656,8 @@ function pdf_document(array $doc, array $company): string
     $closing = [
         'totals' => $totals,
         'notes' => (string)($doc['notes'] ?? ''),
-        'line' => $isQuote && pdf_date($doc['due_date'] ?? null) !== ''
-            ? 'This quotation is valid until ' . pdf_date($doc['due_date']) . '.' : '',
+        'line' => trim(($isQuote && pdf_date($doc['due_date'] ?? null) !== ''
+            ? 'This quotation is valid until ' . pdf_date($doc['due_date']) . '.' : '') . ' ' . pdf_lifetime_line($doc)),
         'thank_you' => (string)($company['thank_you'] ?? 'Thank you for your business.'),
         'details' => (string)($company['payment_details'] ?? ''),
         'remittance' => ($isQuote || $balance <= PDF_TOL) ? [] : [ // nothing to send back once it is paid
@@ -585,6 +669,17 @@ function pdf_document(array $doc, array $company): string
     ];
     pdf__body($pdf, $company, $cols, $rows, $y, $closing, $title . ' ' . $number);
     return pdf__finish($pdf);
+}
+
+/** The sentence a lifetime invoice / quotation carries ('' for any other document). Also used by the emails. */
+function pdf_lifetime_line(array $doc): string
+{
+    if ((int)($doc['lifetime'] ?? 0) !== 1) {
+        return '';
+    }
+    return ($doc['kind'] ?? '') === 'quote'
+        ? 'When the resulting invoice is paid in full, the licence becomes a lifetime licence (software only).'
+        : 'When this invoice is paid in full, the licence becomes a lifetime licence (software only).';
 }
 
 /** Table + closing, with the table's minimum height capped so the closing still fits on the page. */

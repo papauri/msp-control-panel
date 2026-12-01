@@ -3,6 +3,9 @@
 // Contract: BILLING.md. Nothing runs at include time. Money is rounded to 2 dp and compared with BILLING_TOLERANCE.
 
 const BILLING_TOLERANCE = 0.005;
+// A lifetime licence (owner 2026-12-01): paid_until is this date and cp_tenants.lifetime_at is set. tenant_valid_date
+// allows up to the year 2100, so nothing may ever add months to it (BILLING.md, Money rules: lifetime).
+const BILLING_LIFETIME_UNTIL = '2100-12-31';
 // The largest amount any invoice, line or total may reach: payments are stored in DECIMAL(12,2), and the database does
 // not refuse a bigger number (no strict mode), it would cut it short and the books would no longer add up.
 const BILLING_MAX_AMOUNT = 9999999999.99;
@@ -688,7 +691,7 @@ function billing_lines_validate(array $lines): array
 /**
  * Pure. Validates a posted document and its lines. Returns [errors, doc, items]. Blank lines are dropped.
  * $doc keys: kind, tenant_id, customer_name, customer_contact, customer_email, customer_address, issue_date, due_date,
- * currency, salesperson, notes, discount, tax_rate, extend_months.
+ * currency, salesperson, notes, discount, tax_rate, extend_months, lifetime (0|1).
  */
 function billing_doc_validate(array $in, array $lines): array
 {
@@ -764,6 +767,13 @@ function billing_doc_validate(array $in, array $lines): array
     if ($doc['extend_months'] > 0 && $doc['tenant_id'] === null && $doc['client_id'] === null) {
         $err[] = 'Extending a licence needs a business: choose the business or set the months to 0.';
     }
+    $doc['lifetime'] = $s('lifetime', 1) === '1' ? 1 : 0;
+    if ($doc['lifetime'] === 1 && $doc['extend_months'] > 0) {
+        $err[] = 'Choose one: lifetime licence or extend by months.';
+    }
+    if ($doc['lifetime'] === 1 && $doc['tenant_id'] === null && $doc['client_id'] === null) {
+        $err[] = 'A lifetime licence needs a hosted business.';
+    }
 
     [$lineErr, $items] = billing_lines_validate($lines);
     $err = array_merge($err, $lineErr);
@@ -777,6 +787,9 @@ function billing_doc_validate(array $in, array $lines): array
         // owner 2026-11-10: free time is only for a free trial, given on the business page; a free invoice never extends
         $err[] = 'An invoice that extends a licence must cost something: this one totals 0. To give free months during a free trial, '
             . 'record 0 under Record payment on the business page; otherwise set Extend licence by to 0.';
+    } elseif ($kind === 'invoice' && $doc['lifetime'] === 1 && $items && $t['total'] <= BILLING_TOLERANCE) {
+        // same owner rule (2026-11-10): a free invoice never grants licence time, a lifetime least of all
+        $err[] = 'An invoice that grants a lifetime licence must cost something: this one totals 0. Set the prices, or untick Lifetime licence.';
     }
     if (($big = billing_amount_problem($t)) !== '') {
         $err[] = $big;
@@ -923,8 +936,9 @@ function billing_doc_save(PDO $pdo, array $doc, array $items, int $adminId): int
     }
     try {
         $cols = ['client_id', 'tenant_id', 'customer_name', 'customer_contact', 'customer_email', 'customer_address', 'issue_date', 'due_date',
-            'currency', 'salesperson', 'notes', 'discount', 'tax_rate', 'extend_months'];
+            'currency', 'salesperson', 'notes', 'discount', 'tax_rate', 'extend_months', 'lifetime'];
         $before = null;
+        $mode = 'all'; // a new document
         if ($id > 0) {
             $before = billing_doc_row($pdo, $id, true);
             if (!$before) {
@@ -950,6 +964,19 @@ function billing_doc_save(PDO $pdo, array $doc, array $items, int $adminId): int
         if ((int)($doc['extend_months'] ?? 0) > 0 && $doc['tenant_id'] === null) {
             throw new InvalidArgumentException('Extending a licence needs a hosted business: ' . $client['name'] . ' has no licence here. Set the months to 0.');
         }
+        $doc['lifetime'] = (int)($doc['lifetime'] ?? 0) === 1 ? 1 : 0;
+        if ($doc['lifetime'] === 1 && $doc['tenant_id'] === null) {
+            throw new InvalidArgumentException('A lifetime licence needs a hosted business: ' . $client['name'] . ' has no licence here. Untick Lifetime licence.');
+        }
+        // A business with a lifetime licence takes no new licence time (R6). Only a new document (not a quote being
+        // converted) or a full edit is refused here; a sent invoice's payment is refused by billing_record_payment (R9a).
+        if ($mode === 'all' && empty($doc['source_id']) && $doc['tenant_id'] !== null
+            && ((int)($doc['extend_months'] ?? 0) > 0 || $doc['lifetime'] === 1)) {
+            $lt = tenant_find($pdo, (int)$doc['tenant_id']);
+            if ($lt && !empty($lt['lifetime_at'])) {
+                throw new InvalidArgumentException('This business has a lifetime licence: set Extend licence by to 0 and untick Lifetime licence.');
+            }
+        }
         $kind = ($doc['kind'] ?? '') === 'quote' ? 'quote' : 'invoice';
         $t = billing_calc_totals($items, (float)($doc['discount'] ?? 0), (float)($doc['tax_rate'] ?? 0));
         $paid = $before ? (float)$before['amount_paid'] : 0.0;
@@ -971,6 +998,7 @@ function billing_doc_save(PDO $pdo, array $doc, array $items, int $adminId): int
             number_format($t['discount'], 2, '.', ''),
             number_format($t['tax_rate'], 2, '.', ''),
             (int)($doc['extend_months'] ?? 0),
+            $doc['lifetime'],
         ];
         $money = [
             number_format($t['subtotal'], 2, '.', ''),
@@ -1025,28 +1053,88 @@ function billing_doc_save(PDO $pdo, array $doc, array $items, int $adminId): int
 }
 
 /**
+ * Pure. What paying invoice $doc does to the licence of business $tenant (null = no hosted business).
+ * Returns ['grant' => bool (becomes lifetime), 'months' => int, 'paid_until' => the new paid until (unchanged when nothing
+ * happens), 'lifetime_before' => the paid until a take-back restores (grant only, else null)]. Rules R1/R2: only when paid in full; a business that already has a lifetime licence never gets months or a
+ * second grant; a lifetime invoice grants (months 0); otherwise extend_months moves paid_until on from the later of today
+ * and the current paid until.
+ */
+function billing_lifetime_on_paid(?array $tenant, array $doc, bool $full, ?string $today = null): array
+{
+    $current = $tenant ? substr((string)$tenant['paid_until'], 0, 10) : '';
+    $none = ['grant' => false, 'months' => 0, 'paid_until' => $current, 'lifetime_before' => null];
+    if (!$full || !$tenant || !empty($tenant['lifetime_at'])) {
+        return $none;
+    }
+    if ((int)($doc['lifetime'] ?? 0) === 1) {
+        return ['grant' => true, 'months' => 0, 'paid_until' => BILLING_LIFETIME_UNTIL, 'lifetime_before' => $current !== '' ? $current : null];
+    }
+    $months = (int)($doc['extend_months'] ?? 0);
+    if ($months <= 0) {
+        return $none;
+    }
+    return ['grant' => false, 'months' => $months, 'paid_until' => status_add_months(max($today ?? status_today(), $current), $months), 'lifetime_before' => null];
+}
+
+/**
+ * Pure. R9a: '' when a payment may be recorded against invoice $doc, else why not: a month invoice (extend_months > 0)
+ * of a business that has a lifetime licence would take money and add nothing.
+ */
+function billing_payment_lifetime_error(array $doc, ?array $tenant): string
+{
+    if ($tenant && !empty($tenant['lifetime_at']) && (int)($doc['extend_months'] ?? 0) > 0) {
+        return 'This business has a lifetime licence, so this invoice\'s months would add nothing. Void the invoice, or End lifetime first if the business should pay by the month.';
+    }
+    return '';
+}
+
+/** Pure. R9d: no reminder for a month invoice of a lifetime business ($doc carries the joined tenant_lifetime_at). */
+function billing_reminder_skips_lifetime(array $doc): bool
+{
+    return (int)($doc['extend_months'] ?? 0) > 0 && !empty($doc['tenant_lifetime_at']);
+}
+
+/** Pure. A business's paid until for lists and pages: "Lifetime licence", or the date as stored. */
+function billing_paid_until_words(array $tenant): string
+{
+    return !empty($tenant['lifetime_at']) ? 'Lifetime licence' : substr((string)($tenant['paid_until'] ?? ''), 0, 10);
+}
+
+/**
  * Inside a transaction, with the invoice row locked: the invoice has just been paid in full. When it carries
  * extend_months and a business, that business's paid_until moves on exactly as "Record payment" on the business page
- * does (from the later of today and the current paid_until). Returns [months, paid_until_before, paid_until_after, tenant row
- * before, or null]. Without a business the dates are today's (cp_payments needs them) and nothing changes.
+ * does (from the later of today and the current paid_until). A lifetime invoice makes the business lifetime instead
+ * (billing_lifetime_on_paid): paid_until BILLING_LIFETIME_UNTIL, lifetime_at now, lifetime_before the old paid until,
+ * its active licence schedules paused (R10, audited as $adminId); the caller sets lifetime_payment_id. Returns
+ * [months, paid_until_before, paid_until_after, tenant row before or null, lifetime granted (bool), titles of the
+ * schedules paused]. Without a business the dates are today's (cp_payments needs them) and nothing changes.
  */
-function billing_apply_paid_in_full(PDO $pdo, array $doc, bool $full): array
+function billing_apply_paid_in_full(PDO $pdo, array $doc, bool $full, int $adminId = 0): array
 {
     $tenant = !empty($doc['tenant_id']) ? tenant_find($pdo, (int)$doc['tenant_id'], true) : null;
-    $months = 0;
     $before = $tenant ? (string)$tenant['paid_until'] : status_today();
-    $after = $before;
-    if ($full && $tenant && (int)$doc['extend_months'] > 0) {
-        $months = (int)$doc['extend_months'];
-        $after = status_add_months(max(status_today(), $before), $months);
-        $pdo->prepare('UPDATE cp_tenants SET paid_until = ? WHERE id = ?')->execute([$after, (int)$tenant['id']]);
+    $on = billing_lifetime_on_paid($tenant, $doc, $full);
+    $months = $on['months'];
+    $after = $tenant ? $on['paid_until'] : $before;
+    $paused = [];
+    if ($tenant && ($months > 0 || $on['grant'])) {
+        if ($on['grant']) {
+            $pdo->prepare('UPDATE cp_tenants SET paid_until = ?, lifetime_at = ?, lifetime_before = ?, lifetime_payment_id = NULL WHERE id = ?')
+                ->execute([$after, date('Y-m-d H:i:s'), $on['lifetime_before'], (int)$tenant['id']]);
+        } else {
+            $pdo->prepare('UPDATE cp_tenants SET paid_until = ? WHERE id = ?')->execute([$after, (int)$tenant['id']]);
+        }
         if (function_exists('trial_is_on') && trial_is_on($tenant)) {
             // a paid licence invoice ends a free trial: no more trial emails or wording, and the normal step-down days
             $pdo->prepare('UPDATE cp_tenants SET trial_converted_at = COALESCE(trial_converted_at, ?), grace_days = ?, readonly_days = ? WHERE id = ?')
                 ->execute([date('Y-m-d H:i:s'), trial_setting_int('default_grace_days', 14), trial_setting_int('default_readonly_days', 14), (int)$tenant['id']]);
         }
+        if ($on['grant']) {
+            // R10 (owner 2026-12-01): its licence fee schedules stop; support and hosting schedules carry on
+            $paused = recurring_pause_licence($pdo, (int)$tenant['id'], $adminId, 'paused: the business became lifetime');
+        }
     }
-    return [$months, $before, $after, $tenant];
+    return [$months, $before, $after, $tenant, $on['grant'], $paused];
 }
 
 /**
@@ -1077,7 +1165,8 @@ function billing_settle_zero(PDO $pdo, int $docId, int $adminId): bool
             return false;
         }
         // a free invoice is settled but never extends a licence (free time is only for a free trial, owner 2026-11-10)
-        [$months, $pBefore, $pAfter, $tenant] = billing_apply_paid_in_full($pdo, ['extend_months' => 0] + $doc, true);
+        // R3: nor does it ever grant a lifetime licence
+        [$months, $pBefore, $pAfter, $tenant] = billing_apply_paid_in_full($pdo, ['extend_months' => 0, 'lifetime' => 0] + $doc, true, $adminId);
         $pdo->prepare('UPDATE cp_documents SET status = \'paid\' WHERE id = ?')->execute([$docId]);
         $docAfter = billing_doc_row($pdo, $docId);
         $docAfter['_zero_total'] = ['months' => $months, 'paid_until_before' => $pBefore, 'paid_until_after' => $pAfter];
@@ -1108,7 +1197,7 @@ function billing_settle_zero(PDO $pdo, int $docId, int $adminId): bool
  */
 function billing_record_payment(PDO $pdo, int $docId, float $amount, string $reference, string $method, int $adminId): array
 {
-    $res = ['ok' => false, 'error' => '', 'payment_id' => 0, 'paid_in_full' => false];
+    $res = ['ok' => false, 'error' => '', 'payment_id' => 0, 'paid_in_full' => false, 'words' => ''];
     $amount = round($amount, 2);
     $reference = trim($reference);
     $methods = billing_payment_methods();
@@ -1140,6 +1229,10 @@ function billing_record_payment(PDO $pdo, int $docId, float $amount, string $ref
         if ($fail === '' && $amount - $balance > BILLING_TOLERANCE) {
             $fail = 'The amount is more than the balance due (' . billing_money($balance, (string)$doc['currency']) . ').';
         }
+        if ($fail === '' && !empty($doc['tenant_id'])) {
+            // R9a: the business locked (after the invoice, as billing_apply_paid_in_full does), before any write
+            $fail = billing_payment_lifetime_error($doc, tenant_find($pdo, (int)$doc['tenant_id'], true));
+        }
         if ($fail !== '') {
             if ($own) {
                 $pdo->rollBack();
@@ -1157,25 +1250,41 @@ function billing_record_payment(PDO $pdo, int $docId, float $amount, string $ref
         $left = round((float)$doc['total'] - $newPaid, 2);
         $full = $left <= BILLING_TOLERANCE;
         $status = $full ? 'paid' : 'sent';
-        [$months, $pBefore, $pAfter, $tenant] = billing_apply_paid_in_full($pdo, $doc, $full);
+        [$months, $pBefore, $pAfter, $tenant, $lifetime, $paused] = billing_apply_paid_in_full($pdo, $doc, $full, $adminId);
         $tenantId = $tenant ? (int)$tenant['id'] : null;
         // Times from the PHP clock (the database clock differs on the host). A draft that takes money counts as sent.
         $now = date('Y-m-d H:i:s');
         $pdo->prepare('UPDATE cp_documents SET amount_paid = ?, status = ?, sent_at = COALESCE(sent_at, ?) WHERE id = ?')
             ->execute([number_format($newPaid, 2, '.', ''), $status, $now, $docId]);
         $pdo->prepare(
-            'INSERT INTO cp_payments (tenant_id, client_id, document_id, admin_id, amount, currency, months, reference, method, paid_until_before, paid_until_after, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        )->execute([$tenantId, (int)$client['id'], $docId, $adminId ?: null, number_format($amount, 2, '.', ''), $doc['currency'], $months,
+            'INSERT INTO cp_payments (tenant_id, client_id, document_id, admin_id, amount, currency, months, lifetime, reference, method, paid_until_before, paid_until_after, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$tenantId, (int)$client['id'], $docId, $adminId ?: null, number_format($amount, 2, '.', ''), $doc['currency'], $months, $lifetime ? 1 : 0,
             $reference, $method, $pBefore, $pAfter, $now]);
         $pid = (int)$pdo->lastInsertId();
+        $words = [];
+        if ($lifetime && $tenant) {
+            // R1: the payment that granted it (a take-back works only on this payment, R4)
+            $pdo->prepare('UPDATE cp_tenants SET lifetime_payment_id = ? WHERE id = ?')->execute([$pid, (int)$tenant['id']]);
+            $words[] = 'This business now has a lifetime licence.';
+            if ($paused) {
+                $words[] = 'Paused licence schedules: ' . implode(', ', $paused) . '.';
+            }
+            $open = array_map(static fn($d) => (string)$d['number'], billing_open_month_invoices($pdo, (int)$tenant['id']));
+            if ($open) {
+                $words[] = 'Open month invoices for this business: ' . implode(', ', $open) . '. Paying them would add nothing: void them.';
+            }
+        }
         $docAfter = billing_doc_row($pdo, $docId);
         $docAfter['_payment'] = ['id' => $pid, 'client_id' => (int)$client['id'], 'amount' => number_format($amount, 2, '.', ''), 'currency' => $doc['currency'],
-            'method' => $method, 'reference' => $reference, 'months' => $months, 'paid_until_before' => $pBefore, 'paid_until_after' => $pAfter];
+            'method' => $method, 'reference' => $reference, 'months' => $months, 'lifetime' => $lifetime ? 1 : 0, 'paid_until_before' => $pBefore, 'paid_until_after' => $pAfter];
         audit_log($pdo, $adminId, 'invoice_payment', $tenantId, $doc, $docAfter);
-        if ($months > 0 && $tenant) {
+        if (($months > 0 || $lifetime) && $tenant) {
             $tAfter = tenant_find($pdo, (int)$tenant['id']);
             $tAfter['_payment'] = $docAfter['_payment'] + ['invoice' => $doc['number']];
+            if ($lifetime) {
+                $tAfter['_lifetime'] = ['schedules_paused' => count($paused), 'titles' => $paused];
+            }
             audit_log($pdo, $adminId, 'payment_recorded', (int)$tenant['id'], $tenant, $tAfter);
         }
         billing_event('payment_recorded', ['payment_id' => $pid, 'document_id' => $docId, 'paid_in_full' => $full]);
@@ -1183,7 +1292,7 @@ function billing_record_payment(PDO $pdo, int $docId, float $amount, string $ref
             $pdo->commit();
             billing_events_flush($pdo);
         }
-        return ['ok' => true, 'error' => '', 'payment_id' => $pid, 'paid_in_full' => $full];
+        return ['ok' => true, 'error' => '', 'payment_id' => $pid, 'paid_in_full' => $full, 'words' => implode(' ', $words)];
     } catch (Throwable $e) {
         if ($own && $pdo->inTransaction()) {
             $pdo->rollBack();
@@ -1284,6 +1393,48 @@ function billing_licence_back_until(string $current, string $before, string $aft
     return [$current, 'Paid until (' . billing_date($current) . ') was already moved back by hand, so it was left as it is. Check it on the business page.'];
 }
 
+/**
+ * Pure. Taking back payment $p on business $tenant when the payment granted a lifetime licence (p.lifetime = 1) or the
+ * business has one (R4/R5). Returns ['paid_until' => new paid until or null (unchanged), 'lifetime_before' => new
+ * lifetime_before or null (unchanged), 'clear' => clear lifetime_at / lifetime_before / lifetime_payment_id,
+ * 'back' => set the payment's licence_back_at, 'words' => for the owner].
+ * R4: the granting payment, lifetime still from it: paid until goes back to tenant.lifetime_before (R5 may have lowered
+ * it since). R5: a months payment while lifetime: paid until stays, lifetime_before loses those months, once.
+ */
+function billing_lifetime_back(array $tenant, array $p): array
+{
+    $none = ['paid_until' => null, 'lifetime_before' => null, 'clear' => false, 'back' => false, 'words' => ''];
+    if (!empty($p['licence_back_at'])) {
+        return $none; // taken back once already
+    }
+    $isLifetime = !empty($tenant['lifetime_at']);
+    $lb = !empty($tenant['lifetime_before']) ? substr((string)$tenant['lifetime_before'], 0, 10) : '';
+    if ((int)($p['lifetime'] ?? 0) === 1) {
+        if ($isLifetime && (int)($tenant['lifetime_payment_id'] ?? 0) === (int)($p['id'] ?? -1)
+            && substr((string)$tenant['paid_until'], 0, 10) === BILLING_LIFETIME_UNTIL) {
+            if ($lb === '') {
+                // should not happen (a grant always stores it); never guess the date (R4: not the payment's own)
+                return ['words' => 'This payment granted the lifetime licence, but the date paid until goes back to is missing, so nothing was changed: check the business page.'] + $none;
+            }
+            $back = $lb;
+            return ['paid_until' => $back, 'lifetime_before' => null, 'clear' => true, 'back' => true,
+                'words' => 'Lifetime licence taken back: paid until is ' . billing_date($back) . ' again. Licence schedules paused when it became lifetime stay paused.'];
+        }
+        // lifetime ended by hand, or granted again since (by hand or another payment): this payment's lifetime is gone
+        return ['words' => 'The lifetime licence this payment granted was already ended or replaced, so paid until was not changed. Check the business page.'] + $none;
+    }
+    if (!$isLifetime || (int)($p['months'] ?? 0) <= 0) {
+        return $none;
+    }
+    if ($lb === '') {
+        return ['words' => 'This business has a lifetime licence, so paid until was not changed. The date it goes back to when lifetime ends is missing: check the business page.'] + $none;
+    }
+    [$newLb] = billing_licence_back_until($lb, (string)$p['paid_until_before'], (string)$p['paid_until_after'], (int)$p['months']);
+    return ['paid_until' => null, 'lifetime_before' => $newLb, 'clear' => false, 'back' => true,
+        'words' => 'This business has a lifetime licence, so paid until was not changed. If lifetime ends, paid until goes back to ' . billing_date($newLb)
+            . ' (was ' . billing_date($lb) . ').'];
+}
+
 /** Live refunds (and any other rows) of a payment's invoice or of the payment itself, for the checks above. */
 function billing_payment_family(PDO $pdo, array $p): array
 {
@@ -1296,17 +1447,35 @@ function billing_payment_family(PDO $pdo, array $p): array
 }
 
 /**
- * Inside a transaction: takes back the licence time payment $p added (months > 0, not taken back before), with the
- * business locked. Sets licence_back_at; audited (licence_taken_back). Returns the words for the owner ('' = nothing).
+ * Inside a transaction: takes back the licence time payment $p added (months > 0, or the lifetime it granted; not taken
+ * back before), with the business locked. Sets licence_back_at; audited (licence_taken_back). Returns the words for the
+ * owner ('' = nothing). A lifetime payment, or any payment while the business is lifetime: billing_lifetime_back (R4/R5).
  */
 function billing_take_back_licence(PDO $pdo, array $p, int $adminId, string $why): string
 {
-    if ((int)($p['months'] ?? 0) <= 0 || !empty($p['licence_back_at']) || empty($p['tenant_id'])) {
+    $isLifetimePay = (int)($p['lifetime'] ?? 0) === 1;
+    if ((!$isLifetimePay && (int)($p['months'] ?? 0) <= 0) || !empty($p['licence_back_at']) || empty($p['tenant_id'])) {
         return '';
     }
     $tenant = tenant_find($pdo, (int)$p['tenant_id'], true);
     if (!$tenant) {
         return '';
+    }
+    if ($isLifetimePay || !empty($tenant['lifetime_at'])) {
+        $b = billing_lifetime_back($tenant, $p);
+        if ($b['clear']) {
+            $pdo->prepare('UPDATE cp_tenants SET paid_until = ?, lifetime_at = NULL, lifetime_before = NULL, lifetime_payment_id = NULL WHERE id = ?')
+                ->execute([$b['paid_until'], (int)$tenant['id']]);
+        } elseif ($b['lifetime_before'] !== null) {
+            $pdo->prepare('UPDATE cp_tenants SET lifetime_before = ? WHERE id = ?')->execute([$b['lifetime_before'], (int)$tenant['id']]);
+        }
+        if ($b['back']) {
+            $pdo->prepare('UPDATE cp_payments SET licence_back_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s'), (int)$p['id']]);
+            $after = tenant_find($pdo, (int)$tenant['id']);
+            $after['_licence_back'] = ['payment_id' => (int)$p['id'], 'months' => (int)$p['months'], 'lifetime' => $isLifetimePay ? 1 : 0, 'why' => $why];
+            audit_log($pdo, $adminId ?: null, 'licence_taken_back', (int)$tenant['id'], $tenant, $after);
+        }
+        return $b['words'];
     }
     [$until, $words] = billing_licence_back_until((string)$tenant['paid_until'], (string)$p['paid_until_before'], (string)$p['paid_until_after'], (int)$p['months']);
     if ($until !== substr((string)$tenant['paid_until'], 0, 10)) {
@@ -1320,6 +1489,17 @@ function billing_take_back_licence(PDO $pdo, array $p, int $adminId, string $why
 }
 
 /**
+ * Pure. Whether lowering invoice $doc's amount paid by $amount takes back the licence its payment added: it was paid in
+ * full, is not any more, and it extended a licence by months or granted a lifetime licence.
+ */
+function billing_reduce_takes_back(array $doc, float $amount): bool
+{
+    $newPaid = max(0.0, round((float)$doc['amount_paid'] - $amount, 2));
+    $full = round((float)$doc['total'] - $newPaid, 2) <= BILLING_TOLERANCE;
+    return ($doc['status'] ?? '') === 'paid' && !$full && ((int)($doc['extend_months'] ?? 0) > 0 || (int)($doc['lifetime'] ?? 0) === 1);
+}
+
+/**
  * Inside a transaction, with the invoice locked: its amount paid goes down by $amount. A paid invoice with a balance again
  * is "sent"; if it extended a licence, the time is taken back (from the payment that added it). Returns the words.
  */
@@ -1330,8 +1510,8 @@ function billing_reduce_paid(PDO $pdo, array $doc, float $amount, int $adminId, 
     $status = $doc['status'] === 'paid' && !$full ? 'sent' : (string)$doc['status'];
     $pdo->prepare('UPDATE cp_documents SET amount_paid = ?, status = ? WHERE id = ?')->execute([number_format($newPaid, 2, '.', ''), $status, (int)$doc['id']]);
     $words = '';
-    if ($doc['status'] === 'paid' && !$full && (int)$doc['extend_months'] > 0) {
-        $st = $pdo->prepare('SELECT * FROM cp_payments WHERE document_id = ? AND months > 0 AND voided_at IS NULL AND licence_back_at IS NULL
+    if (billing_reduce_takes_back($doc, $amount)) {
+        $st = $pdo->prepare('SELECT * FROM cp_payments WHERE document_id = ? AND (months > 0 OR lifetime = 1) AND voided_at IS NULL AND licence_back_at IS NULL
             AND refund_of IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE');
         $st->execute([(int)$doc['id']]);
         $q = $st->fetch();
@@ -1637,6 +1817,7 @@ function billing_quote_to_invoice(PDO $pdo, int $quoteId, int $adminId): int
             'due_date' => status_add_days($today, $dueDays), 'currency' => $q['currency'],
             'salesperson' => (string)$q['salesperson'], 'notes' => (string)$q['notes'], 'discount' => (float)$q['discount'],
             'tax_rate' => (float)$q['tax_rate'], 'extend_months' => $q['tenant_id'] !== null ? (int)$q['extend_months'] : 0,
+            'lifetime' => $q['tenant_id'] !== null ? (int)$q['lifetime'] : 0,
             'source_id' => $quoteId,
         ];
         $items = [];
@@ -1802,15 +1983,20 @@ function billing_due_reminders(PDO $pdo, string $today): array
     if (!billing_reminder_offsets($setting)) {
         return [];
     }
+    // only the document's columns plus the business's lifetime_at (a bare * over the join would mix in the tenant's id and status)
     $st = $pdo->prepare(
-        "SELECT * FROM cp_documents WHERE kind = 'invoice' AND status = 'sent' AND due_date IS NOT NULL AND total - amount_paid > ?
-         ORDER BY due_date, id"
+        "SELECT d.*, t.lifetime_at AS tenant_lifetime_at FROM cp_documents d LEFT JOIN cp_tenants t ON t.id = d.tenant_id
+         WHERE d.kind = 'invoice' AND d.status = 'sent' AND d.due_date IS NOT NULL AND d.total - d.amount_paid > ?
+         ORDER BY d.due_date, d.id"
     );
     $st->execute([BILLING_TOLERANCE]);
     $out = [];
     foreach ($st->fetchAll() as $d) {
         if (!empty($d['sent_at']) && substr((string)$d['sent_at'], 0, 10) === $today) {
             continue;
+        }
+        if (billing_reminder_skips_lifetime($d)) {
+            continue; // R9d: it cannot be paid (billing_payment_lifetime_error), so no reminder
         }
         $days = billing_reminder_match((string)$d['due_date'], $today, $setting, $d['last_reminder_at'] !== null ? (string)$d['last_reminder_at'] : null);
         if ($days === null) {
@@ -1919,6 +2105,13 @@ function billing_catalog_validate(array $in): array
             $c['billing_interval'] = null;
         }
     }
+    // Lifetime licence (migration 016): picking this item ticks the document's lifetime box. Only when the form sends it.
+    if (array_key_exists('lifetime', $in)) {
+        $c['lifetime'] = ($in['lifetime'] ?? '') === '1' ? 1 : 0;
+        if ($c['lifetime'] === 1 && !empty($c['billing_interval'])) {
+            $err[] = 'A lifetime licence is paid once, so it cannot also be a plan billed every few months.';
+        }
+    }
     if ($c['item'] === '') {
         $err[] = 'The item name is required.';
     }
@@ -1966,10 +2159,14 @@ function billing_catalog_save(PDO $pdo, int $id, array $c, int $adminId): int
         if (array_key_exists('billing_interval', $c)) { // Part 3: only when the form carried it (other callers keep the stored value)
             $pdo->prepare('UPDATE cp_catalog_items SET billing_interval = ? WHERE id = ?')->execute([$c['billing_interval'] !== null ? (int)$c['billing_interval'] : null, $id]);
         }
+        if (array_key_exists('lifetime', $c)) { // only when the form carried it
+            $pdo->prepare('UPDATE cp_catalog_items SET lifetime = ? WHERE id = ?')->execute([(int)$c['lifetime'] === 1 ? 1 : 0, $id]);
+        }
     } else {
         $before = null;
-        $pdo->prepare('INSERT INTO cp_catalog_items (category, sku, item, description, unit_price, unit, cost_price, currency, is_active, sort, billing_interval) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute(array_merge($vals, [isset($c['billing_interval']) && $c['billing_interval'] !== null ? (int)$c['billing_interval'] : null]));
+        $pdo->prepare('INSERT INTO cp_catalog_items (category, sku, item, description, unit_price, unit, cost_price, currency, is_active, sort, billing_interval, lifetime) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute(array_merge($vals, [isset($c['billing_interval']) && $c['billing_interval'] !== null ? (int)$c['billing_interval'] : null,
+                (int)($c['lifetime'] ?? 0) === 1 ? 1 : 0]));
         $id = (int)$pdo->lastInsertId();
     }
     $a = $pdo->prepare('SELECT * FROM cp_catalog_items WHERE id = ?');
@@ -2034,19 +2231,166 @@ function billing_receipt_number(array $payment, array $doc): string
 }
 
 /**
- * An open invoice (draft, or sent with a balance) of a business that will extend its licence when paid. Recording a
- * licence payment on the business page while one exists would extend the licence twice. Null when there is none.
+ * An open invoice (draft, or sent with a balance) of a business that will extend its licence, or make it lifetime, when
+ * paid. Recording a licence payment on the business page while one exists would extend the licence twice. Null when
+ * there is none.
  */
 function billing_open_extending_invoice(PDO $pdo, int $tenantId): ?array
 {
     $c = client_for_tenant($pdo, $tenantId);
     $st = $pdo->prepare(
-        "SELECT * FROM cp_documents WHERE kind = 'invoice' AND extend_months > 0 AND status IN ('draft','sent') AND total - amount_paid > ?
+        "SELECT * FROM cp_documents WHERE kind = 'invoice' AND (extend_months > 0 OR lifetime = 1) AND status IN ('draft','sent') AND total - amount_paid > ?
            AND (tenant_id = ? OR client_id = ?) ORDER BY id LIMIT 1"
     );
     $st->execute([BILLING_TOLERANCE, $tenantId, $c ? (int)$c['id'] : 0]);
     $r = $st->fetch();
     return $r ?: null;
+}
+
+/** R9c: every open invoice (draft, or sent with a balance) of a business that extends its licence by months, oldest first. */
+function billing_open_month_invoices(PDO $pdo, int $tenantId): array
+{
+    $c = client_for_tenant($pdo, $tenantId);
+    $st = $pdo->prepare(
+        "SELECT * FROM cp_documents WHERE kind = 'invoice' AND extend_months > 0 AND status IN ('draft','sent') AND total - amount_paid > ?
+           AND (tenant_id = ? OR client_id = ?) ORDER BY id"
+    );
+    $st->execute([BILLING_TOLERANCE, $tenantId, $c ? (int)$c['id'] : 0]);
+    return $st->fetchAll();
+}
+
+/**
+ * Pure. R7/R9b: '' when business $tenant may be made lifetime by hand, else why not. $openInvoice: what
+ * billing_open_extending_invoice found (null = none).
+ */
+function billing_lifetime_set_error(array $tenant, ?array $openInvoice, string $reason): string
+{
+    if (!empty($tenant['lifetime_at'])) {
+        return 'This business already has a lifetime licence.';
+    }
+    if ($openInvoice) {
+        return (int)($openInvoice['lifetime'] ?? 0) === 1
+            ? 'Invoice ' . $openInvoice['number'] . ' grants a lifetime licence when paid. Record its payment instead.'
+            : 'Invoice ' . $openInvoice['number'] . ' would extend this licence by months. Void it first, then make the business lifetime.';
+    }
+    $n = mb_strlen(trim($reason));
+    if ($n < 5 || $n > 255) {
+        return 'Say why it becomes lifetime (5 to 255 characters), for example: paid in cash, receipt 123.';
+    }
+    return '';
+}
+
+/** Pure. R7: '' when the lifetime licence of $tenant may end with paid until $until, else why not. */
+function billing_lifetime_end_error(array $tenant, string $until, string $reason): string
+{
+    if (empty($tenant['lifetime_at'])) {
+        return 'This business does not have a lifetime licence.';
+    }
+    if (!tenant_valid_date($until)) {
+        return 'Choose the new paid-until date.';
+    }
+    if ($until >= BILLING_LIFETIME_UNTIL) {
+        return 'The new paid-until date must be before ' . billing_date(BILLING_LIFETIME_UNTIL) . '.';
+    }
+    $n = mb_strlen(trim($reason));
+    if ($n < 5 || $n > 255) {
+        return 'Say why the lifetime licence ends (5 to 255 characters).';
+    }
+    return '';
+}
+
+/**
+ * R7 Make lifetime by hand (a deal paid outside the panel; no money is recorded). One transaction, business locked:
+ * paid_until BILLING_LIFETIME_UNTIL, lifetime_at now, lifetime_before the old paid until, lifetime_payment_id NULL, a free
+ * trial ends, active licence schedules paused (R10). Audited licence_lifetime_set. Returns ['ok','error','words'].
+ */
+function billing_lifetime_set(PDO $pdo, int $tenantId, string $reason, int $adminId): array
+{
+    $reason = trim($reason);
+    $own = !$pdo->inTransaction();
+    if ($own) {
+        $pdo->beginTransaction();
+    }
+    try {
+        $before = tenant_find($pdo, $tenantId, true);
+        $err = !$before ? 'Business not found.' : billing_lifetime_set_error($before, billing_open_extending_invoice($pdo, $tenantId), $reason);
+        if ($err !== '') {
+            if ($own) {
+                $pdo->rollBack();
+            }
+            return ['ok' => false, 'error' => $err, 'words' => ''];
+        }
+        $now = date('Y-m-d H:i:s');
+        $pdo->prepare('UPDATE cp_tenants SET paid_until = ?, lifetime_at = ?, lifetime_before = ?, lifetime_payment_id = NULL WHERE id = ?')
+            ->execute([BILLING_LIFETIME_UNTIL, $now, substr((string)$before['paid_until'], 0, 10), $tenantId]);
+        if (trial_is_on($before)) {
+            // as a paid licence invoice does (billing_apply_paid_in_full): the trial ends, normal step-down days
+            $pdo->prepare('UPDATE cp_tenants SET trial_converted_at = COALESCE(trial_converted_at, ?), grace_days = ?, readonly_days = ? WHERE id = ?')
+                ->execute([$now, trial_setting_int('default_grace_days', 14), trial_setting_int('default_readonly_days', 14), $tenantId]);
+        }
+        $paused = recurring_pause_licence($pdo, $tenantId, $adminId, 'paused: the business became lifetime');
+        $after = tenant_find($pdo, $tenantId);
+        $after['_lifetime'] = ['reason' => mb_substr($reason, 0, 255), 'schedules_paused' => count($paused), 'titles' => $paused];
+        audit_log($pdo, $adminId ?: null, 'licence_lifetime_set', $tenantId, $before, $after);
+        if ($own) {
+            $pdo->commit();
+        }
+        return ['ok' => true, 'error' => '', 'words' => 'This business now has a lifetime licence (no payment was recorded).'
+            . ($paused ? ' Paused licence schedules: ' . implode(', ', $paused) . '.' : '')];
+    } catch (Throwable $e) {
+        if ($own && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+/**
+ * R7 End lifetime: paid_until = $until (a real date before BILLING_LIFETIME_UNTIL), lifetime fields cleared. Paused
+ * schedules are NOT resumed (owner 2026-12-01). One transaction, business locked, audited licence_lifetime_ended.
+ * Returns ['ok','error','words'].
+ */
+function billing_lifetime_end(PDO $pdo, int $tenantId, string $until, string $reason, int $adminId): array
+{
+    $reason = trim($reason);
+    $until = trim($until);
+    $own = !$pdo->inTransaction();
+    if ($own) {
+        $pdo->beginTransaction();
+    }
+    try {
+        $before = tenant_find($pdo, $tenantId, true);
+        $err = !$before ? 'Business not found.' : billing_lifetime_end_error($before, $until, $reason);
+        if ($err !== '') {
+            if ($own) {
+                $pdo->rollBack();
+            }
+            return ['ok' => false, 'error' => $err, 'words' => ''];
+        }
+        $pdo->prepare('UPDATE cp_tenants SET paid_until = ?, lifetime_at = NULL, lifetime_before = NULL, lifetime_payment_id = NULL WHERE id = ?')
+            ->execute([$until, $tenantId]);
+        $after = tenant_find($pdo, $tenantId);
+        $after['_reason'] = mb_substr($reason, 0, 255);
+        audit_log($pdo, $adminId ?: null, 'licence_lifetime_ended', $tenantId, $before, $after);
+        if ($own) {
+            $pdo->commit();
+        }
+        return ['ok' => true, 'error' => '', 'words' => 'Lifetime licence ended: paid until is now ' . billing_date($until)
+            . '. Licence schedules paused when it became lifetime stay paused.'];
+    } catch (Throwable $e) {
+        if ($own && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+/** This business's paused licence schedules (is_active 0, recurring_is_licence), for its page while it is lifetime. */
+function billing_paused_licence_schedules(PDO $pdo, int $tenantId): array
+{
+    $st = $pdo->prepare('SELECT * FROM cp_recurring WHERE tenant_id = ? AND is_active = 0 ORDER BY id');
+    $st->execute([$tenantId]);
+    return array_values(array_filter($st->fetchAll(), 'recurring_is_licence'));
 }
 
 // Optional parts built by other agents. Loaded only when present so a page still works without them.

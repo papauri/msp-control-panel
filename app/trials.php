@@ -123,12 +123,18 @@ function trial_start_error(array $t, bool $hasPaid): string
  */
 function trial_restart_error(array $t): string
 {
+    if (!empty($t['lifetime_at'])) {
+        return 'This business has a lifetime licence.';
+    }
     return trial_is_on($t) ? 'This business is on a free trial now: lengthen, shorten or end it instead.' : '';
 }
 
 /** Pure. '' when a trial may be extended / ended / converted, else the reason. */
 function trial_change_error(array $t, string $action, string $today): string
 {
+    if (!empty($t['lifetime_at'])) {
+        return 'This business has a lifetime licence.';
+    }
     if (!empty($t['trial_converted_at'])) {
         return 'This trial was already converted to a paid plan.';
     }

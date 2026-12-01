@@ -156,6 +156,8 @@ $itemForm = static function (?array $it): string {
             array_keys(PLAN_INTERVALS), PLAN_INTERVALS)) . '</select></label>'
         . '<label>Order<input type="number" name="sort" min="0" max="9999" value="' . e((string)($it['sort'] ?? '0')) . '"></label>'
         . '<label class="check"><input type="checkbox" name="is_active" value="1"' . (!$it || (int)$it['is_active'] === 1 ? ' checked' : '') . '> Active</label>'
+        . '<input type="hidden" name="lifetime" value="0"><label class="check"><input type="checkbox" name="lifetime" value="1"' . ((int)($it['lifetime'] ?? 0) === 1 ? ' checked' : '') . '> Grants a lifetime licence'
+        . '<small class="hint">Adding this item to an invoice ticks "Lifetime licence when paid in full". Not for a plan.</small></label>'
         . '<button type="submit">' . ($it ? 'Save item' : 'Add item') . '</button></form>';
 };
 if ($items) {
@@ -164,6 +166,7 @@ if ($items) {
         . view_th('SKU', 'Your product code.') . view_th('Description', 'Printed beside the item.')
         . view_th('Unit price', 'Price of one.') . view_th('Cost', 'What one costs you (never printed).')
         . view_th('Plan', 'A plan is billed every 1, 3 or 12 months: pick it with Subscribe on a client page, or when converting a free trial.', 'Billed every')
+        . view_th('Lifetime', 'Yes when adding this item to an invoice ticks "Lifetime licence when paid in full" (paid once, never runs out).')
         . view_th('Active', 'Shown in the Saved item list.') . view_th('', 'Change this item.', 'Edit')
         . '</tr></thead><tbody>';
     foreach ($items as $it) {
@@ -173,6 +176,7 @@ if ($items) {
             . '<td data-label="Unit price" class="nw num">' . e(billing_money((float)$it['unit_price'], $it['currency'])) . (($it['unit'] ?? '') !== '' ? ' <span class="muted">/ ' . e($it['unit']) . '</span>' : '') . '</td>'
             . '<td data-label="Cost" class="nw num">' . ($it['cost_price'] !== null ? e(billing_money((float)$it['cost_price'], $it['currency'])) : view_empty()) . '</td>'
             . '<td data-label="Plan" class="nw">' . ($it['billing_interval'] !== null ? e(PLAN_INTERVALS[(int)$it['billing_interval']] ?? plan_interval_words((int)$it['billing_interval'])) : view_empty()) . '</td>'
+            . '<td data-label="Lifetime">' . ((int)($it['lifetime'] ?? 0) === 1 ? 'Yes' : view_empty()) . '</td>'
             . '<td data-label="Active">' . ((int)$it['is_active'] === 1 ? '<span class="pill pill-active">Active</span>' : '<span class="pill pill-suspended">Hidden</span>') . '</td>'
             . '<td data-label="Edit"><details><summary>Edit</summary>' . $itemForm($it) . '</details></td></tr>';
     }

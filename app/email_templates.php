@@ -141,6 +141,17 @@ function em_prev_day($ymd): string
     return gmdate('Y-m-d', (int)gmmktime(0, 0, 0, (int)substr($ymd, 5, 2), (int)substr($ymd, 8, 2) - 1, (int)substr($ymd, 0, 4)));
 }
 
+/** The lifetime sentence of a lifetime invoice / quotation, the same words as the PDF (pdf_lifetime_line); '' otherwise. */
+function em_lifetime_line(array $doc): string
+{
+    if ((int)($doc['lifetime'] ?? 0) !== 1) {
+        return '';
+    }
+    return ($doc['kind'] ?? '') === 'quote'
+        ? 'When the resulting invoice is paid in full, the licence becomes a lifetime licence (software only).'
+        : 'When this invoice is paid in full, the licence becomes a lifetime licence (software only).';
+}
+
 function em_doc_balance(array $doc): float
 {
     if (isset($doc['balance'])) {
@@ -443,6 +454,9 @@ function email_render(string $kind, array $data, array $company): array
                     'The invoice is attached as a PDF. If you have any questions about it, simply reply to this email.',
                 ];
             }
+            if (em_lifetime_line($doc) !== '') {
+                $paras[] = em_lifetime_line($doc);
+            }
             $rows = [['Invoice No.', $num], ['Date', em_date($doc['issue_date'] ?? '')], ['Due Date', $due],
                 ['Total', em_money($doc['total'] ?? 0, $cur)]];
             if ((float)($doc['amount_paid'] ?? 0) > 0.005) {
@@ -461,6 +475,9 @@ function email_render(string $kind, array $data, array $company): array
                     . ($due !== '' ? ', valid until ' . $due : '') . '.',
                 'To go ahead, or if you would like anything changed, simply reply to this email.',
             ];
+            if (em_lifetime_line($doc) !== '') {
+                $paras[] = em_lifetime_line($doc);
+            }
             $rows = [['Quotation No.', $num], ['Date', em_date($doc['issue_date'] ?? '')], ['Valid Until', $due],
                 ['Total', em_money($doc['total'] ?? 0, $cur), true]];
             break;

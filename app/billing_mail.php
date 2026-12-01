@@ -273,6 +273,8 @@ function billing_receipt_parts(PDO $pdo, int $paymentId): ?array
         if ((int)($payment['months'] ?? 0) > 0) {
             $payment['description'] = 'Licence payment: ' . (int)$payment['months'] . ' month' . ((int)$payment['months'] === 1 ? '' : 's')
                 . (!empty($payment['paid_until_after']) && function_exists('billing_date') ? ', paid until ' . billing_date((string)$payment['paid_until_after']) : '') . '.';
+        } elseif ((int)($payment['lifetime'] ?? 0) === 1) {
+            $payment['description'] = 'Licence payment: lifetime licence (software only).';
         }
     }
     $client = !empty($payment['client_id']) ? billing_mail_client($pdo, (int)$payment['client_id']) : null;

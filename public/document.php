@@ -95,7 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $in['kind'] = $cur['kind'];
                 if ($mode === 'lines') {
                     foreach (['client_id', 'tenant_id', 'customer_name', 'customer_contact', 'customer_email', 'customer_address', 'issue_date', 'due_date',
-                        'currency', 'salesperson', 'notes', 'discount', 'tax_rate', 'extend_months'] as $k) {
+                        'currency', 'salesperson', 'notes', 'discount', 'tax_rate', 'extend_months', 'lifetime'] as $k) {
                         $in[$k] = $cur[$k] === null ? '' : (string)$cur[$k];
                     }
                 }
@@ -213,10 +213,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $after = billing_doc($pdo, $postId);
             $pay = billing_payment($pdo, (int)$r['payment_id']);
-            $extended = $pay && (int)$pay['months'] > 0;
+            $extended = $pay && ((int)$pay['months'] > 0 || (int)($pay['lifetime'] ?? 0) === 1);
             flash_set('ok', 'Payment recorded.' . ($r['paid_in_full'] ? ' The invoice is now paid.' : ' Balance due: ' . billing_money($after['balance'], $after['currency']) . '.')
-                . ($extended ? ' Licence extended: paid until is now ' . $pay['paid_until_after'] . '.' : ''));
-            doc_back($postId, $extended ? (int)$pay['tenant_id'] : 0);
+                . ($pay && (int)$pay['months'] > 0 ? ' Licence extended: paid until is now ' . $pay['paid_until_after'] . '.' : '')
+                . (($r['words'] ?? '') !== '' ? ' ' . $r['words'] : ''));
+            doc_back($postId, $extended && !empty($pay['tenant_id']) ? (int)$pay['tenant_id'] : 0);
         } elseif ($cur && ($action === 'receipt_pdf' || $action === 'receipt_send')) {
             $pay = ctype_digit($s('payment_id')) ? billing_payment($pdo, (int)$s('payment_id')) : null;
             if (!$pay || (int)$pay['document_id'] !== $postId) {
@@ -329,7 +330,7 @@ if (!$doc) {
         'issue_date' => $today, 'due_date' => status_add_days($today, $days),
         'currency' => $c ? $c['currency'] : billing_setting('default_currency'), 'salesperson' => billing_setting('salesperson'),
         'notes' => '', 'subtotal' => 0, 'discount' => 0, 'tax_rate' => billing_setting('tax_rate'), 'tax' => 0, 'total' => 0,
-        'amount_paid' => 0, 'extend_months' => 0, 'source_id' => null, 'items' => [], 'balance' => 0.0, 'is_overdue' => false,
+        'amount_paid' => 0, 'extend_months' => 0, 'lifetime' => 0, 'source_id' => null, 'items' => [], 'balance' => 0.0, 'is_overdue' => false,
         'tenant' => $t, 'client' => $c, 'sent_at' => null,
     ];
 }
@@ -412,6 +413,15 @@ if (!$isNew) {
         echo '<p class="muted">When paid in full, ' . e($doc['tenant']['name']) . '\'s licence is extended by ' . (int)$doc['extend_months']
             . ' month' . ((int)$doc['extend_months'] === 1 ? '' : 's') . '.</p>';
     }
+    if ((int)($doc['lifetime'] ?? 0) === 1 && $doc['tenant']) {
+        echo '<p class="muted">' . ($isInvoice ? 'When paid in full, ' : 'When the invoice made from this quotation is paid in full, ') . e($doc['tenant']['name'])
+            . '\'s licence becomes a lifetime licence (software only).'
+            . (!empty($doc['tenant']['lifetime_at']) ? ' It already has one, so paying this adds nothing to the licence.' : '') . '</p>';
+    }
+    if ($isInvoice && (int)$doc['extend_months'] > 0 && $doc['tenant'] && !empty($doc['tenant']['lifetime_at'])
+        && in_array($doc['status'], ['draft', 'sent'], true)) {
+        echo '<p class="flash flash-info">' . e(billing_payment_lifetime_error($doc, $doc['tenant'])) . '</p>';
+    }
     if (!empty($doc['sent_at'])) {
         echo '<p class="muted">First sent ' . e($doc['sent_at']) . ((int)$doc['reminder_count'] > 0 ? '; ' . (int)$doc['reminder_count'] . ' reminder'
             . ((int)$doc['reminder_count'] === 1 ? '' : 's') . ', last ' . e((string)$doc['last_reminder_at']) : '') . '.</p>';
@@ -447,6 +457,9 @@ if (!$isNew) {
 // Editor (or a read-only view when nothing may change).
 $lockHead = $mode === 'lines';
 $dis = $lockHead ? ' disabled' : '';
+// Lifetime box: sticky after a failed save (an unticked box is not posted); shown for hosted businesses (billing.js follows the client).
+$lifeOn = is_array($form) && !$lockHead ? ($form['lifetime'] ?? '') === '1' : (int)($doc['lifetime'] ?? 0) === 1;
+$lifeHosted = !empty($doc['tenant']) || $lifeOn;
 $lines = $formLines;
 if ($lines === null) {
     $lines = [];
@@ -563,7 +576,7 @@ if ($mode === 'none') {
             foreach ($group as $c) {
                 echo '<option value="' . (int)$c['id'] . '" data-item="' . e($c['item']) . '" data-desc="' . e((string)$c['description'])
                     . '" data-price="' . e(number_format((float)$c['unit_price'], 2, '.', '')) . '" data-cost="'
-                    . e($c['cost_price'] !== null ? number_format((float)$c['cost_price'], 2, '.', '') : '') . '">' . e($c['item'])
+                    . e($c['cost_price'] !== null ? number_format((float)$c['cost_price'], 2, '.', '') : '') . '" data-lifetime="' . ((int)($c['lifetime'] ?? 0) === 1 ? '1' : '0') . '">' . e($c['item'])
                     . (($c['sku'] ?? '') !== '' ? ' [' . e($c['sku']) . ']' : '')
                     . ' (' . e(billing_money((float)$c['unit_price'], $c['currency'])) . (($c['unit'] ?? '') !== '' ? ' / ' . e($c['unit']) : '') . ')</option>';
             }
@@ -580,6 +593,9 @@ if ($mode === 'none') {
         . '<label>' . e(billing_setting('tax_label')) . ' rate (%)<input type="text" name="tax_rate" id="tax_rate" inputmode="decimal" value="' . e($num($fv('tax_rate'))) . '"' . $dis . '></label>'
         . '<label>When paid in full, extend the licence by (months)<input type="number" name="extend_months" id="extend_months" min="0" max="60" value="' . e($fv('extend_months') === '' ? '0' : $fv('extend_months')) . '"' . $dis . '>'
         . '<small class="muted">' . ($isInvoice ? 'Hosted businesses only. 0 = this invoice does not change the licence.' : 'Carried to the invoice when this quotation is converted.') . '</small></label>'
+        . '<div id="lifetime-wrap"' . ($lifeHosted ? '' : ' hidden') . '><label class="check"><input type="checkbox" name="lifetime" id="lifetime" value="1"' . ($lifeOn ? ' checked' : '') . $dis . '> '
+        . 'Lifetime licence when paid in full<small class="muted">Software only: paid until never runs out. Hosted businesses only; not together with months above.'
+        . ($isInvoice ? '' : ' Carried to the invoice when this quotation is converted.') . '</small></label></div>'
         . '</div><label>Notes<small class="hint">Printed</small><textarea name="notes" rows="3" maxlength="2000"' . $dis . '>' . e($fv('notes')) . '</textarea></label>';
     echo '<div class="bill-totals" id="totals" data-tax-label="' . e(billing_setting('tax_label')) . '">'
         . '<p><span>Subtotal</span><strong id="t-sub">' . e(billing_money((float)$doc['subtotal'], $cur)) . '</strong></p>'
@@ -635,7 +651,8 @@ if (!$isNew) {
         if (in_array($doc['status'], ['draft', 'sent'], true) && $doc['balance'] > BILLING_TOLERANCE) {
             echo '<section class="card" id="pay"><h2>Record payment</h2>'
                 . '<p class="muted">Money received against this invoice. When the balance reaches zero the invoice is marked paid'
-                . ((int)$doc['extend_months'] > 0 && $doc['tenant'] ? ' and the licence is extended by ' . (int)$doc['extend_months'] . ' month' . ((int)$doc['extend_months'] === 1 ? '' : 's') : '') . '.</p>'
+                . ((int)$doc['extend_months'] > 0 && $doc['tenant'] ? ' and the licence is extended by ' . (int)$doc['extend_months'] . ' month' . ((int)$doc['extend_months'] === 1 ? '' : 's') : '')
+                . ((int)($doc['lifetime'] ?? 0) === 1 && $doc['tenant'] ? ' and the licence becomes a lifetime licence' : '') . '.</p>'
                 . '<form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="js-once">' . $hidden . '<input type="hidden" name="action" value="payment">'
                 . '<input type="hidden" name="once" value="' . e(billing_once_issue('doc_pay_' . (int)$doc['id'])) . '">'
                 . '<label>Amount received (' . e($cur) . ')<input type="text" name="amount" inputmode="decimal" required value="' . e(number_format($doc['balance'], 2, '.', '')) . '"></label>'
@@ -666,7 +683,8 @@ if (!$isNew) {
                         $fix .= '<form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="tool tool-warn js-once" data-confirm="Void this payment? It stops counting everywhere and the invoice balance goes back up.">' . $hidden
                             . '<input type="hidden" name="action" value="payment_void"><input type="hidden" name="payment_id" value="' . (int)$p['id'] . '"><input type="hidden" name="once" value="' . $fixOnce . '">'
                             . '<h3>Void: entered by mistake</h3><p class="muted">The payment stops counting; no money went back. '
-                            . ((int)$doc['extend_months'] > 0 ? 'If the invoice is no longer paid in full, the licence time it added is taken back.' : '') . '</p>'
+                            . ((int)$doc['extend_months'] > 0 ? 'If the invoice is no longer paid in full, the licence time it added is taken back.' : '')
+                            . ((int)($doc['lifetime'] ?? 0) === 1 ? 'If the invoice is no longer paid in full, the lifetime licence it gave is taken back.' : '') . '</p>'
                             . '<div class="tool-fields"><label>Why<input type="text" name="reason" required minlength="5" maxlength="255" placeholder="Entered twice"></label></div>'
                             . '<button type="submit" class="danger">Void payment</button></form>';
                     }

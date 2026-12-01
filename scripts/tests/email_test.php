@@ -268,4 +268,14 @@ t_ok('mime: no password', strpos($mime, 'S3cretPw!') === false);
 t_ok('mime: from', strpos($mime, 'info@promanaged-it.com') !== false);
 t_eq('timeout', 20, $mail->Timeout);
 
+// Lifetime licence (LIFETIME_PLAN.md task 8): the sentence is there for a lifetime invoice / quotation only.
+$lifeInv = 'When this invoice is paid in full, the licence becomes a lifetime licence (software only).';
+$lifeQ = 'When the resulting invoice is paid in full, the licence becomes a lifetime licence (software only).';
+$li = email_render('invoice', ['doc' => ['lifetime' => 1] + $doc], $company);
+t_ok('lifetime invoice email: sentence in html and text', strpos($li['html'], $lifeInv) !== false && strpos($li['text'], $lifeInv) !== false);
+t_ok('lifetime recurring invoice email: sentence', strpos(email_render('recurring_invoice', ['doc' => ['lifetime' => 1] + $doc], $company)['text'], $lifeInv) !== false);
+t_ok('lifetime quote email: the quote sentence', strpos(email_render('quote', ['doc' => ['lifetime' => '1'] + $quote], $company)['text'], $lifeQ) !== false);
+t_ok('normal invoice email: no lifetime sentence', strpos($inv['html'] . $inv['text'], 'lifetime') === false);
+t_ok('normal quote email: no lifetime sentence', strpos(email_render('quote', ['doc' => ['lifetime' => 0] + $quote], $company)['text'], 'lifetime') === false);
+
 t_done('email');
