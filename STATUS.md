@@ -361,11 +361,25 @@ everything that said Liwonde, make sure of the connection, remove every trace in
 - DONE: admin 2-step secret re-registered from the laptop (stored PLAIN; laptop has no key), instructions file for the
   owner in C:Usersjohn-paul.chirwaDownloadsPANEL-2FA-NEW-DELETE-ME.txt (not in git, not synced). Audited admin_2fa_reset.
 - NEXT: (1) owner adds the new code to the app, signs in on the live panel, Signing key page > Create signing key
-  (the key is made ON the server, never travels), sends the PUBLIC key. (2) Replace RH_LICENCE_PUBLIC_KEY in
+  (the key is made ON the server; once the 2026-12-02 key-email build ships, a copy is emailed to the signed-in
+  admin on Create: check MAIL_TEST_TO is unset in the live .env first, else use "Email me the signing key" after
+  removing it), sends the PUBLIC key. (2) Replace RH_LICENCE_PUBLIC_KEY in
   Liwonde includes/licence-public-key.php, push, port to Rosalyn's, push. (3) Owner: cPanel Git > Update from Remote on
   both hotels, then Licence page > Check now on each; confirm check-ins in cp_licence_checks. (4) Owner re-enters the AI
   provider key (Assistant page) and the GitHub token (Deployments): both were sealed with the old key. (5) Sign out and
   in once more: the 2-step secret is sealed with the new key. (6) Backups > Back up everything now; download the key offline.
+
+## Built 2026-12-02, not committed yet: signing key emailed to the admin (owner decision 2026-12-01)
+- OWNER DECISION 2026-12-01 (made after an explicit warning): "Always send the MSP main admin an email of the signing
+  key instead of storing it locally." Signing key emailed IN PLAIN (PEM attachment) to the admin's own address; the owner
+  chose plain over an encrypted copy. The key still lives on the server (it signs every licence answer).
+- app/key_mail.php: keys_email_private_key() sends with mail_send() directly to the signed-in admin only (cc empty; no
+  always-cc, no Outbox, no cp_email_log row), refuses in test mode (MAIL_TEST_TO) and with no key, never throws; audit
+  'signing_key_emailed' {to, reason, public_key_fingerprint} (move-check formula, app/keys.php keys_public_fingerprint).
+  Attachments licence-private.pem + licence-public.pem; the body has no key text.
+- public/keys.php: emailed automatically right after "Create signing key" (reason created); "Email me the signing key"
+  button needs password + fresh 6-digit code (auth_reconfirm: single-use code, 5 tries / 15 min), reason requested.
+- Test: scripts/tests/key_mail_test.php (pure, 38). All 22 pure suites pass.
 
 ## Shipped 2026-12-01 (ClaudeWorkOne): emailed links follow the address admins sign in on (FEATURE, owner 2026-12-01)
 - Owner: reset links went to the temporary domain and should pick up the current one automatically. A reset request's
