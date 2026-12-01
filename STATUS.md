@@ -352,6 +352,18 @@ everything that said Liwonde, make sure of the connection, remove every trace in
 - LATER: the server `.env` should have SMTP_* filled and no MAIL_SETTINGS_FROM_DB line (owner said it is updated; check
   Settings > email shows `settings from env` and send a test email). Copy scripts lived in the session scratchpad only.
 
+## Shipped 2026-12-01 (ClaudeWorkOne): emailed links follow the address admins sign in on (FEATURE, owner 2026-12-01)
+- Owner: reset links went to the temporary domain and should pick up the current one automatically. A reset request's
+  own Host header is NEVER used (host-header poisoning). Instead every real sign-in (password + 6-digit code:
+  auth_start_session <- login, setup, finished reset) saves https://<host><folder> as cp_settings `panel_base_url`
+  (pwreset_remember_base; strict host/path checks; audited `panel_address_changed`). Links use it, else APP_URL
+  (pwreset_link_base / pure pwreset_pick_link_base). Settings > email shows "Links in emails use".
+- Owner removed MAIL_TEST_TO from the SERVER .env 2026-12-01: panel emails are real now (laptop .env keeps it on purpose).
+- reviewer-critical (security): FAIL -> fixed (tests reached db(); PWRESET_SKIP_DB + pure picker) -> PASS.
+- LATER: any admin or a phishing proxy picks the host on sign-in (a stolen link still needs the 6-digit code); an IP
+  address passes as a host; signing in at /login.php/x saves a broken folder until the next sign-in; www vs bare
+  domain flip the saved address.
+
 ## Shipped 2026-12-01 (ClaudeWorkOne): Always copy to (CC) on client emails (FEATURE, owner 2026-12-01)
 - Settings > Email copies > "Always copy to (CC)" (setting `always_cc`, max 10 valid addresses, no migration). Added to every
   email sent to a client: automatic ones (thank-yous, reminders, recurring, trial emails, Outbox) through

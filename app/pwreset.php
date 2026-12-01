@@ -3,7 +3,8 @@
 // current 6-digit code, so someone who gets into an admin's mailbox cannot get in with it. A lost phone is still a
 // reset by another admin on the Users page, or php scripts/reset-2fa.php.
 //
-// - On only when email can be sent and APP_URL is a proper https address (the link is never built from the Host header).
+// - On only when email can be sent and there is an https link address: the one an administrator last signed in on
+//   (owner 2026-12-01, pwreset_remember_base), else APP_URL. A reset request's own Host header is never used.
 // - Only for accounts that have finished setting up (they have 2-step codes). An account still waiting for its first
 //   sign-in gets nothing: its password alone opens the setup step, so a link would hand it to whoever reads the email.
 // - Same answer for every email, known or not. Rate-limited per internet address and per email.
@@ -41,6 +42,97 @@ function pwreset_base_url(string $appUrl): string
     return rtrim($u, '/');
 }
 
+/**
+ * Pure (owner 2026-12-01, "always pick up the domain"). The https address a request arrived on, or '' when it is not
+ * one to trust as a link base: not https, a malformed or odd host, or a path with anything odd in it. $host is
+ * HTTP_HOST, $uri is REQUEST_URI (only its folder is kept: /login.php -> '', /panel/login.php -> /panel).
+ */
+function pwreset_request_base(bool $https, string $host, string $uri): string
+{
+    $host = strtolower(trim($host));
+    if (!$https || strlen($host) > 253
+        || !preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::\d{1,5})?$/D', $host)) {
+        return '';
+    }
+    $path = (string)parse_url('https://x' . (strpos($uri, '/') === 0 ? $uri : '/' . $uri), PHP_URL_PATH);
+    if (strpos($path, '\\') !== false || preg_match('#(^|/)\.\.?(/|$)#', $path)) {
+        return ''; // any "." or ".." segment: never a link base
+    }
+    $dir = dirname($path);
+    $dir = ($dir === '/' || $dir === '.' || $dir === '\\') ? '' : rtrim($dir, '/');
+    if ($dir !== '' && !preg_match('#^(/[A-Za-z0-9._~-]+)+$#D', $dir)) {
+        return '';
+    }
+    return pwreset_base_url('https://' . $host . $dir);
+}
+
+/**
+ * Called on every real sign-in (password + 6-digit code, from auth_start_session): remembers the https address the
+ * administrator used, for the links the panel puts in emails. Only a signed-in administrator can set it, so a stranger
+ * sending a reset request with a made-up Host can never point a link at their own site. Audited when it changes.
+ * Never throws: a sign-in must not fail because of this.
+ */
+function pwreset_remember_base(int $adminId): void
+{
+    try {
+        $base = pwreset_request_base(is_https(), (string)($_SERVER['HTTP_HOST'] ?? ''), (string)($_SERVER['REQUEST_URI'] ?? ''));
+        if ($base === '') {
+            return;
+        }
+        $pdo = db();
+        $old = $pdo->query("SELECT setting_value FROM cp_settings WHERE setting_key = 'panel_base_url'")->fetchColumn();
+        if ($old !== false && (string)$old === $base) {
+            return;
+        }
+        $pdo->prepare("INSERT INTO cp_settings (setting_key, setting_value) VALUES ('panel_base_url', ?)
+                       ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)")->execute([$base]);
+        if (function_exists('billing_settings_cache')) {
+            billing_settings_cache(null, true);
+        }
+        audit_log($pdo, $adminId, 'panel_address_changed', null, ['panel_base_url' => $old === false ? null : (string)$old],
+            ['panel_base_url' => $base]);
+    } catch (Throwable $e) {
+        error_log('pwreset_remember_base: ' . get_class($e));
+    }
+}
+
+/**
+ * The address used in emailed links: the one an administrator last signed in on (pwreset_remember_base), else APP_URL.
+ * '' when neither is a usable https address. Never throws.
+ */
+function pwreset_link_base(): string
+{
+    return pwreset_pick_link_base(pwreset_saved_base(), (string)env('APP_URL', ''));
+}
+
+/** Pure: the saved sign-in address when it is a usable https base, else APP_URL's, else ''. */
+function pwreset_pick_link_base(?string $saved, string $appUrl): string
+{
+    if ($saved !== null && ($b = pwreset_base_url($saved)) !== '') {
+        return $b;
+    }
+    return pwreset_base_url($appUrl);
+}
+
+/**
+ * The address saved by pwreset_remember_base, or null (none, or the database cannot be read). Never throws.
+ * Pure test files define PWRESET_SKIP_DB so nothing connects to a database.
+ */
+function pwreset_saved_base(): ?string
+{
+    if (defined('PWRESET_SKIP_DB')) {
+        return null;
+    }
+    try {
+        $st = db()->query("SELECT setting_value FROM cp_settings WHERE setting_key = 'panel_base_url'");
+        $v = $st ? $st->fetchColumn() : false;
+        return $v === false ? null : (string)$v;
+    } catch (Throwable $e) {
+        error_log('pwreset_saved_base: ' . get_class($e));
+        return null;
+    }
+}
+
 /** Pure: the link in the email. */
 function pwreset_link(string $base, string $token): string
 {
@@ -57,7 +149,7 @@ function pwreset_token_ok(string $t): bool
 function pwreset_available(): bool
 {
     try {
-        if (pwreset_base_url((string)env('APP_URL', '')) === '') {
+        if (pwreset_link_base() === '') {
             return false;
         }
         pwreset_load_mailer();
@@ -73,7 +165,7 @@ function pwreset_available(): bool
 /** Why it is off, in words (Settings page); '' when it is on. */
 function pwreset_off_reason(): string
 {
-    if (pwreset_base_url((string)env('APP_URL', '')) === '') {
+    if (pwreset_link_base() === '') {
         return 'APP_URL in .env must be the panel\'s https address (for example https://licence.example.com).';
     }
     return pwreset_available() ? '' : 'Email is not set up (see above).';
@@ -122,7 +214,7 @@ function pwreset_request(PDO $pdo, string $email): ?array
     return [
         'admin_id' => $id,
         'to' => (string)$admin['email'],
-        'link' => pwreset_link(pwreset_base_url((string)env('APP_URL', '')), $token),
+        'link' => pwreset_link(pwreset_link_base(), $token),
         'ip' => $ip,
     ];
 }

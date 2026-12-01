@@ -131,6 +131,9 @@ function auth_start_session(int $adminId, string $passwordHash, string $storedSe
     $_SESSION['fp'] = auth_fp($passwordHash, $storedSecret);
     $_SESSION['login_at'] = time();
     $_SESSION['last'] = time();
+    if (function_exists('pwreset_remember_base')) {
+        pwreset_remember_base($adminId); // the address emailed links use follows where admins sign in (owner 2026-12-01)
+    }
 }
 
 /**

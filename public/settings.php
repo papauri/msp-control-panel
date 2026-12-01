@@ -205,6 +205,9 @@ if (billing_has_mail() && function_exists('mail_status')) {
     if ($testTo !== '') {
         echo '<p class="flash flash-info">Test mode: every email goes only to ' . e($testTo) . ' (MAIL_TEST_TO), never to customers.</p>';
     }
+    $linkBase = pwreset_link_base();
+    echo '<p>Links in emails use: ' . ($linkBase !== '' ? '<strong>' . e($linkBase) . '</strong>' : '<strong>none yet</strong>')
+        . ' <span class="muted">(the address you last signed in on over https; until then APP_URL in .env. Sign in once on a new address and it follows.)</span></p>';
     $pwOff = pwreset_off_reason();
     echo '<p>"Forgot your password?" emails: ' . ($pwOff === '' ? '<strong>on</strong> <span class="muted">(the link changes the password only; a 6-digit code is still needed)</span>'
             : '<strong>off</strong> <span class="muted">' . e($pwOff) . '</span>') . '</p>';
