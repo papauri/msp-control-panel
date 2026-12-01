@@ -34,6 +34,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $grouped = trim(chunk_split($setup['secret'], 4, ' '));
+// QR code of the same set-up link (owner 2026-12-01), drawn here on the server; typing the key stays as the fallback.
+$qr = totp_qr_svg(totp_uri($setup['secret'], (string)$setup['email'], 'Licence panel'));
 view_head('Set up your sign-in', false);
 ?>
 <section class="card narrow">
@@ -41,10 +43,18 @@ view_head('Set up your sign-in', false);
     <p>Signed in as <strong><?= e($setup['email']) ?></strong>. Finish these steps within 15 minutes.</p>
     <?php if ($error !== ''): ?><p class="flash flash-error"><?= e($error) ?></p><?php endif; ?>
     <ol>
-        <li>Open your authenticator app (Google Authenticator, Microsoft Authenticator or similar) and choose <strong>Add</strong>, then <strong>Enter a setup key</strong>.</li>
-        <li>Account name: <strong>Licence panel</strong>. Key (type it exactly; spaces do not matter):
+        <li>Open your authenticator app (Google Authenticator, Microsoft Authenticator or similar) and choose <strong>Add</strong>.</li>
+        <?php if ($qr !== ''): ?>
+        <li>Choose <strong>Scan a QR code</strong> and scan this:
+            <span class="qrwrap"><?= $qr /* fixed SVG markup and numbers only (totp_qr_svg) */ ?></span>
+            Cannot scan? Choose <strong>Enter a setup key</strong> instead. Account name: <strong>Licence panel</strong>. Key (spaces do not matter):
             <code class="keybox"><?= e($grouped) ?></code>
             Type: <strong>Time based</strong>.</li>
+        <?php else: ?>
+        <li>Choose <strong>Enter a setup key</strong>. Account name: <strong>Licence panel</strong>. Key (type it exactly; spaces do not matter):
+            <code class="keybox"><?= e($grouped) ?></code>
+            Type: <strong>Time based</strong>.</li>
+        <?php endif; ?>
         <li>Type the 6-digit code the app now shows, and choose your own new password below.</li>
     </ol>
     <form method="post" action="setup.php" autocomplete="off">
@@ -57,7 +67,7 @@ view_head('Set up your sign-in', false);
             <input type="password" name="password2" required minlength="<?= (int)AUTH_MIN_PASSWORD ?>" maxlength="1024" autocomplete="new-password"></label>
         <button type="submit">Finish and sign in</button>
     </form>
-    <p class="muted">The key is shown only during this setup. Never share it or a screenshot of it: anyone with it can make your codes.</p>
+    <p class="muted">The key and QR code are shown only during this setup. Never share them or a screenshot: anyone with them can make your codes.</p>
 </section>
 <?php
 view_foot();

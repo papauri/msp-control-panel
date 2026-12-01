@@ -79,6 +79,42 @@ function totp_uri(string $secretB32, string $account, string $issuer): string
         . '&algorithm=SHA1&digits=6&period=30';
 }
 
+/**
+ * The set-up link as a QR code (owner 2026-12-01), as inline SVG made on the server with TCPDF's QR encoder
+ * (lib/tcpdf/include/barcodes/qrcode.php): the secret never goes to any outside QR service. Black squares on white
+ * with a 4-module quiet zone. Only numbers and fixed markup are written, nothing from $text. '' when it cannot be made.
+ */
+function totp_qr_svg(string $text, int $px = 220): string
+{
+    $lib = dirname(__DIR__) . '/lib/tcpdf/include/barcodes/qrcode.php';
+    if ($text === '' || !is_file($lib)) {
+        return '';
+    }
+    require_once $lib;
+    if (!class_exists('QRcode', false)) {
+        return '';
+    }
+    $a = (new QRcode($text, 'M'))->getBarcodeArray();
+    $n = (int)($a['num_rows'] ?? 0);
+    if ($n < 21 || empty($a['bcode']) || !is_array($a['bcode'])) {
+        return '';
+    }
+    $q = 4;
+    $size = $n + 2 * $q;
+    $px = max(120, min(400, $px));
+    $rects = '';
+    foreach ($a['bcode'] as $y => $row) {
+        foreach ((array)$row as $x => $on) {
+            if ($on) {
+                $rects .= '<rect x="' . ((int)$x + $q) . '" y="' . ((int)$y + $q) . '" width="1" height="1"/>';
+            }
+        }
+    }
+    return '<svg xmlns="http://www.w3.org/2000/svg" class="qrbox" role="img" aria-label="QR code to scan with your authenticator app" viewBox="0 0 '
+        . $size . ' ' . $size . '" width="' . $px . '" height="' . $px . '" shape-rendering="crispEdges">'
+        . '<rect width="' . $size . '" height="' . $size . '" fill="#fff"/><g fill="#000">' . $rects . '</g></svg>';
+}
+
 // ── Secret at rest (2026-11-09) ──────────────────────────────────────────────
 // cp_admins.totp_secret is VARCHAR(64). A sealed secret is base64(nonce 12 | AES-256-GCM ciphertext of the 20 raw
 // secret bytes | tag 16) = 48 bytes = exactly 64 characters. A plain (older) secret is 32 base32 characters, so the two

@@ -77,6 +77,8 @@ pre { background: #f0f2f5; padding: var(--s-2); border-radius: var(--radius-s); 
 .card.narrow { max-width: 420px; margin: 4rem auto; }
 .card.key { border-color: #e2c27a; background: #fffbf0; }
 .keybox { display: block; padding: var(--s-2) var(--s-3); background: #fff; border: 1px dashed #d4a83c; border-radius: var(--radius-s); word-break: break-all; user-select: all; }
+.qrwrap { display: block; margin: var(--s-2) 0; }
+.qrbox { display: block; width: 220px; max-width: 100%; height: auto; background: #fff; border: 1px solid var(--line, #ddd); border-radius: var(--radius-s); }
 
 /* ---- Forms: labels above fields ---- */
 form label { display: block; margin: 0 0 var(--s-3); font-weight: 500; font-size: .875rem; color: var(--ink); }

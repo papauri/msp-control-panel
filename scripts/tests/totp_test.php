@@ -42,4 +42,46 @@ t_eq('reject empty', false, totp_verify($b32, '', $now));
 t_eq('reject bad secret', false, totp_verify('!!!', '123456', $now));
 t_eq('reject empty secret', false, totp_verify('', '123456', $now));
 t_ok('uri shape', strpos(totp_uri('ABC', 'a@b.com', 'Licence panel'), 'otpauth://totp/Licence%20panel%3Aa%40b.com?secret=ABC&issuer=Licence%20panel') === 0);
+// ── QR code of the set-up link (owner 2026-12-01): server-made SVG, standard QR structure, nothing but fixed markup ──
+$qrSecret = totp_generate_secret();
+$qrUri = totp_uri($qrSecret, 'owner@example.com', 'Licence panel');
+$svg = totp_qr_svg($qrUri);
+t_ok('qr: made', strpos($svg, '<svg ') === 0 && substr($svg, -6) === '</svg>');
+t_ok('qr: the secret is never written as text', strpos($svg, $qrSecret) === false && strpos($svg, 'otpauth') === false && strpos($svg, 'example.com') === false);
+t_ok('qr: only svg/g/rect elements', preg_replace('#</?(svg|g|rect)\b[^<>]*>#', '', $svg) === '');
+t_ok('qr: only numbers and fixed words in attributes', !preg_match('#="[^"]*[<>&\']#', $svg));
+t_eq('qr: empty text gives nothing', '', totp_qr_svg(''));
+// TCPDF picks the mask pattern at random among good ones (QR_FIND_FROM_RANDOM); the mask is written into the code, so
+// every drawing scans to the same link. Check the fixed QR structure on several drawings.
+$qrOk = static function (string $svg): array {
+    preg_match('#viewBox="0 0 (\d+) \1"#', $svg, $vb);
+    $side = (int)($vb[1] ?? 0) - 8;            // minus the 4-module quiet zone on each side
+    $grid = [];
+    preg_match_all('#<rect x="(\d+)" y="(\d+)" width="1" height="1"/>#', $svg, $mm, PREG_SET_ORDER);
+    foreach ($mm as $m) {
+        $grid[(int)$m[2] - 4][(int)$m[1] - 4] = true;
+    }
+    $finder = static function (int $ox, int $oy) use ($grid): bool {
+        for ($y = 0; $y < 7; $y++) {
+            for ($x = 0; $x < 7; $x++) {
+                $ring = max(abs($x - 3), abs($y - 3));
+                if (!empty($grid[$oy + $y][$ox + $x]) !== ($ring === 3 || $ring <= 1)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    $timing = true;
+    for ($x = 8; $x < $side - 8; $x++) {
+        $timing = $timing && (!empty($grid[6][$x]) === ($x % 2 === 0)) && (!empty($grid[$x][6]) === ($x % 2 === 0));
+    }
+    return ['size' => $side >= 21 && ($side - 21) % 4 === 0, 'finders' => $finder(0, 0) && $finder($side - 7, 0) && $finder(0, $side - 7),
+        'timing' => $timing, 'dark module' => !empty($grid[$side - 8][8])];
+};
+$want = ['size' => true, 'finders' => true, 'timing' => true, 'dark module' => true];
+t_eq('qr: standard size, three finder squares, timing rows, dark module', $want, $qrOk($svg));
+for ($i = 0; $i < 5; $i++) {
+    t_eq('qr: drawing ' . ($i + 2) . ' is a valid QR too', $want, $qrOk(totp_qr_svg($qrUri)));
+}
 t_done('totp_test');
