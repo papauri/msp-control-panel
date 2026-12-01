@@ -396,17 +396,6 @@ foreach ($pdo->query('SELECT id, name, plan, business_type, modules, domain, mon
     $tenantRows[(int)$tr['id']] = $tr;
 }
 
-view_head($isNew ? 'New ' . strtolower($label) : $label . ' ' . $doc['number']);
-echo '<script src="assets/billing.js" defer></script>';
-view_flash();
-foreach ($errors as $m) {
-    echo '<p class="flash flash-error">' . e($m) . '</p>';
-}
-echo '<p class="muted"><a href="invoices.php' . ($isInvoice ? '' : '?tab=quotes') . '">Billing</a>'
-    . ($client ? ' &rsaquo; <a href="client.php?id=' . (int)$client['id'] . '">' . e($client['name']) . '</a>' : '') . '</p>';
-echo view_page_head($isNew ? 'New ' . e(strtolower($label)) : e($label . ' ' . $doc['number']) . ' <span class="pill pill-' . e($pillClass[$doc['status']] ?? 'grace') . '">'
-    . e($statuses[$doc['status']] ?? $doc['status']) . '</span>' . ($doc['is_overdue'] ? ' <span class="pill pill-suspended">Overdue</span>' : ''));
-
 // Owner-only profit block (never printed on the PDF or in emails).
 function doc_profit_html(array $items, float $discount, string $cur): string
 {
@@ -421,18 +410,58 @@ function doc_profit_html(array $items, float $discount, string $cur): string
         . ' <span class="muted">Only you see this; it is never printed.</span></p>';
 }
 
+// Read-only totals (a document that can no longer change).
+function doc_totals_html(array $doc): string
+{
+    $cur = (string)$doc['currency'];
+    $h = '<div class="bill-totals">';
+    if ((float)$doc['discount'] > BILLING_TOLERANCE || (float)$doc['tax'] > BILLING_TOLERANCE) {
+        $h .= '<p><span>Subtotal</span><strong>' . e(billing_money((float)$doc['subtotal'], $cur)) . '</strong></p>';
+    }
+    if ((float)$doc['discount'] > BILLING_TOLERANCE) {
+        $h .= '<p><span>Discount</span><strong>' . e(billing_money((float)$doc['discount'], $cur)) . '</strong></p>';
+    }
+    if ((float)$doc['tax'] > BILLING_TOLERANCE) {
+        $h .= '<p><span>' . e(billing_setting('tax_label')) . ' (' . e((float)$doc['tax_rate']) . '%)</span><strong>' . e(billing_money((float)$doc['tax'], $cur)) . '</strong></p>';
+    }
+    $h .= '<p class="grand"><span>Total</span><strong>' . e(billing_money((float)$doc['total'], $cur)) . '</strong></p>';
+    if ($doc['kind'] === 'invoice' && (float)$doc['amount_paid'] > BILLING_TOLERANCE) {
+        $h .= '<p><span>Amount paid</span><strong>' . e(billing_money((float)$doc['amount_paid'], $cur)) . '</strong></p>'
+            . '<p class="grand"><span>Balance due</span><strong>' . e(billing_money(billing_balance($doc), $cur)) . '</strong></p>';
+    }
+    return $h . '</div>';
+}
+
+view_head($isNew ? 'New ' . strtolower($label) : $label . ' ' . $doc['number']);
+echo '<script src="assets/billing.js" defer></script>';
+view_flash();
+foreach ($errors as $m) {
+    echo '<p class="flash flash-error">' . e($m) . '</p>';
+}
+echo '<p class="muted"><a href="invoices.php' . ($isInvoice ? '' : '?tab=quotes') . '">Billing</a>'
+    . ($client ? ' &rsaquo; <a href="client.php?id=' . (int)$client['id'] . '">' . e($client['name']) . '</a>' : '') . '</p>';
+echo view_page_head($isNew ? 'New ' . e(strtolower($label)) : e($label . ' ' . $doc['number']) . ' <span class="pill pill-' . e($pillClass[$doc['status']] ?? 'grace') . '">'
+    . e($statuses[$doc['status']] ?? $doc['status']) . '</span>' . ($doc['is_overdue'] ? ' <span class="pill pill-suspended">Overdue</span>' : ''));
+
+$canSend = !$isNew && !in_array($doc['status'], ['void', 'converted'], true);
+$lockHead = $mode === 'lines';
+$dis = $lockHead ? ' disabled' : '';
+
 if (!$isNew) {
-    // Summary and the actions that do not need a form of their own.
-    echo '<section class="card"><div class="bill-stats">'
+    // Header: the figures that matter, a few plain facts, then the actions in groups (change / output / dangerous).
+    $hidden = csrf_field() . '<input type="hidden" name="id" value="' . (int)$doc['id'] . '">';
+    $post = 'document.php?id=' . (int)$doc['id'];
+    echo '<section class="card doc-head"><div class="bill-stats">'
         . '<p><span class="muted">Client</span><strong>' . ($client ? '<a href="client.php?id=' . (int)$client['id'] . '">' . e($client['name']) . '</a>' : e($doc['customer_name'])) . '</strong></p>'
         . '<p><span class="muted">Date</span><strong>' . e(billing_date($doc['issue_date'])) . '</strong></p>'
         . '<p><span class="muted">' . ($isInvoice ? 'Due' : 'Valid until') . '</span><strong>' . ($doc['due_date'] ? e(billing_date($doc['due_date'])) : view_empty()) . '</strong></p>'
-        . '<p><span class="muted">Total</span><strong>' . e(billing_money((float)$doc['total'], $cur)) . '</strong></p>';
+        . '<p><span class="muted">Total' . view_q('The total of this ' . strtolower($label) . ' with tax, in its own currency.') . '</span><strong>' . e(billing_money((float)$doc['total'], $cur)) . '</strong></p>';
     if ($isInvoice) {
-        echo '<p><span class="muted">Paid</span><strong>' . e(billing_money((float)$doc['amount_paid'], $cur)) . '</strong></p>'
-            . '<p><span class="muted">Balance due</span><strong' . ($doc['is_overdue'] ? ' class="bill-overdue"' : '') . '>' . e(billing_money($doc['balance'], $cur)) . '</strong></p>';
+        echo '<p><span class="muted">Paid' . view_q('Payments recorded on this invoice so far (listed under Payments below).') . '</span><strong>' . e(billing_money((float)$doc['amount_paid'], $cur)) . '</strong></p>'
+            . '<p><span class="muted">Balance due' . view_q('The total minus what has been paid: what the client still owes on this invoice today.') . '</span><strong'
+            . ($doc['is_overdue'] ? ' class="bill-overdue"' : '') . '>' . e(billing_money($doc['balance'], $cur)) . '</strong></p>';
     }
-    echo '</div>' . doc_profit_html($doc['items'], (float)$doc['discount'], $cur);
+    echo '</div><div class="doc-notes">' . doc_profit_html($doc['items'], (float)$doc['discount'], $cur);
     if (!empty($doc['source_id'])) {
         $src = billing_doc_row($pdo, (int)$doc['source_id']);
         if ($src) {
@@ -463,38 +492,41 @@ if (!$isNew) {
         echo '<p class="muted">First sent ' . e($doc['sent_at']) . ((int)$doc['reminder_count'] > 0 ? '; ' . (int)$doc['reminder_count'] . ' reminder'
             . ((int)$doc['reminder_count'] === 1 ? '' : 's') . ', last ' . e((string)$doc['last_reminder_at']) : '') . '.</p>';
     }
-    $hidden = csrf_field() . '<input type="hidden" name="id" value="' . (int)$doc['id'] . '">';
-    echo '<div class="bill-actions">'
-        . '<form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="inline">' . $hidden
-        . '<input type="hidden" name="action" value="pdf"><button type="submit">Download PDF</button></form>'
-        . '<a class="button secondary" href="document.php?id=' . (int)$doc['id'] . '&amp;view=pdf" target="_blank" rel="noopener">View PDF</a>';
-    if ($doc['status'] === 'draft') {
-        echo '<form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="inline" data-confirm="Mark as sent without emailing it (for example, handed over by hand)?">' . $hidden
-            . '<input type="hidden" name="action" value="status"><input type="hidden" name="status" value="sent"><button type="submit" class="secondary">Mark as sent</button></form>';
+    echo '</div><div class="bill-actions doc-actions">';
+    if ($mode !== 'none') {
+        echo '<button type="submit" form="doc-form">Save</button>'; // the editor form below (id doc-form)
+    }
+    if ($canSend) {
+        echo '<a class="button secondary" href="#email">Preview &amp; send</a>';
     }
     if (!$isInvoice && $doc['status'] !== 'converted') {
-        echo '<form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="inline" data-confirm="Create an invoice from this quotation?">' . $hidden
-            . '<input type="hidden" name="action" value="convert"><button type="submit">Convert to invoice</button></form>';
+        echo '<form method="post" action="' . $post . '" class="inline" data-confirm="Create an invoice from this quotation?">' . $hidden
+            . '<input type="hidden" name="action" value="convert"><button type="submit" class="secondary">Convert to invoice</button></form>';
         foreach (['accepted' => 'Mark accepted', 'declined' => 'Mark declined'] as $stt => $btn) {
             if ($doc['status'] !== $stt) {
-                echo '<form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="inline">' . $hidden
+                echo '<form method="post" action="' . $post . '" class="inline">' . $hidden
                     . '<input type="hidden" name="action" value="status"><input type="hidden" name="status" value="' . e($stt) . '"><button type="submit" class="secondary">' . e($btn) . '</button></form>';
             }
         }
     }
-    if ($isInvoice && in_array($doc['status'], ['draft', 'sent'], true) && (float)$doc['amount_paid'] <= BILLING_TOLERANCE) {
-        echo '<form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="inline" data-confirm="Void this invoice? It stays on record but no longer counts as owed. This cannot be undone.">' . $hidden
-            . '<input type="hidden" name="action" value="void"><button type="submit" class="danger">Void invoice</button></form>';
+    if ($doc['status'] === 'draft') {
+        echo '<form method="post" action="' . $post . '" class="inline" data-confirm="Mark as sent without emailing it (for example, handed over by hand)?">' . $hidden
+            . '<input type="hidden" name="action" value="status"><input type="hidden" name="status" value="sent"><button type="submit" class="secondary">Mark as sent</button></form>';
     }
+    echo '<a class="button secondary" href="document.php?id=' . (int)$doc['id'] . '&amp;view=pdf" target="_blank" rel="noopener">View PDF</a>'
+        . '<form method="post" action="' . $post . '" class="inline">' . $hidden
+        . '<input type="hidden" name="action" value="pdf"><button type="submit" class="secondary">Download PDF</button></form>';
     if ($client) {
         echo '<a class="button secondary" href="statement.php?client=' . (int)$client['id'] . '">Statement</a>';
+    }
+    if ($isInvoice && in_array($doc['status'], ['draft', 'sent'], true) && (float)$doc['amount_paid'] <= BILLING_TOLERANCE) {
+        echo '<span class="doc-end"><form method="post" action="' . $post . '" class="inline" data-confirm="Void this invoice? It stays on record but no longer counts as owed. This cannot be undone.">' . $hidden
+            . '<input type="hidden" name="action" value="void"><button type="submit" class="danger">Void invoice</button></form></span>';
     }
     echo '</div></section>';
 }
 
 // Editor (or a read-only view when nothing may change).
-$lockHead = $mode === 'lines';
-$dis = $lockHead ? ' disabled' : '';
 // Lifetime box: sticky after a failed save (an unticked box is not posted); shown for hosted businesses (billing.js follows the client).
 $lifeOn = is_array($form) && !$lockHead ? ($form['lifetime'] ?? '') === '1' : (int)($doc['lifetime'] ?? 0) === 1;
 $lifeHosted = !empty($doc['tenant']) || $lifeOn;
@@ -542,8 +574,9 @@ if ($mode === 'none') {
     echo '</tbody></table></div>' . doc_totals_html($doc) . '<p class="muted">This ' . e(strtolower($label)) . ' is '
         . e($statuses[$doc['status']] ?? $doc['status']) . ' and can no longer be changed.</p></section>';
 } else {
+    // One form, several cards: every field keeps its name and id (billing.js and the save handler use them).
     echo '<form method="post" action="document.php' . ($isNew ? '?new=' . e($doc['kind']) . ($preClient ? '&amp;client=' . $preClient : '') : '?id=' . (int)$doc['id'])
-        . '" class="card bill-editor js-once" id="doc-form" data-currency="' . e($cur) . '">'
+        . '" class="bill-editor js-once" id="doc-form" data-currency="' . e($cur) . '">'
         . csrf_field() . '<input type="hidden" name="action" value="save"><input type="hidden" name="id" value="' . (int)$doc['id'] . '">'
         . '<input type="hidden" name="kind" value="' . e($doc['kind']) . '">';
     if ($lockHead) {
@@ -553,7 +586,7 @@ if ($mode === 'none') {
     if ($selC === '' && $client && !is_array($form)) {
         $selC = (string)$client['id']; // older document: its business's client
     }
-    echo '<h2>Client</h2><div class="bill-grid">'
+    echo '<section class="card" id="sec-client"><h2><span class="sec-n" aria-hidden="true">1</span>Client</h2><div class="bill-grid">'
         . '<label>Client<select name="client_id" id="client-pick"' . $dis . '><option value="">Choose…</option>'
         . '<option value="new"' . ($selC === 'new' ? ' selected' : '') . '>+ New client…</option>';
     foreach ($clients as $c) {
@@ -568,47 +601,56 @@ if ($mode === 'none') {
     }
     $nc = static fn(string $k): string => is_array($form) && isset($form[$k]) && is_string($form[$k]) ? $form[$k] : '';
     echo '</select></label></div>'
-        . '<fieldset class="modules bill-newclient" id="new-client"' . ($selC === 'new' ? '' : ' hidden') . '><legend>New client</legend>'
+        . '<fieldset class="modules bill-newclient form-wide" id="new-client"' . ($selC === 'new' ? '' : ' hidden') . '><legend>New client</legend><div class="bill-grid">'
         . '<label>Kind<select name="nc_kind">';
     foreach (client_kinds() as $k => $l) {
         echo '<option value="' . e($k) . '"' . ($nc('nc_kind') === $k ? ' selected' : '') . '>' . e($l) . '</option>';
     }
     echo '</select></label>'
-        . '<label>Name<small class="hint">Company, or the person\'s full name</small><input type="text" name="nc_name" id="nc_name" maxlength="190" value="' . e($nc('nc_name')) . '"></label>'
+        . '<label class="span-2">Name<small class="hint">Company, or the person\'s full name</small><input type="text" name="nc_name" id="nc_name" maxlength="190" value="' . e($nc('nc_name')) . '"></label>'
         . '<label>Contact person<input type="text" name="nc_contact" maxlength="120" value="' . e($nc('nc_contact')) . '"></label>'
         . '<label>Email<input type="email" name="nc_email" maxlength="190" value="' . e($nc('nc_email')) . '"></label>'
         . '<label>Copy to<small class="hint">Other emails</small><input type="text" name="nc_cc" maxlength="500" value="' . e($nc('nc_cc')) . '"></label>'
         . '<label>Phone<input type="text" name="nc_phone" maxlength="60" value="' . e($nc('nc_phone')) . '"></label>'
-        . '<label>Address<textarea name="nc_address" rows="3" maxlength="1000">' . e($nc('nc_address')) . '</textarea></label>'
+        . '<label class="span-2">Address<textarea name="nc_address" rows="3" maxlength="1000">' . e($nc('nc_address')) . '</textarea></label></div>'
         . '<p class="muted">Saved as a client when this ' . e(strtolower($label)) . ' is saved. More details can be added on the client page.</p></fieldset>'
-        . '<h2>Printed customer details</h2><div class="bill-grid">'
+        . '<h3 class="form-sec">Printed customer details</h3><div class="bill-grid">'
         . '<label>Customer name<small class="hint">Printed</small><input type="text" name="customer_name" id="customer_name" maxlength="190" value="' . e($fv('customer_name')) . '"' . $dis . '></label>'
         . '<label>Contact person<input type="text" name="customer_contact" id="customer_contact" maxlength="120" value="' . e($fv('customer_contact')) . '"' . $dis . '></label>'
         . '<label>Customer email<small class="hint">Printed</small><input type="email" name="customer_email" id="customer_email" maxlength="190" value="' . e($fv('customer_email')) . '"' . $dis . '></label>'
         . '<label>Address<small class="hint">Printed</small><textarea name="customer_address" id="customer_address" rows="3" maxlength="1000"' . $dis . '>' . e($fv('customer_address')) . '</textarea></label>'
-        . '</div><p class="muted">Filled from the client; change them only for what is printed on this ' . e(strtolower($label)) . '.</p>'
-        . '<h2>Details</h2><div class="bill-grid">'
+        . '</div><p class="muted">Filled from the client; change them only for what is printed on this ' . e(strtolower($label)) . '.</p></section>';
+
+    echo '<section class="card" id="sec-details"><h2><span class="sec-n" aria-hidden="true">2</span>Details</h2><div class="bill-grid">'
         . '<label>Date<input type="date" name="issue_date" required value="' . e($fv('issue_date')) . '"' . $dis . '></label>'
         . '<label>' . ($isInvoice ? 'Due date' : 'Valid until') . '<input type="date" name="due_date" value="' . e($fv('due_date')) . '"' . $dis . '></label>'
         . '<label>Currency<input type="text" name="currency" id="currency" required maxlength="3" value="' . e($fv('currency')) . '"' . $dis . '></label>'
         . '<label>Salesperson<input type="text" name="salesperson" maxlength="120" value="' . e($fv('salesperson')) . '"' . $dis . '></label>'
-        . '</div>';
+        . '<label>' . e(billing_setting('tax_label')) . ' rate (%)<input type="text" name="tax_rate" id="tax_rate" inputmode="decimal" value="' . e($num($fv('tax_rate'))) . '"' . $dis . '></label>'
+        . '<label>Discount (amount)<input type="text" name="discount" id="discount" inputmode="decimal" value="' . e($fv('discount') === '' ? '0' : $num($fv('discount'))) . '"' . $dis . '></label>'
+        . '</div><h3 class="form-sec">Licence</h3><div class="bill-grid">'
+        . '<label>When paid in full, extend the licence by (months)<input type="number" name="extend_months" id="extend_months" min="0" max="60" value="' . e($fv('extend_months') === '' ? '0' : $fv('extend_months')) . '"' . $dis . '>'
+        . '<small class="muted">' . ($isInvoice ? 'Hosted businesses only. 0 = this invoice does not change the licence.' : 'Carried to the invoice when this quotation is converted.') . '</small></label>'
+        . '<div id="lifetime-wrap" class="span-2"' . ($lifeHosted ? '' : ' hidden') . '><label class="check"><input type="checkbox" name="lifetime" id="lifetime" value="1"' . ($lifeOn ? ' checked' : '') . $dis . '> '
+        . 'Lifetime licence when paid in full<small class="muted">Software only: paid until never runs out. Hosted businesses only; not together with months above.'
+        . ($isInvoice ? '' : ' Carried to the invoice when this quotation is converted.') . '</small></label></div>'
+        . '</div></section>';
 
-    echo '<h2>Lines</h2><div class="scroll"><table class="bill-lines"><thead><tr>'
+    echo '<section class="card" id="sec-lines"><h2><span class="sec-n" aria-hidden="true">3</span>Lines</h2><div class="scroll"><table class="bill-lines"><thead><tr>'
         . view_th('Qty', 'Quantity, for example months, sites or units.') . view_th('Item', 'Short name printed in the Item column.')
         . view_th('Description', 'Details printed beside the item.') . view_th('Unit price', 'Price of one, before tax.')
         . view_th('Cost', 'What one costs you; gives the profit. Never printed.', 'Yours, never printed')
-        . view_th('Total', 'Quantity times unit price.') . view_th('', 'Remove a line.', 'Remove')
+        . view_th('Total', 'Quantity times unit price.') . '<th scope="col"><span class="visually-hidden">Remove</span></th>'
         . '</tr></thead><tbody id="lines">';
     foreach ($lines as $l) {
         echo $lineRow($l, true);
     }
     echo '</tbody></table></div>'
         . '<template id="line-template">' . $lineRow(['qty' => '1', 'item' => '', 'description' => '', 'unit_price' => ''], true) . '</template>'
-        . '<div class="bill-add"><button type="button" class="secondary" id="add-line">Add line</button>';
+        . '<div class="bill-add"><div class="bill-add-group"><button type="button" class="secondary" id="add-line">Add line</button></div>';
     if ($catalog) {
         $cats = billing_catalog_categories();
-        echo '<label class="inline-label">Saved item<select id="catalog-pick"><option value="">Choose…</option>';
+        echo '<div class="bill-add-group"><label class="inline-label">Saved item<select id="catalog-pick"><option value="">Choose…</option>';
         foreach (billing_catalog_grouped($catalog) as $cat => $group) {
             echo '<optgroup label="' . e($cats[$cat] ?? $cat) . '">';
             foreach ($group as $c) {
@@ -620,49 +662,23 @@ if ($mode === 'none') {
             }
             echo '</optgroup>';
         }
-        echo '</select></label><button type="button" class="secondary" id="add-catalog">Add saved item</button>';
+        echo '</select></label><button type="button" class="secondary" id="add-catalog">Add saved item</button></div>';
     }
-    echo '<label class="inline-label">Months<input type="number" id="sub-months" min="1" max="60" value="1"></label>'
-        . '<button type="button" class="secondary" id="add-sub" title="Adds the chosen hosted business\'s licence at its monthly fee">Add licence subscription</button>'
-        . '<span class="muted" id="sub-msg" hidden>Choose a hosted business as the client first.</span></div>';
+    echo '<div class="bill-add-group"><label class="inline-label">Months<input type="number" id="sub-months" min="1" max="60" value="1"></label>'
+        . '<button type="button" class="secondary" id="add-sub" title="Adds the chosen hosted business\'s licence at its monthly fee">Add licence subscription</button></div>'
+        . '<span class="muted add-msg" id="sub-msg" hidden>Choose a hosted business as the client first.</span></div></section>';
 
-    echo '<div class="bill-grid">'
-        . '<label>Discount (amount)<input type="text" name="discount" id="discount" inputmode="decimal" value="' . e($fv('discount') === '' ? '0' : $num($fv('discount'))) . '"' . $dis . '></label>'
-        . '<label>' . e(billing_setting('tax_label')) . ' rate (%)<input type="text" name="tax_rate" id="tax_rate" inputmode="decimal" value="' . e($num($fv('tax_rate'))) . '"' . $dis . '></label>'
-        . '<label>When paid in full, extend the licence by (months)<input type="number" name="extend_months" id="extend_months" min="0" max="60" value="' . e($fv('extend_months') === '' ? '0' : $fv('extend_months')) . '"' . $dis . '>'
-        . '<small class="muted">' . ($isInvoice ? 'Hosted businesses only. 0 = this invoice does not change the licence.' : 'Carried to the invoice when this quotation is converted.') . '</small></label>'
-        . '<div id="lifetime-wrap"' . ($lifeHosted ? '' : ' hidden') . '><label class="check"><input type="checkbox" name="lifetime" id="lifetime" value="1"' . ($lifeOn ? ' checked' : '') . $dis . '> '
-        . 'Lifetime licence when paid in full<small class="muted">Software only: paid until never runs out. Hosted businesses only; not together with months above.'
-        . ($isInvoice ? '' : ' Carried to the invoice when this quotation is converted.') . '</small></label></div>'
-        . '</div><label>Notes<small class="hint">Printed</small><textarea name="notes" rows="3" maxlength="2000"' . $dis . '>' . e($fv('notes')) . '</textarea></label>';
-    echo '<div class="bill-totals" id="totals" data-tax-label="' . e(billing_setting('tax_label')) . '">'
-        . '<p><span>Subtotal</span><strong id="t-sub">' . e(billing_money((float)$doc['subtotal'], $cur)) . '</strong></p>'
-        . '<p><span>Discount</span><strong id="t-disc">' . e(billing_money((float)$doc['discount'], $cur)) . '</strong></p>'
-        . '<p><span>' . e(billing_setting('tax_label')) . '</span><strong id="t-tax">' . e(billing_money((float)$doc['tax'], $cur)) . '</strong></p>'
-        . '<p class="grand"><span>Total</span><strong id="t-total">' . e(billing_money((float)$doc['total'], $cur)) . '</strong></p>'
-        . '<p class="muted"><span>Profit (yours)</span><strong id="t-profit">' . view_empty() . '</strong></p></div>'
-        . '<button type="submit">' . ($isNew ? 'Create ' . e(strtolower($label)) : 'Save') . '</button></form>';
-}
+    echo '<section class="card" id="sec-totals"><h2><span class="sec-n" aria-hidden="true">4</span>Totals</h2>'
+        . '<div class="bill-totals" id="totals" data-tax-label="' . e(billing_setting('tax_label')) . '">'
+        . '<p><span>Subtotal' . view_q('All line totals added up (quantity times unit price), before discount and tax. Updates as you type; the server works it out again when you save.') . '</span><strong id="t-sub">' . e(billing_money((float)$doc['subtotal'], $cur)) . '</strong></p>'
+        . '<p><span>Discount' . view_q('The discount amount typed in Details, taken off the subtotal.') . '</span><strong id="t-disc">' . e(billing_money((float)$doc['discount'], $cur)) . '</strong></p>'
+        . '<p><span>' . e(billing_setting('tax_label')) . view_q('The tax rate typed in Details, applied to the subtotal after the discount.') . '</span><strong id="t-tax">' . e(billing_money((float)$doc['tax'], $cur)) . '</strong></p>'
+        . '<p class="grand"><span>Total' . view_q('Subtotal minus discount plus tax: the amount the client is asked to pay.') . '</span><strong id="t-total">' . e(billing_money((float)$doc['total'], $cur)) . '</strong></p>'
+        . '<p class="muted"><span>Profit (yours)' . view_q('Lines with a cost price: their total minus their cost, after the discount. Only you see it; it is never printed.') . '</span><strong id="t-profit">' . view_empty() . '</strong></p></div></section>';
 
-function doc_totals_html(array $doc): string
-{
-    $cur = (string)$doc['currency'];
-    $h = '<div class="bill-totals">';
-    if ((float)$doc['discount'] > BILLING_TOLERANCE || (float)$doc['tax'] > BILLING_TOLERANCE) {
-        $h .= '<p><span>Subtotal</span><strong>' . e(billing_money((float)$doc['subtotal'], $cur)) . '</strong></p>';
-    }
-    if ((float)$doc['discount'] > BILLING_TOLERANCE) {
-        $h .= '<p><span>Discount</span><strong>' . e(billing_money((float)$doc['discount'], $cur)) . '</strong></p>';
-    }
-    if ((float)$doc['tax'] > BILLING_TOLERANCE) {
-        $h .= '<p><span>' . e(billing_setting('tax_label')) . ' (' . e((float)$doc['tax_rate']) . '%)</span><strong>' . e(billing_money((float)$doc['tax'], $cur)) . '</strong></p>';
-    }
-    $h .= '<p class="grand"><span>Total</span><strong>' . e(billing_money((float)$doc['total'], $cur)) . '</strong></p>';
-    if ($doc['kind'] === 'invoice' && (float)$doc['amount_paid'] > BILLING_TOLERANCE) {
-        $h .= '<p><span>Amount paid</span><strong>' . e(billing_money((float)$doc['amount_paid'], $cur)) . '</strong></p>'
-            . '<p class="grand"><span>Balance due</span><strong>' . e(billing_money(billing_balance($doc), $cur)) . '</strong></p>';
-    }
-    return $h . '</div>';
+    echo '<section class="card" id="sec-notes"><h2><span class="sec-n" aria-hidden="true">5</span>Notes</h2><div class="bill-grid">'
+        . '<label class="span-all">Notes<small class="hint">Printed</small><textarea name="notes" rows="3" maxlength="2000"' . $dis . '>' . e($fv('notes')) . '</textarea></label></div></section>'
+        . '<div class="bill-submit"><button type="submit">' . ($isNew ? 'Create ' . e(strtolower($label)) : 'Save') . '</button></div></form>';
 }
 
 if (!$isNew) {
@@ -671,44 +687,49 @@ if (!$isNew) {
     [$toList, $ccList] = client_recipients($client, $doc, billing_always_cc()); // + Settings "Always copy to"
     $defTo = implode(', ', $toList);
     $defCc = implode(', ', $ccList);
-    $canSend = !in_array($doc['status'], ['void', 'converted'], true);
     $canRemind = $isInvoice && $doc['status'] === 'sent' && $doc['balance'] > BILLING_TOLERANCE;
     // "Back to edit" from the preview: the fields as they were typed (app/send_preview.php).
     $draft = isset($_GET['draft']) && is_string($_GET['draft']) ? send_preview_draft($_GET['draft'], $adminId, 'document') : [];
     $dSend = in_array($draft['action'] ?? '', ['send', 'reminder'], true) && (int)($draft['id'] ?? 0) === (int)$doc['id'];
     $dPay = ($draft['action'] ?? '') === 'receipt_send' && (int)($draft['id'] ?? 0) === (int)$doc['id'] ? (int)($draft['payment_id'] ?? 0) : 0;
     if ($canSend) {
-        echo '<section class="card" id="email"><h2>Email</h2>'
+        echo '<section class="card" id="email"><h2>Send by email</h2>'
             . '<p class="muted">Shows a preview of the branded email with the ' . e(strtolower($label)) . ' attached as a PDF; nothing is sent until you click Send now there. Sending a draft marks it as sent.</p>'
-            . '<form method="post" action="document.php?id=' . (int)$doc['id'] . '">' . $hidden
-            . '<label>To<small class="hint">Separate several with commas</small><input type="text" name="to" required maxlength="500" value="' . e($dSend ? (string)($draft['to'] ?? '') : $defTo) . '"></label>'
-            . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($dSend ? (string)($draft['cc'] ?? '') : $defCc) . '"></label>'
-            . '<label>Personal note<small class="hint">Shown at the top of the email</small><textarea name="message" rows="3" maxlength="2000">' . e($dSend ? (string)($draft['message'] ?? '') : '') . '</textarea></label>'
+            . '<form method="post" action="document.php?id=' . (int)$doc['id'] . '">' . $hidden . '<div class="bill-grid">'
+            . '<label class="span-2">To<small class="hint">Separate several with commas</small><input type="text" name="to" required maxlength="500" value="' . e($dSend ? (string)($draft['to'] ?? '') : $defTo) . '"></label>'
+            . '<label>Copy to<small class="hint">Optional</small><input type="text" name="cc" maxlength="1500" value="' . e($dSend ? (string)($draft['cc'] ?? '') : $defCc) . '"></label>'
+            . '<label class="span-all">Personal note<small class="hint">Shown at the top of the email</small><textarea name="message" rows="3" maxlength="2000">' . e($dSend ? (string)($draft['message'] ?? '') : '') . '</textarea></label>'
+            . '</div><div class="bill-actions">'
             . '<button type="submit" name="action" value="send">Preview ' . e(strtolower($label)) . ' email</button>'
-            . ($canRemind ? ' <button type="submit" name="action" value="reminder" class="secondary">Preview reminder</button>' : '')
-            . '</form></section>';
+            . ($canRemind ? '<button type="submit" name="action" value="reminder" class="secondary">Preview reminder</button>' : '')
+            . '</div></form></section>';
     }
 
     if ($isInvoice) {
-        if (in_array($doc['status'], ['draft', 'sent'], true) && $doc['balance'] > BILLING_TOLERANCE) {
-            echo '<section class="card" id="pay"><h2>Record payment</h2>'
-                . '<p class="muted">Money received against this invoice. When the balance reaches zero the invoice is marked paid'
-                . ((int)$doc['extend_months'] > 0 && $doc['tenant'] ? ' and the licence is extended by ' . (int)$doc['extend_months'] . ' month' . ((int)$doc['extend_months'] === 1 ? '' : 's') : '')
-                . ((int)($doc['lifetime'] ?? 0) === 1 && $doc['tenant'] ? ' and the licence becomes a lifetime licence' : '') . '.</p>'
-                . '<form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="js-once">' . $hidden . '<input type="hidden" name="action" value="payment">'
-                . '<input type="hidden" name="once" value="' . e(billing_once_issue('doc_pay_' . (int)$doc['id'])) . '">'
-                . '<label>Amount received (' . e($cur) . ')<input type="text" name="amount" inputmode="decimal" required value="' . e(number_format($doc['balance'], 2, '.', '')) . '"></label>'
-                . '<label>Paid by<select name="method" required>';
-            foreach (billing_payment_methods() as $mk => $ml) {
-                echo '<option value="' . e($mk) . '">' . e($ml) . '</option>';
-            }
-            echo '</select></label><label>Reference<small class="hint">Receipt, transfer or cheque number</small><input type="text" name="reference" required minlength="3" maxlength="190"></label>'
-                . '<button type="submit">Record payment</button></form></section>';
-        }
+        $canPay = in_array($doc['status'], ['draft', 'sent'], true) && $doc['balance'] > BILLING_TOLERANCE;
         $payments = billing_doc_payments($pdo, (int)$doc['id']);
+        if ($canPay || $payments) {
+            echo '<section class="card" id="payments"><h2>Payments</h2>';
+            if ($canPay) {
+                echo '<div id="pay"><h3 class="form-sec">Record a payment</h3>'
+                    . '<p class="muted">Money received against this invoice. When the balance reaches zero the invoice is marked paid'
+                    . ((int)$doc['extend_months'] > 0 && $doc['tenant'] ? ' and the licence is extended by ' . (int)$doc['extend_months'] . ' month' . ((int)$doc['extend_months'] === 1 ? '' : 's') : '')
+                    . ((int)($doc['lifetime'] ?? 0) === 1 && $doc['tenant'] ? ' and the licence becomes a lifetime licence' : '') . '.</p>'
+                    . '<form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="js-once">' . $hidden . '<input type="hidden" name="action" value="payment">'
+                    . '<input type="hidden" name="once" value="' . e(billing_once_issue('doc_pay_' . (int)$doc['id'])) . '">'
+                    . '<div class="bill-grid"><label>Amount received (' . e($cur) . ')<input type="text" name="amount" inputmode="decimal" required value="' . e(number_format($doc['balance'], 2, '.', '')) . '"></label>'
+                    . '<label>Paid by<select name="method" required>';
+                foreach (billing_payment_methods() as $mk => $ml) {
+                    echo '<option value="' . e($mk) . '">' . e($ml) . '</option>';
+                }
+                echo '</select></label><label>Reference<small class="hint">Receipt, transfer or cheque number</small><input type="text" name="reference" required minlength="3" maxlength="190"></label></div>'
+                    . '<button type="submit">Record payment</button></form></div>';
+            }
+            echo '<h3 class="form-sec' . ($canPay ? ' bill-sub-sec' : '') . '">Payments recorded</h3>';
+        }
         if ($payments) {
             $methods = billing_payment_methods();
-            echo '<section class="card" id="payments"><h2>Payments</h2><div class="scroll"><table><thead><tr>'
+            echo '<div class="scroll"><table data-paginate><thead><tr>'
                 . view_th('Recorded', 'When the payment was entered.') . view_th('Amount', 'Money received (a refund, money given back, is a minus amount).')
                 . view_th('Paid by', 'How it was paid.') . view_th('Reference', 'Receipt, transfer or cheque number.')
                 . view_th('Receipt', 'Download the receipt, or email it. Void or refund a payment here too.') . '</tr></thead><tbody>';
@@ -757,20 +778,25 @@ if (!$isNew) {
                     . '<button type="submit" class="secondary">Download receipt</button></form> '
                     . '<details' . ($dPay === (int)$p['id'] ? ' open' : '') . '><summary>Send receipt</summary><form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="spaced">' . $hidden
                     . '<input type="hidden" name="action" value="receipt_send"><input type="hidden" name="payment_id" value="' . (int)$p['id'] . '">'
-                    . '<label>To<input type="text" name="to" required maxlength="500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['to'] ?? '') : $defTo) . '"></label>'
-                    . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['cc'] ?? '') : $defCc) . '"></label>'
+                    . '<div class="bill-grid"><label>To<input type="text" name="to" required maxlength="500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['to'] ?? '') : $defTo) . '"></label>'
+                    . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['cc'] ?? '') : $defCc) . '"></label></div>'
                     . '<button type="submit">Preview receipt</button></form></details>' . $fix . '</td></tr>';
             }
-            echo '</tbody></table></div></section>';
+            echo '</tbody></table></div>';
+        } elseif ($canPay) {
+            echo '<p class="empty">No payments recorded yet.</p>';
+        }
+        if ($canPay || $payments) {
+            echo '</section>';
         }
     }
 
     $log = billing_email_log($pdo, (int)$doc['id']);
-    echo '<section class="card"><h2>Email history</h2>';
+    echo '<section class="card" id="history"><h2>Email history</h2>';
     if (!$log) {
-        echo '<p class="muted">Nothing emailed yet.</p>';
+        echo '<p class="empty">Nothing emailed yet.</p>';
     } else {
-        echo '<div class="scroll"><table><thead><tr>' . view_th('When', 'Time it was sent.') . view_th('What', 'Invoice, quotation, reminder or receipt.')
+        echo '<div class="scroll"><table data-paginate><thead><tr>' . view_th('When', 'Time it was sent.') . view_th('What', 'Invoice, quotation, reminder or receipt.')
             . view_th('To', 'Who it went to.') . view_th('Subject', 'Email subject.') . view_th('Result', 'Sent, failed, or test (went to the test address only).')
             . '</tr></thead><tbody>';
         foreach ($log as $l) {

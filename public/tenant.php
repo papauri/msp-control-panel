@@ -455,6 +455,9 @@ if ($tenant) {
     $computed = status_compute($tenant, $today);
     $sched = status_schedule($tenant['paid_until'], (int)$tenant['grace_days'], (int)$tenant['readonly_days'], $today);
     $trialWords = trial_words($tenant, $today);
+    echo '<nav class="jump" aria-label="On this page"><a href="#g-licence">Licence and trial</a><a href="#g-system">Customer system</a>'
+        . '<a href="#g-pay">Payments and licence changes</a><a href="#g-details">Details and key</a><a href="#g-history">History</a></nav>';
+    echo '<div class="group-h first" id="g-licence" role="heading" aria-level="2">Licence and trial</div>';
     echo '<section class="card"><h2>Status now</h2><p>' . view_pill($computed, !empty($tenant['status_override']))
         . ($trialWords !== '' ? ' ' . view_trial_tag($trialWords) : '') . '</p>';
     if (!empty($tenant['status_override'])) {
@@ -515,11 +518,11 @@ if ($tenant) {
         // Facts first (one line each), then one tile per action: heading, short help, fields, button (tiles line up).
         echo '<dl class="facts">'
             . view_fact('Started', e(billing_date((string)$tenant['trial_started'])))
-            . view_fact('Last day', e(billing_date((string)$tenant['trial_until'])))
+            . view_fact('Last day', e(billing_date((string)$tenant['trial_until'])), 'The last full day of the free trial.')
             . view_fact('Length', $tLen > 0 ? e($tLen . ' days') : view_empty())
-            . view_fact('Days left', e($tLeft > 0 ? (string)$tLeft : ($tLeft === 0 ? 'Today is the last day' : 'Ended')))
-            . view_fact('View-only from', e(billing_date($sd['read_only_from'])))
-            . view_fact('Paused from', e(billing_date($sd['locked_from'])))
+            . view_fact('Days left', e($tLeft > 0 ? (string)$tLeft : ($tLeft === 0 ? 'Today is the last day' : 'Ended')), 'Days from today to the last day of the trial.')
+            . view_fact('View-only from', e(billing_date($sd['read_only_from'])), 'The first day staff can only look, not change anything (after the grace days set in Settings).')
+            . view_fact('Paused from', e(billing_date($sd['locked_from'])), 'The first day the staff area is paused (after the view-only days set in Settings). Nothing is deleted.')
             . '</dl><p class="muted facts-note">After the trial nothing is deleted: the business goes view-only, then the staff area pauses.</p>'
             . '<div class="tools">'
             . '<form method="post" action="tenant.php?id=' . $tid0 . '#trial" class="tool js-once">' . $tHidden . '<input type="hidden" name="action" value="trial_change">'
@@ -573,7 +576,7 @@ if ($tenant) {
             . ', then the staff area pauses. Data is never deleted.</p>'
             . '<div class="tool-fields bill-grid">' . $presetSel() . '<label class="check span-all"><input type="checkbox" name="trial_view_only" value="1" checked> View only during the trial: staff can open and read everything, but cannot add, change or delete anything</label>' . '</div><button type="submit" class="secondary">Start free trial</button></form></div>';
     } else {
-        echo '<p class="muted">Not on a free trial' . (!empty($tenant['trial_started']) || trial_has_paid($pdo, $tid0) ? ' (it has had one, or has paid)' : '') . '.</p>';
+        echo '<p class="empty">Not on a free trial' . (!empty($tenant['trial_started']) || trial_has_paid($pdo, $tid0) ? ' (it has had one, or has paid)' : '') . '.</p>';
     }
     if (trial_restart_error($tenant) === '' && trial_start_error($tenant, trial_has_paid($pdo, $tid0)) !== '') {
         // owner 2026-11-10: any business can be put back on a free trial, for any reason
@@ -600,6 +603,7 @@ if ($tenant) {
     } catch (Throwable $e) {
         error_log('tenant hms counts: ' . $e->getMessage());
     }
+    echo '<div class="group-h" id="g-system" role="heading" aria-level="2">Customer system</div><p class="muted">The HMS this business runs: its staff, its Assistant and the go-live email.</p>';
     echo '<section class="card" id="hms-staff"><h2>HMS staff and permissions</h2>'
         . '<p class="muted">Add staff, change their role or permissions, or deactivate someone in this business\'s HMS, wherever it is hosted. '
         . 'Each change travels in its next signed licence answer. Modules are set under Details below; the HMS switches off any module not ticked there, for its administrators too.</p>'
@@ -637,16 +641,17 @@ if ($tenant) {
     $bill = billing_tenant_summary($pdo, (int)$tenant['id']);
     $tid = (int)$tenant['id'];
     $tClient = client_for_tenant($pdo, $tid);
+    echo '<div class="group-h" id="g-pay" role="heading" aria-level="2">Payments and licence changes</div>';
     echo '<section class="card"><h2>Billing</h2><div class="bill-stats">'
-        . '<p><span class="muted">Owed</span><strong>' . e(billing_money($bill['owed'], $bill['currency'])) . '</strong></p>'
-        . '<p><span class="muted">Overdue</span><strong' . ($bill['overdue'] > BILLING_TOLERANCE ? ' class="bill-overdue"' : '') . '>'
+        . '<p><span class="muted">Owed' . view_q('What this business still owes on its sent invoices, in its own currency (drafts and void invoices never count).') . '</span><strong>' . e(billing_money($bill['owed'], $bill['currency'])) . '</strong></p>'
+        . '<p><span class="muted">Overdue' . view_q('The part of that owed which is past its due date.') . '</span><strong' . ($bill['overdue'] > BILLING_TOLERANCE ? ' class="bill-overdue"' : '') . '>'
         . e(billing_money($bill['overdue'], $bill['currency'])) . '</strong></p>'
-        . '<p><span class="muted">Last payment</span><strong>' . ($bill['last_payment']
+        . '<p><span class="muted">Last payment' . view_q('The most recent payment recorded for this business, with its date.') . '</span><strong>' . ($bill['last_payment']
             ? e(billing_money((float)$bill['last_payment']['amount'], (string)$bill['last_payment']['currency'])) . ' <span class="muted">on ' . e(billing_date(substr((string)$bill['last_payment']['created_at'], 0, 10))) . '</span>'
             : view_empty()) . '</strong></p></div>'
         . (!empty($bill['other']) ? '<p class="muted">Also owed: ' . e(implode(', ', array_map(static fn($c, $v) => billing_money((float)$v['owed'], (string)$c), array_keys($bill['other']), $bill['other']))) . ' (each currency is billed separately).</p>' : '');
     if ($bill['open']) {
-        echo '<div class="scroll"><table><thead><tr>'
+        echo '<div class="scroll"><table data-paginate><thead><tr>'
             . view_th('Invoice', 'Invoice number.') . view_th('Date', 'Date of the invoice.') . view_th('Due', 'Due date.')
             . view_th('Balance', 'Still to pay on this invoice.') . '</tr></thead><tbody>';
         foreach ($bill['open'] as $d) {
@@ -657,7 +662,7 @@ if ($tenant) {
         }
         echo '</tbody></table></div>';
     } else {
-        echo '<p class="muted">No unpaid invoices.</p>';
+        echo '<p class="empty">No unpaid invoices.</p>';
     }
     echo '<p class="bill-links">' . ($tClient ? '<a href="client.php?id=' . (int)$tClient['id'] . '">Client page</a>' : '')
         . '<a href="document.php?new=invoice&amp;tenant=' . $tid . '">New invoice</a>'
@@ -743,6 +748,9 @@ if ($tenant) {
 }
 
 // Details form (add or edit).
+if ($tenant) {
+        echo '<div class="group-h" id="g-details" role="heading" aria-level="2">Details and key</div>';
+}
 echo '<section class="card"><h2>' . ($tenant ? 'Details' : 'New business') . '</h2>'
     . '<form method="post" action="tenant.php' . ($tenant ? '?id=' . (int)$tenant['id'] : '') . '">' . csrf_field()
     . '<input type="hidden" name="action" value="save"><input type="hidden" name="id" value="' . ($tenant ? (int)$tenant['id'] : 0) . '">'
@@ -810,9 +818,10 @@ if ($tenant) {
     $pay = $pdo->prepare('SELECT * FROM cp_payments WHERE tenant_id = ? ORDER BY id DESC LIMIT 10');
     $pay->execute([(int)$tenant['id']]);
     $payments = $pay->fetchAll();
+    echo '<div class="group-h" id="g-history" role="heading" aria-level="2">History</div>';
     echo '<section class="card"><h2>Recent payments</h2>';
     if (!$payments) {
-        echo '<p class="muted">None recorded yet.</p>';
+        echo '<p class="empty">None recorded yet.</p>';
     } else {
         echo '<div class="scroll"><table><thead><tr>'
             . view_th('Recorded', 'When the payment was entered here.', 'When entered')
@@ -876,9 +885,9 @@ if ($tenant) {
     $checks = $ck->fetchAll();
     echo '<section class="card"><h2>Recent check-ins</h2>';
     if (!$checks) {
-        echo '<p class="muted">No check-ins yet.</p>';
+        echo '<p class="empty">No check-ins yet.</p>';
     } else {
-        echo '<div class="scroll"><table><thead><tr>'
+        echo '<div class="scroll"><table data-paginate><thead><tr>'
             . view_th('When', 'Time the customer system contacted this panel.', 'Time of contact')
             . view_th('Result', 'The status it was given, or "denied" if the key or domain was wrong.', 'Status given')
             . view_th('Domain reported', 'The website address the customer system said it was running on.', 'Address it reported')

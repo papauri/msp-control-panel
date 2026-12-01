@@ -38,6 +38,7 @@ a:hover { text-decoration: underline; }
 code, pre { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .875em; }
 pre { background: #f0f2f5; padding: var(--s-2); border-radius: var(--radius-s); overflow-x: auto; max-width: 100%; white-space: pre-wrap; word-break: break-word; margin: var(--s-1) 0; }
 .muted { color: var(--muted); }
+[hidden] { display: none !important; }   /* a hidden row, box or message stays hidden even where a rule sets display (phone table cards, grids) */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* ---- App shell ---- */
@@ -187,6 +188,15 @@ th:last-child .q::after, th.num .q::after, .num .q::after { left: auto; right: -
 .bill-stats { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-5); margin: 0 0 var(--s-3); }
 .bill-stats p { margin: 0; display: flex; flex-direction: column; }
 .bill-stats p span { font-size: .8125rem; }
+.doc-head .bill-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: var(--s-3) var(--s-4); }
+form label.check { flex-wrap: wrap; }
+form label.check small { flex: 1 1 100%; margin-left: 24px; }
+.bill-stats p span.q { font-size: .65rem; display: inline-grid; }
+.bill-stats p > span:first-child { display: block; }
+.doc-notes { margin: 0 0 var(--s-3); }
+.doc-notes p { margin: 0 0 var(--s-1); }
+.doc-actions { margin: var(--s-3) 0 0; padding-top: var(--s-3); border-top: 1px solid var(--line-soft); }
+.doc-actions .doc-end { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .bill-stats strong { font-size: 1.25rem; line-height: 1.3; font-weight: 650; font-variant-numeric: tabular-nums; }
 .bill-overdue, td.bill-overdue { color: var(--danger); }
 .bill-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; margin: var(--s-3) 0 0; }
@@ -195,26 +205,65 @@ th:last-child .q::after, th.num .q::after, .num .q::after { left: auto; right: -
 .bill-links a { margin: 0; }
 .bill-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); column-gap: var(--s-4); row-gap: 0; align-items: start; }
 .bill-grid label small { display: block; font-weight: 400; }
-.bill-editor h2 { margin-top: var(--s-3); }
+/* The quote / invoice editor is one form made of several cards (Client, Details, Lines, Totals, Notes). */
+form.bill-editor { margin: 0; }
+.bill-editor .sec-n { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: var(--s-2); border-radius: 50%; background: var(--accent-soft); color: var(--accent-dark); font-size: .78rem; font-weight: 650; vertical-align: 1px; }
+.card > .bill-grid:last-child > label:last-child, .card > .bill-grid:last-child > .check:last-child { margin-bottom: 0; }
+.card > h2 + p.muted { margin-bottom: var(--s-3); }
+.bill-checks { display: grid; gap: var(--s-1); margin: 0 0 var(--s-3); }
+.bill-checks label.check { margin: 0; }
+.bill-sub-sec { margin-top: var(--s-5); }
+.bill-submit { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; margin: 0 0 var(--s-4); }
 table.bill-lines td { vertical-align: top; }
 table.bill-lines input, table.bill-lines textarea { margin-top: 0; max-width: none; }
-table.bill-lines .in-qty { width: 5rem; text-align: right; }
-table.bill-lines .in-item { min-width: 12rem; }
-table.bill-lines .in-desc { min-width: 16rem; }
-table.bill-lines .in-price { width: 9rem; text-align: right; }
-table.bill-lines .in-cost { width: 8rem; text-align: right; }
+table.bill-lines .in-qty { width: 4rem; text-align: right; }
+table.bill-lines .in-item { min-width: 9rem; }
+table.bill-lines .in-desc { min-width: 11rem; }
+table.bill-lines .in-price { width: 7.5rem; text-align: right; }
+table.bill-lines .in-cost { width: 7rem; text-align: right; }
+table.bill-lines td.line-total { min-width: 7.5rem; }
 table.bill-lines textarea { min-height: 0; }
 table.bill-lines select.in-follow { margin-top: .3rem; max-width: 12rem; font-size: .85rem; padding: .3rem .4rem; }
-.bill-add { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: flex-end; margin: var(--s-3) 0; }
-form label.inline-label { display: inline-block; margin: 0; font-weight: 400; }
-form label.inline-label select, form label.inline-label input { display: inline-block; width: auto; min-width: 5rem; margin: 0 0 0 .35rem; }
-.bill-totals { margin: var(--s-2) 0 var(--s-3) auto; max-width: 340px; }
+/* Add-to-the-document toolbar: three groups (a blank line, a saved item, a licence subscription); fields and buttons share one baseline. */
+.bill-add { display: flex; flex-wrap: wrap; gap: var(--s-3) var(--s-5); align-items: flex-end; margin: var(--s-3) 0 0; padding-top: var(--s-3); border-top: 1px solid var(--line-soft); }
+.bill-add-group { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: flex-end; min-width: 0; max-width: 100%; }
+form label.inline-label { display: block; margin: 0; font-weight: 400; font-size: .8125rem; color: var(--muted); min-width: 0; }
+form label.inline-label select, form label.inline-label input { display: block; width: auto; max-width: 100%; min-width: 5rem; margin: var(--s-1) 0 0; color: var(--ink); }
+form label.inline-label select { min-width: 12rem; }
+form label.inline-label input[type=number] { width: 5rem; min-width: 0; }
+.bill-add .add-msg { flex: 1 1 100%; margin: 0; }
+.bill-totals { margin: var(--s-2) 0 var(--s-3) auto; max-width: 400px; }
 .bill-totals p { display: flex; justify-content: space-between; gap: 1rem; margin: .15rem 0; font-variant-numeric: tabular-nums; }
 .bill-totals p.grand { border-top: 1px solid var(--field-line); padding-top: .25rem; font-size: 1.0625rem; font-weight: 600; }
+.bill-totals p > span:first-child { display: inline-flex; align-items: center; }
+.bill-totals p > strong { text-align: right; }
+.bill-totals:last-child { margin-bottom: 0; }
 form.bill-item-form { margin-top: .5rem; }
 details summary { cursor: pointer; color: var(--accent); }
 h2.spaced { margin-top: var(--s-5); }
 a.button.spaced, button.spaced { margin-top: var(--s-2); }
+
+/* Long pages (business page, Settings): a jump bar and a small heading over each group of cards. */
+.jump { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0 0 var(--s-4); }
+.jump a { display: inline-flex; align-items: center; min-height: 30px; padding: 0 .7rem; border: 1px solid var(--field-line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font-size: .8125rem; }
+.jump a:hover { background: var(--line-soft); text-decoration: none; color: var(--ink); }
+.group-h { margin: var(--s-5) 0 var(--s-2); padding-bottom: var(--s-1); border-bottom: 1px solid var(--line); font-family: var(--font-display); font-size: .8125rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.group-h.first { margin-top: 0; }
+.group-h + p.muted { margin: 0 0 var(--s-3); font-size: .8125rem; }
+/* In-page links (#rows, #pay, #email, group headings) land below the sticky phone bar. */
+[id].card, .group-h, #rows { scroll-margin-top: 4.5rem; }
+.preview-foot { margin: 0 0 var(--s-4); }
+.preview-foot .bill-actions { margin-top: 0; }
+/* An empty list says so in a quiet box instead of leaving a bare heading. */
+p.empty { margin: 0; padding: var(--s-3) var(--s-4); border: 1px dashed var(--field-line); border-radius: var(--radius-s); background: var(--surface-2); color: var(--muted); }
+/* Pages of ten (app.js builds this under any table marked data-paginate): rows per page and Previous / Next. */
+.pager.js-pager { justify-content: space-between; margin: var(--s-2) 0 0; }
+.pager.js-pager label { display: inline-flex; align-items: center; gap: var(--s-2); margin: 0; font-size: .8125rem; color: var(--muted); font-weight: 400; }
+.pager.js-pager select { width: auto; min-height: 32px; margin: 0; padding: .1rem .4rem; font: inherit; font-size: .8125rem; color: var(--ink); border: 1px solid var(--field-line); border-radius: var(--radius-s); background: var(--surface); }
+.pager.js-pager .pager-nav { display: inline-flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+.pager.js-pager button { min-height: 32px; padding: 0 .75rem; font-size: .8125rem; }
+.pager.js-pager button:disabled { opacity: .5; cursor: default; }
+.card > .pager.js-pager { margin-bottom: 0; }
 
 /* Forms: a short label, a grey hint under it, then the field. In a grid the fields of one row line up (subgrid). */
 form label small.hint { display: block; font-weight: 400; font-size: .78rem; line-height: 1.35; color: var(--muted); margin-top: .1rem; }
@@ -363,6 +412,19 @@ ul.au-sent li { margin: .15rem 0; overflow-wrap: anywhere; }
   th:last-child .q::after, th.num .q::after, .num .q::after { left: var(--gutter); right: var(--gutter); }
   .bill-totals { max-width: none; }
   table.bill-lines .in-qty, table.bill-lines .in-price, table.bill-lines .in-item, table.bill-lines .in-desc, table.bill-lines .in-cost { width: 100%; min-width: 0; }
+  /* Editable lines on a phone: every field keeps its label (Qty too); Item and Description full width, the numbers two to a row. */
+  table.bill-lines tbody tr { grid-auto-flow: row dense; }
+  table.bill-lines td::before, table.bill-lines td:first-child::before { display: block; }
+  table.bill-lines td:first-child { grid-column: auto; }
+  table.bill-lines td[data-label="Item"], table.bill-lines td[data-label="Description"], table.bill-lines td[data-label=""] { grid-column: 1 / -1; }
+  table.bill-lines td[data-label=""]::before { display: none; }
+  .bill-add, .bill-add-group { flex-direction: column; align-items: stretch; }
+  .bill-add-group label.inline-label select, form label.inline-label input[type=number] { width: 100%; min-width: 0; }
+  .doc-actions .doc-end { margin-left: 0; }
+  .pager.js-pager { align-items: stretch; }
+  .pager.js-pager .pager-nav { justify-content: space-between; }
+  .pager.js-pager button, .pager.js-pager select { min-height: 44px; }
+  .pager.js-pager label { flex: 1 1 100%; }
   :is(form.bill-filter, form.inline:has(> label)) :is(select, input), :is(form.bill-filter, form.inline:has(> label)) input[type=search] { min-width: 0; }
   :is(form.bill-filter, form.rep-period, form.inline:has(> label)) label { flex: 1 1 100%; }
   form.rep-period select, form.rep-period input { min-width: 0; width: 100%; }
@@ -377,3 +439,5 @@ ul.au-sent li { margin: .15rem 0; overflow-wrap: anywhere; }
   .pager { justify-content: space-between; }
   .pager .muted { order: -1; flex: 1 1 100%; }
 }
+/* Text for screen readers only (table headers with no visible label). */
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

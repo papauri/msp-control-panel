@@ -236,7 +236,7 @@ $detailsForm = static function () use ($client, $v): string {
         . '<label class="span-2">Address<small class="hint">Printed on invoices</small><textarea name="address" rows="3" maxlength="1000">' . e($v('address')) . '</textarea></label>'
         . '<label>Currency<small class="hint">Default on new invoices</small><input type="text" name="currency" required maxlength="3" value="' . e($v('currency', billing_setting('default_currency'))) . '"></label>'
         . '</div><div class="bill-grid"><label class="span-all">Notes<small class="hint">Only you see these</small><textarea name="notes" rows="3" maxlength="2000">' . e($v('notes')) . '</textarea></label></div>'
-        . '<label class="check"><input type="checkbox" name="is_active" value="1"' . ($active ? ' checked' : '') . '> Active (shown in the client list on new invoices)</label>'
+        . '<div class="bill-checks"><label class="check"><input type="checkbox" name="is_active" value="1"' . ($active ? ' checked' : '') . '> Active (shown in the client list on new invoices)</label></div>'
         . ($client && $client['tenant_id'] !== null ? '<p class="muted">This client is a hosted business: its name and billing contact are also saved on the business.</p>' : '')
         . '<button type="submit">' . ($client ? 'Save details' : 'Add client') . '</button></form>';
     return $h;
@@ -310,7 +310,7 @@ echo '<section class="card bill-contact"><h2>Contact</h2><div class="bill-stats"
 // Summary per currency (never added together)
 echo '<section class="card"><h2>Account</h2>';
 if (!$sum['totals']) {
-    echo '<p class="muted">Nothing invoiced yet.</p>';
+    echo '<p class="empty">Nothing invoiced yet.</p>';
 } else {
     echo '<div class="scroll"><table><thead><tr>' . view_th('Currency', 'Each currency is kept separately; amounts are never added across currencies.', 'Kept apart')
         . view_th('Invoiced', 'Sent and paid invoices.') . view_th('Received', 'Payments recorded.') . view_th('Owed', 'Still to pay on sent invoices.')
@@ -330,38 +330,15 @@ if ($sum['last_payment']) {
 }
 echo '</section>';
 
-// Record payment against one of the client's invoices
+// Record payment against one of the client's invoices (shown inside the Payments card below)
 $payable = array_values(array_filter($docs, static fn($d) => $d['kind'] === 'invoice' && in_array($d['status'], ['draft', 'sent'], true) && $d['balance'] > BILLING_TOLERANCE));
-echo '<section class="card" id="pay"><h2>Record payment</h2>';
-if (!$payable) {
-    echo '<p class="muted">No unpaid invoices. Create an invoice first; every payment is recorded against an invoice'
-        . ($tenant ? ' (licence payments without an invoice are on the <a href="tenant.php?id=' . (int)$tenant['id'] . '">business page</a>)' : '') . '.</p>';
-} else {
-    echo '<form method="post" action="client.php?id=' . $cid . '" class="js-once">' . csrf_field()
-        . '<input type="hidden" name="action" value="payment"><input type="hidden" name="id" value="' . $cid . '">'
-        . '<input type="hidden" name="once" value="' . e(billing_once_issue('client_pay_' . $cid)) . '">'
-        . '<label>Invoice<select name="document_id" required>';
-    foreach ($payable as $d) {
-        echo '<option value="' . (int)$d['id'] . '">' . e($d['number'] . ' · balance ' . billing_money($d['balance'], $d['currency'])
-            . ($d['due_date'] ? ' · due ' . billing_date($d['due_date']) : '') . ($d['status'] === 'draft' ? ' · draft' : '')) . '</option>';
-    }
-    echo '</select></label><label>Amount received<input type="text" name="amount" inputmode="decimal" required value="'
-        . e(number_format($payable[0]['balance'], 2, '.', '')) . '"><small class="muted">In the invoice\'s currency; at most its balance.</small></label>'
-        . '<label>Paid by<select name="method" required>';
-    foreach ($methods as $mk => $ml) {
-        echo '<option value="' . e($mk) . '">' . e($ml) . '</option>';
-    }
-    echo '</select></label><label>Reference<small class="hint">Receipt, transfer or cheque number</small><input type="text" name="reference" required minlength="3" maxlength="190"></label>'
-        . '<button type="submit">Record payment</button></form>';
-}
-echo '</section>';
 
 // Documents
 echo '<section class="card"><h2>Invoices and quotations</h2>';
 if (!$docs) {
-    echo '<p class="muted">None yet.</p>';
+    echo '<p class="empty">No invoices or quotations yet. Use New invoice or New quote above.</p>';
 } else {
-    echo '<div class="scroll"><table class="list"><thead><tr>' . view_th('No.', 'Invoice or quotation number.') . view_th('Kind', 'Invoice or quotation.')
+    echo '<div class="scroll"><table class="list" data-paginate><thead><tr>' . view_th('No.', 'Invoice or quotation number.') . view_th('Kind', 'Invoice or quotation.')
         . view_th('Date', 'Date on the document.') . view_th('Due', 'Due date, or valid until for a quotation.')
         . view_th('Total', 'Amount of the document.') . view_th('Balance', 'Still to pay (sent invoices).') . view_th('Status', 'Where it stands.') . '</tr></thead><tbody>';
     foreach ($docs as $d) {
@@ -380,12 +357,34 @@ if (!$docs) {
 echo '</section>';
 
 // Payments, each with its receipt
-echo '<section class="card" id="payments"><h2>Payments</h2>';
+echo '<section class="card" id="payments"><h2>Payments</h2><div id="pay"><h3 class="form-sec">Record a payment</h3>';
+if (!$payable) {
+    echo '<p class="empty">No unpaid invoices. Create an invoice first; every payment is recorded against an invoice'
+        . ($tenant ? ' (licence payments without an invoice are on the <a href="tenant.php?id=' . (int)$tenant['id'] . '">business page</a>)' : '') . '.</p>';
+} else {
+    echo '<form method="post" action="client.php?id=' . $cid . '" class="js-once">' . csrf_field()
+        . '<input type="hidden" name="action" value="payment"><input type="hidden" name="id" value="' . $cid . '">'
+        . '<input type="hidden" name="once" value="' . e(billing_once_issue('client_pay_' . $cid)) . '">'
+        . '<div class="bill-grid"><label class="span-2">Invoice<select name="document_id" required>';
+    foreach ($payable as $d) {
+        echo '<option value="' . (int)$d['id'] . '">' . e($d['number'] . ' · balance ' . billing_money($d['balance'], $d['currency'])
+            . ($d['due_date'] ? ' · due ' . billing_date($d['due_date']) : '') . ($d['status'] === 'draft' ? ' · draft' : '')) . '</option>';
+    }
+    echo '</select></label><label>Amount received<input type="text" name="amount" inputmode="decimal" required value="'
+        . e(number_format($payable[0]['balance'], 2, '.', '')) . '"><small class="muted">In the invoice\'s currency; at most its balance.</small></label>'
+        . '<label>Paid by<select name="method" required>';
+    foreach ($methods as $mk => $ml) {
+        echo '<option value="' . e($mk) . '">' . e($ml) . '</option>';
+    }
+    echo '</select></label><label>Reference<small class="hint">Receipt, transfer or cheque number</small><input type="text" name="reference" required minlength="3" maxlength="190"></label></div>'
+        . '<button type="submit">Record payment</button></form>';
+}
+echo '</div><h3 class="form-sec bill-sub-sec">Payments recorded</h3>';
 if (!$payments) {
-    echo '<p class="muted">None recorded yet.</p>';
+    echo '<p class="empty">None recorded yet.</p>';
 } else {
     $hidden = csrf_field() . '<input type="hidden" name="id" value="' . $cid . '">';
-    echo '<div class="scroll"><table><thead><tr>' . view_th('Recorded', 'When the payment was entered.') . view_th('Amount', 'Money received.')
+    echo '<div class="scroll"><table data-paginate><thead><tr>' . view_th('Recorded', 'When the payment was entered.') . view_th('Amount', 'Money received.')
         . view_th('For', 'The invoice it paid, or a licence payment made on the business page.') . view_th('Paid by', 'How it was paid.')
         . view_th('Reference', 'Receipt, transfer or cheque number.') . view_th('Receipt', 'Download the receipt, or email it.') . '</tr></thead><tbody>';
     foreach ($payments as $p) {
@@ -408,8 +407,8 @@ if (!$payments) {
             . '<button type="submit" class="secondary">Download receipt</button></form> '
             . '<details' . ($dPay === (int)$p['id'] ? ' open' : '') . '><summary>Send receipt</summary><form method="post" action="client.php?id=' . $cid . '" class="spaced">' . $hidden
             . '<input type="hidden" name="action" value="receipt_send"><input type="hidden" name="payment_id" value="' . (int)$p['id'] . '">'
-            . '<label>To<input type="text" name="to" required maxlength="500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['to'] ?? '') : $defTo) . '"></label>'
-            . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['cc'] ?? '') : $defCc) . '"></label>'
+            . '<div class="bill-grid"><label>To<input type="text" name="to" required maxlength="500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['to'] ?? '') : $defTo) . '"></label>'
+            . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['cc'] ?? '') : $defCc) . '"></label></div>'
             . '<button type="submit">Preview receipt</button></form></details></td></tr>';
     }
     echo '</tbody></table></div>';
@@ -419,10 +418,10 @@ echo '</section>';
 // Recurring schedules
 echo '<section class="card" id="recurring"><h2>Recurring invoices</h2>';
 if (!$schedules) {
-    echo '<p class="muted">None. <a href="recurring.php?new=1&amp;client=' . $cid . '">Add a recurring invoice</a> for anything billed every month, quarter or year.</p>';
+    echo '<p class="empty">None. <a href="recurring.php?new=1&amp;client=' . $cid . '">Add a recurring invoice</a> for anything billed every month, quarter or year.</p>';
 } else {
     $modes = recurring_send_modes();
-    echo '<div class="scroll"><table><thead><tr>' . view_th('Title', 'What is billed.') . view_th('Every', 'How often.')
+    echo '<div class="scroll"><table data-paginate><thead><tr>' . view_th('Title', 'What is billed.') . view_th('Every', 'How often.')
         . view_th('Next invoice', 'Date of the next invoice.') . view_th('Amount', 'Total of the lines, before tax.')
         . view_th('Then', 'What happens to the invoice.') . view_th('Status', 'Active or paused.') . '</tr></thead><tbody>';
     foreach ($schedules as $r) {
@@ -445,7 +444,7 @@ $plans = plan_list($pdo);
 $pct = plan_discount_pct(billing_setting('annual_discount_pct'));
 echo '<section class="card" id="subscribe"><h2>Subscribe to a plan</h2>';
 if (!$plans) {
-    echo '<p class="muted">No plans yet. Mark a saved item as a plan in <a href="settings.php#items">Settings, Saved items</a>.</p>';
+    echo '<p class="empty">No plans yet. Mark a saved item as a plan in <a href="settings.php#items">Settings, Saved items</a>.</p>';
 } else {
     echo '<p class="muted">Bills this client every month, quarter or year from a plan (support, hosting, maintenance, a licence...). '
         . 'The daily job makes each invoice on its date. A licence plan for a hosted business also extends its licence when paid.</p>'
@@ -462,9 +461,9 @@ if (!$plans) {
         echo '<option value="' . e($mk) . '"' . ($mk === 'approve' ? ' selected' : '') . '>' . e($ml) . '</option>';
     }
     echo '</select></label></div>'
-        . '<label class="check"><input type="checkbox" name="yearly" value="1"> Bill a monthly plan once a year (12 months'
-        . ($pct > 0 ? ', with a ' . e(rtrim(rtrim(number_format($pct, 2, '.', ''), '0'), '.')) . '% annual discount line' : '') . ')</label>'
-        . '<fieldset class="modules"><legend>Extra lines on every invoice (optional)</legend>';
+        . '<div class="bill-checks"><label class="check"><input type="checkbox" name="yearly" value="1"> Bill a monthly plan once a year (12 months'
+        . ($pct > 0 ? ', with a ' . e(rtrim(rtrim(number_format($pct, 2, '.', ''), '0'), '.')) . '% annual discount line' : '') . ')</label></div>'
+        . '<fieldset class="modules form-wide"><legend>Extra lines on every invoice (optional)</legend>';
     for ($i = 0; $i < 2; $i++) {
         echo '<div class="bill-grid"><label>Item<input type="text" name="extra_item[]" maxlength="190"></label>'
             . '<label>Qty<input type="text" name="extra_qty[]" inputmode="decimal" value="1"></label>'
@@ -476,11 +475,11 @@ echo '</section>';
 
 // Email history
 $log = billing_email_log($pdo, null, null, 50, $cid);
-echo '<section class="card"><h2>Email history</h2>';
+echo '<section class="card" id="history"><h2>Email history</h2>';
 if (!$log) {
-    echo '<p class="muted">Nothing emailed yet.</p>';
+    echo '<p class="empty">Nothing emailed yet.</p>';
 } else {
-    echo '<div class="scroll"><table><thead><tr>' . view_th('When', 'Time it was sent.') . view_th('What', 'Kind of email.')
+    echo '<div class="scroll"><table data-paginate><thead><tr>' . view_th('When', 'Time it was sent.') . view_th('What', 'Kind of email.')
         . view_th('To', 'Who it went to.') . view_th('Subject', 'Email subject.') . view_th('Result', 'Sent, failed, or test (went to the test address only).') . '</tr></thead><tbody>';
     foreach ($log as $l) {
         $pill = $l['status'] === 'sent' ? 'active' : ($l['status'] === 'test' ? 'grace' : 'suspended');

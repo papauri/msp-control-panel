@@ -64,34 +64,36 @@ $boardSum = static function (array $docs): string {
     return implode(' &middot; ', $parts);
 };
 echo '<section class="card bill-board"><h2>Board</h2><div class="bill-board-grid">'
-    . '<div class="bill-board-item"><span class="muted">Due today</span><strong>' . count($dueToday) . '</strong><span>' . $boardSum($dueToday) . '</span>'
+    . '<div class="bill-board-item"><span class="muted">Due today' . view_q('Sent invoices with a balance whose due date is today. The amount is their balances added up, per currency.') . '</span><strong>' . count($dueToday) . '</strong><span>' . $boardSum($dueToday) . '</span>'
     . ($dueToday ? '<span>' . implode(', ', array_map(static fn($d) => '<a href="document.php?id=' . (int)$d['id'] . '">' . e($d['number']) . '</a>', array_slice($dueToday, 0, 5))) . '</span>' : '') . '</div>'
-    . '<div class="bill-board-item' . ($overdueDocs ? ' bill-board-alert' : '') . '"><span class="muted">Overdue</span><strong>' . count($overdueDocs) . '</strong><span>' . $boardSum($overdueDocs) . '</span>'
-    . ($overdueDocs ? '<span><a href="invoices.php?tab=invoices&amp;status=overdue">See them</a></span>' : '') . '</div>'
-    . '<div class="bill-board-item"><span class="muted">Outbox waiting</span><strong>' . $outboxWaiting . '</strong>'
+    . '<div class="bill-board-item' . ($overdueDocs ? ' bill-board-alert' : '') . '"><span class="muted">Overdue' . view_q('Sent invoices with a balance and a due date before today. The amount is their balances added up, per currency.') . '</span><strong>' . count($overdueDocs) . '</strong><span>' . $boardSum($overdueDocs) . '</span>'
+    . ($overdueDocs ? '<span><a href="invoices.php?tab=invoices&amp;status=overdue#rows">See them</a></span>' : '') . '</div>'
+    . '<div class="bill-board-item"><span class="muted">Outbox waiting' . view_q('Emails the automations prepared that are waiting for you to approve or skip them (all dates).') . '</span><strong>' . $outboxWaiting . '</strong>'
     . '<span><a href="outbox.php">' . ($outboxWaiting ? 'Approve or skip' : 'Open the Outbox') . '</a></span></div>'
-    . '<div class="bill-board-item"><span class="muted">Recurring in the next 7 days</span><strong>' . count($recSoon) . '</strong>'
+    . '<div class="bill-board-item"><span class="muted">Recurring in the next 7 days' . view_q('Active recurring invoice schedules whose next invoice date falls in the coming 7 days.') . '</span><strong>' . count($recSoon) . '</strong>'
     . '<span>' . ($recSoon ? implode(', ', array_map(static fn($r) => '<a href="recurring.php?id=' . (int)$r['id'] . '">' . e($r['client_name'] . ': ' . $r['title']) . '</a> ' . e(billing_date($r['next_date'])), array_slice($recSoon, 0, 4)))
         : '<a href="recurring.php">Recurring invoices</a>') . '</span></div>'
-    . '<div class="bill-board-item' . ($trialsSoon ? ' bill-board-alert' : '') . '"><span class="muted">Free trials ending in 7 days</span><strong>' . count($trialsSoon) . '</strong>'
+    . '<div class="bill-board-item' . ($trialsSoon ? ' bill-board-alert' : '') . '"><span class="muted">Free trials ending in 7 days' . view_q('Businesses on a free trial whose last day falls in the coming 7 days.') . '</span><strong>' . count($trialsSoon) . '</strong>'
     . '<span>' . ($trialsSoon ? implode(', ', array_map(static fn($t) => '<a href="tenant.php?id=' . (int)$t['id'] . '#trial">' . e($t['name']) . '</a> ' . e(billing_date((string)$t['trial_until'])), array_slice($trialsSoon, 0, 4)))
         : '<a href="index.php">Businesses</a>') . '</span></div>'
     . '</div></section>';
 
+$owedHelp = view_q('What clients still owe on sent invoices, in this currency (drafts and void invoices never count). Click the figure to see who owes it.');
+$overdueHelp = view_q('The part of that owed which is past its due date, in this currency. Click the figure to see those invoices.');
 echo '<section class="card"><div class="bill-stats">';
 if (!$totals) {
-    echo '<p><span class="muted">Owed</span><strong>' . e(billing_money(0, billing_setting('default_currency'))) . '</strong></p>'
-        . '<p><span class="muted">Overdue</span><strong>' . e(billing_money(0, billing_setting('default_currency'))) . '</strong></p>';
+    echo '<p><span class="muted">Owed' . $owedHelp . '</span><strong><a href="invoices.php?tab=owing#rows">' . e(billing_money(0, billing_setting('default_currency'))) . '</a></strong></p>'
+        . '<p><span class="muted">Overdue' . $overdueHelp . '</span><strong>' . e(billing_money(0, billing_setting('default_currency'))) . '</strong></p>';
 }
 foreach ($totals as $c => $t) {
-    echo '<p><span class="muted">Owed (' . e($c) . ')</span><strong>' . e(billing_money($t['owed'], $c)) . '</strong></p>'
-        . '<p><span class="muted">Overdue (' . e($c) . ')</span><strong' . ($t['overdue'] > BILLING_TOLERANCE ? ' class="bill-overdue"' : '') . '>'
-        . e(billing_money($t['overdue'], $c)) . '</strong></p>';
+    echo '<p><span class="muted">Owed (' . e($c) . ')' . $owedHelp . '</span><strong><a href="invoices.php?tab=owing#rows">' . e(billing_money($t['owed'], $c)) . '</a></strong></p>'
+        . '<p><span class="muted">Overdue (' . e($c) . ')' . $overdueHelp . '</span><strong' . ($t['overdue'] > BILLING_TOLERANCE ? ' class="bill-overdue"' : '') . '>'
+        . ($t['overdue'] > BILLING_TOLERANCE ? '<a href="invoices.php?tab=invoices&amp;status=overdue#rows">' . e(billing_money($t['overdue'], $c)) . '</a>' : e(billing_money($t['overdue'], $c))) . '</strong></p>';
 }
 echo '</div>'
     . '<p class="muted">Owed counts sent invoices only; drafts and void invoices never count. Overdue means past the due date.</p></section>';
 
-$tabUrl = static fn(string $t): string => 'invoices.php?tab=' . $t . ($fClient ? '&amp;client=' . $fClient : '');
+$tabUrl = static fn(string $t): string => 'invoices.php?tab=' . $t . ($fClient ? '&amp;client=' . $fClient : '') . '#rows'; // lands on the rows
 echo '<nav class="tabs">';
 foreach (['invoices' => 'Invoices', 'quotes' => 'Quotations', 'owing' => 'Owing'] as $k => $l) {
     echo '<a href="' . $tabUrl($k) . '"' . ($tab === $k ? ' class="active" aria-current="page"' : '') . '>' . e($l) . ($k === 'owing' && $owing ? ' (' . count($owing) . ')' : '') . '</a>';
@@ -99,10 +101,11 @@ foreach (['invoices' => 'Invoices', 'quotes' => 'Quotations', 'owing' => 'Owing'
 echo '</nav>';
 
 if ($tab === 'owing') {
+    echo '<div id="rows">';
     if (!$owing) {
-        echo '<p class="muted">Nobody owes anything on sent invoices.</p>';
+        echo '<p class="empty">Nobody owes anything on sent invoices.</p>';
     } else {
-        echo '<div class="scroll"><table class="list"><thead><tr>'
+        echo '<div class="scroll"><table class="list" data-paginate><thead><tr>'
             . view_th('Client', 'The customer.') . view_th('Owed', 'Balance of all sent invoices in this currency.') . view_th('Overdue', 'Part of that past its due date.')
             . view_th('Oldest due', 'Due date of the oldest unpaid invoice.') . view_th('Billing email', 'Where invoices and reminders go.')
             . view_th('', 'Statement: everything invoiced and paid; send it or a payment request from there.', 'Statement')
@@ -118,12 +121,13 @@ if ($tab === 'owing') {
         }
         echo '</tbody></table></div>';
     }
+    echo '</div>';
     view_foot();
     exit;
 }
 
 // Filters
-echo '<form method="get" action="invoices.php" class="bill-filter"><input type="hidden" name="tab" value="' . e($tab) . '">'
+echo '<div id="rows"><form method="get" action="invoices.php#rows" class="bill-filter"><input type="hidden" name="tab" value="' . e($tab) . '">'
     . '<label>Status<select name="status"><option value="">Any</option>';
 foreach ($statuses as $k => $l) {
     echo '<option value="' . e($k) . '"' . ($fStatus === $k ? ' selected' : '') . '>' . e($l) . '</option>';
@@ -157,9 +161,9 @@ $st->execute($args);
 $docs = $st->fetchAll();
 
 if (!$docs) {
-    echo '<p class="muted">No ' . ($kind === 'quote' ? 'quotations' : 'invoices') . ($fStatus !== '' || $fClient ? ' match these filters' : ' yet') . '.</p>';
+    echo '<p class="empty">No ' . ($kind === 'quote' ? 'quotations' : 'invoices') . ($fStatus !== '' || $fClient ? ' match these filters' : ' yet') . '.</p>';
 } else {
-    echo '<div class="scroll"><table class="list"><thead><tr>'
+    echo '<div class="scroll"><table class="list" data-paginate><thead><tr>'
         . view_th('No.', ($kind === 'quote' ? 'Quotation' : 'Invoice') . ' number.') . view_th('Customer', 'The client (printed customer name).')
         . view_th('Date', 'Date on the document.') . view_th($kind === 'quote' ? 'Valid until' : 'Due', $kind === 'quote' ? 'Quotation valid until.' : 'Due date.')
         . view_th('Total', 'Amount of the document.');
@@ -185,4 +189,5 @@ if (!$docs) {
         echo '<p class="muted">Showing the newest 300. Filter by client or status to see older ones.</p>';
     }
 }
+echo '</div>';
 view_foot();

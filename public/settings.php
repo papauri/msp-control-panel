@@ -72,10 +72,10 @@ $set = billing_settings_all();
 $v = static function (string $k) use ($form, $set): string {
     return is_array($form) && array_key_exists($k, $form) ? (string)$form[$k] : (string)($set[$k] ?? '');
 };
-$text = static fn(string $k, string $label, int $max = 190, string $type = 'text'): string =>
-    '<label>' . e($label) . '<input type="' . e($type) . '" name="' . e($k) . '" maxlength="' . $max . '" value="' . e($v($k)) . '"></label>';
-$area = static fn(string $k, string $label, int $rows, int $max): string =>
-    '<label>' . e($label) . '<textarea name="' . e($k) . '" rows="' . $rows . '" maxlength="' . $max . '">' . e($v($k)) . '</textarea></label>';
+$text = static fn(string $k, string $label, int $max = 190, string $type = 'text', string $cls = ''): string =>
+    '<label' . ($cls !== '' ? ' class="' . e($cls) . '"' : '') . '>' . e($label) . '<input type="' . e($type) . '" name="' . e($k) . '" maxlength="' . $max . '" value="' . e($v($k)) . '"></label>';
+$area = static fn(string $k, string $label, int $rows, int $max, string $cls = ''): string =>
+    '<label' . ($cls !== '' ? ' class="' . e($cls) . '"' : '') . '>' . e($label) . '<textarea name="' . e($k) . '" rows="' . $rows . '" maxlength="' . $max . '">' . e($v($k)) . '</textarea></label>';
 
 view_head('Settings');
 echo view_page_head('Settings', 'These details are printed on every invoice, quotation, statement and receipt, and on the emails that carry them.');
@@ -83,24 +83,27 @@ view_flash();
 foreach (array_merge($errors, $itemErrors) as $m) {
     echo '<p class="flash flash-error">' . e($m) . '</p>';
 }
+echo '<nav class="jump" aria-label="On this page"><a href="#company">Company</a><a href="#payment">Payment details</a><a href="#numbering">Numbering and tax</a>'
+    . '<a href="#reminders">Reminders</a><a href="#trials">Trials and plans</a><a href="#always-cc">Email copies</a><a href="#signature">Signature</a>'
+    . '<a href="#items">Saved items</a><a href="#email">Email</a></nav>';
 
 echo '<form method="post" action="settings.php">' . csrf_field() . '<input type="hidden" name="action" value="save_settings">'
-    . '<section class="card"><h2>Company</h2><div class="bill-grid">'
+    . '<section class="card" id="company"><h2>Company</h2><div class="bill-grid">'
     . $text('company_name', 'Company name')
-    . $area('company_address', 'Address (one line per row)', 3, 1000)
-    . $area('company_emails', 'Emails (one per row)', 2, 1000)
     . $text('company_phone', 'Phone', 60)
     . $text('company_website', 'Website', 190, 'url')
+    . $area('company_address', 'Address (one line per row)', 3, 1000, 'span-2')
+    . $area('company_emails', 'Emails (one per row)', 3, 1000, 'span-2')
     . $text('salesperson', 'Salesperson (default on new documents)', 120)
     . $text('brand_color', 'Brand red (titles, table header)', 7)
     . $text('brand_navy', 'Brand navy (logo colour)', 7)
     . '</div></section>'
-    . '<section class="card"><h2>Payment details</h2>'
-    . '<p class="muted">Printed in bold under the totals of every invoice and in emails. Lines of dashes are kept as separators.</p>'
-    . $area('payment_details', 'Payment details', 14, 4000)
-    . $text('thank_you', 'Thank-you line', 500)
-    . '</section>'
-    . '<section class="card"><h2>Numbering, dates and tax</h2><div class="bill-grid">'
+    . '<section class="card" id="payment"><h2>Payment details</h2>'
+    . '<p class="muted">Printed in bold under the totals of every invoice and in emails. Lines of dashes are kept as separators.</p><div class="bill-grid">'
+    . $area('payment_details', 'Payment details', 14, 4000, 'span-all')
+    . $text('thank_you', 'Thank-you line', 500, 'text', 'span-all')
+    . '</div></section>'
+    . '<section class="card" id="numbering"><h2>Numbering, dates and tax</h2><div class="bill-grid">'
     . $text('invoice_next_number', 'Next invoice number', 40)
     . $text('quote_next_number', 'Next quotation number', 40)
     . $text('invoice_due_days', 'Invoice due after (days)', 3)
@@ -109,9 +112,9 @@ echo '<form method="post" action="settings.php">' . csrf_field() . '<input type=
     . $text('tax_rate', 'Tax rate on new documents (%)', 6)
     . $text('tax_label', 'Tax name (printed)', 20)
     . '</div><p class="muted">Numbers count up from the trailing digits: 170134, 170135… or Q-1001, Q-1002… A number already used is skipped.</p></section>'
-    . '<section class="card"><h2>Reminders</h2>'
+    . '<section class="card" id="reminders"><h2>Reminders</h2><div class="bill-grid">'
     . $text('reminder_days', 'Reminder days', 60)
-    . '<p class="muted">Days before the due date, then 0 for the due date itself, then days after it. '
+    . '</div><p class="muted">Days before the due date, then 0 for the due date itself, then days after it. '
     . 'For example <code>3,0,7,14</code> reminds 3 days before, on the day, and 7 and 14 days after. Without a 0, every number counts as days after the due date. '
     . 'Only sent invoices with a balance get reminders, at most one a day.</p>'
     . '<p class="muted">Whether reminders go out automatically, wait in the Outbox, or are off is set on <a href="automations.php">Automations</a>.</p>'
@@ -126,12 +129,12 @@ echo '<form method="post" action="settings.php">' . csrf_field() . '<input type=
     . '</div><p class="muted">A trial sets paid until to its last day; after it the business gets the grace and view-only days above, then the staff area pauses '
     . '(data is never deleted). Reminder days: for example <code>7,3,1</code> emails 7, 3 and 1 days before the end. Converting a trial restores the normal days. '
     . 'The annual discount is shown as a discount line when a monthly plan is billed once a year. Which trial emails go out is set on <a href="automations.php">Automations</a>.</p></section>'
-    . '<section class="card" id="always-cc"><h2>Email copies</h2>'
-    . $text('always_cc', 'Always copy to (CC)', 1000)
-    . '<p class="muted">These addresses get a copy of every email sent to a client: quotations, invoices, reminders, receipts, statements and the automatic emails. '
+    . '<section class="card" id="always-cc"><h2>Email copies</h2><div class="bill-grid">'
+    . $text('always_cc', 'Always copy to (CC)', 1000, 'text', 'span-all')
+    . '</div><p class="muted">These addresses get a copy of every email sent to a client: quotations, invoices, reminders, receipts, statements and the automatic emails. '
     . 'Separate several with commas (at most 10). On each Send form they are already filled in under "Copy to", so you can remove them for that one email. '
     . 'Leave empty for no extra copies.</p></section>'
-    . '<section class="card"><h2>Email signature</h2>' . $area('email_signature', 'Signature (under every email)', 4, 1000) . '</section>'
+    . '<section class="card" id="signature"><h2>Email signature</h2><div class="bill-grid">' . $area('email_signature', 'Signature (under every email)', 4, 1000, 'span-all') . '</div></section>'
     . '<p><button type="submit">Save settings</button></p></form>';
 
 // Saved items
@@ -149,25 +152,25 @@ $itemForm = static function (?array $it): string {
     return '<form method="post" action="settings.php#items" class="bill-item-form">' . csrf_field()
         . '<input type="hidden" name="action" value="save_item"><input type="hidden" name="item_id" value="' . $id . '">'
         . '<div class="bill-grid"><label>Category<select name="category">' . $opts . '</select></label>'
-        . '<label>SKU / code<small class="hint">Optional</small><input type="text" name="sku" maxlength="60" value="' . e($it['sku'] ?? '') . '"></label></div>'
-        . '<label>Item<input type="text" name="item" required maxlength="190" value="' . e($it['item'] ?? '') . '"></label>'
-        . '<label>Description<textarea name="description" rows="2" maxlength="2000">' . e($it['description'] ?? '') . '</textarea></label>'
-        . '<div class="bill-grid"><label>Unit price<input type="text" name="unit_price" inputmode="decimal" required value="' . e($it ? number_format((float)$it['unit_price'], 2, '.', '') : '') . '"></label>'
+        . '<label>SKU / code<small class="hint">Optional</small><input type="text" name="sku" maxlength="60" value="' . e($it['sku'] ?? '') . '"></label>'
+        . '<label class="span-2">Item<input type="text" name="item" required maxlength="190" value="' . e($it['item'] ?? '') . '"></label>'
+        . '<label class="span-all">Description<textarea name="description" rows="2" maxlength="2000">' . e($it['description'] ?? '') . '</textarea></label>'
+        . '<label>Unit price<input type="text" name="unit_price" inputmode="decimal" required value="' . e($it ? number_format((float)$it['unit_price'], 2, '.', '') : '') . '"></label>'
         . '<label>Unit<small class="hint">For example month, piece, hour</small><input type="text" name="unit" maxlength="20" value="' . e($it['unit'] ?? '') . '"></label>'
-        . '<label>Cost price<small class="hint">Yours, optional</small><input type="text" name="cost_price" inputmode="decimal" value="' . e($it && $it['cost_price'] !== null ? number_format((float)$it['cost_price'], 2, '.', '') : '') . '"></label></div>'
+        . '<label>Cost price<small class="hint">Yours, optional</small><input type="text" name="cost_price" inputmode="decimal" value="' . e($it && $it['cost_price'] !== null ? number_format((float)$it['cost_price'], 2, '.', '') : '') . '"></label>'
         . '<label>Currency<input type="text" name="currency" required maxlength="3" value="' . e($it['currency'] ?? billing_setting('default_currency')) . '"></label>'
         . '<label>Plan<small class="hint">Bill this every…</small><select name="billing_interval"><option value="">Not a plan (one-off item)</option>'
         . implode('', array_map(static fn($m, $l) => '<option value="' . $m . '"' . ((int)($it['billing_interval'] ?? 0) === $m ? ' selected' : '') . '>' . e($l) . ' (' . e(plan_interval_words($m)) . ')</option>',
             array_keys(PLAN_INTERVALS), PLAN_INTERVALS)) . '</select></label>'
-        . '<label>Order<input type="number" name="sort" min="0" max="9999" value="' . e((string)($it['sort'] ?? '0')) . '"></label>'
-        . '<label class="check"><input type="checkbox" name="is_active" value="1"' . (!$it || (int)$it['is_active'] === 1 ? ' checked' : '') . '> Active</label>'
+        . '<label>Order<input type="number" name="sort" min="0" max="9999" value="' . e((string)($it['sort'] ?? '0')) . '"></label></div>'
+        . '<div class="bill-checks"><label class="check"><input type="checkbox" name="is_active" value="1"' . (!$it || (int)$it['is_active'] === 1 ? ' checked' : '') . '> Active</label>'
         . '<input type="hidden" name="lifetime" value="0"><label class="check"><input type="checkbox" name="lifetime" value="1"' . ((int)($it['lifetime'] ?? 0) === 1 ? ' checked' : '') . '> Grants a lifetime licence'
-        . '<small class="hint">Adding this item to an invoice ticks "Lifetime licence when paid in full". Not for a plan.</small></label>'
+        . '<small class="hint">Adding this item to an invoice ticks "Lifetime licence when paid in full". Not for a plan.</small></label></div>'
         . '<button type="submit">' . ($it ? 'Save item' : 'Add item') . '</button></form>';
 };
 if ($items) {
     $cats = billing_catalog_categories();
-    echo '<div class="scroll"><table><thead><tr>' . view_th('Category', 'Kind of product or service.') . view_th('Item', 'Name printed in the Item column.')
+    echo '<div class="scroll"><table data-paginate><thead><tr>' . view_th('Category', 'Kind of product or service.') . view_th('Item', 'Name printed in the Item column.')
         . view_th('SKU', 'Your product code.') . view_th('Description', 'Printed beside the item.')
         . view_th('Unit price', 'Price of one.') . view_th('Cost', 'What one costs you (never printed).')
         . view_th('Plan', 'A plan is billed every 1, 3 or 12 months: pick it with Subscribe on a client page, or when converting a free trial.', 'Billed every')
@@ -221,7 +224,7 @@ if (billing_has_mail() && function_exists('mail_status')) {
 }
 $log = $pdo->query('SELECT * FROM cp_email_log ORDER BY id DESC LIMIT 15')->fetchAll();
 if ($log) {
-    echo '<h2 class="spaced">Recent emails</h2><div class="scroll"><table><thead><tr>' . view_th('When', 'Time it was sent.') . view_th('What', 'Kind of email.')
+    echo '<h3 class="form-sec bill-sub-sec">Recent emails</h3><div class="scroll"><table data-paginate><thead><tr>' . view_th('When', 'Time it was sent.') . view_th('What', 'Kind of email.')
         . view_th('To', 'Who it went to.') . view_th('Subject', 'Email subject.') . view_th('Result', 'Sent, failed, or test.') . '</tr></thead><tbody>';
     foreach ($log as $l) {
         $pill = $l['status'] === 'sent' ? 'active' : ($l['status'] === 'test' ? 'grace' : 'suspended');

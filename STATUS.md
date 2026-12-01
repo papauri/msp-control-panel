@@ -381,6 +381,19 @@ everything that said Liwonde, make sure of the connection, remove every trace in
   button needs password + fresh 6-digit code (auth_reconfirm: single-use code, 5 tries / 15 min), reason requested.
 - Test: scripts/tests/key_mail_test.php (pure, 38). All 22 pure suites pass.
 
+## Shipped 2026-12-02 (ClaudeWorkOne): UI pass on the billing screens + send preview + QR set-up (owner 2026-12-01)
+- Owner: "a lot of empty boxes, misaligned, not in sections, no preview before sending".
+- Send preview (bcd718d): Preview -> To / Copy to / subject / email in a sandboxed frame / PDF inline -> Send now once.
+  View PDF on quotes and invoices. Statement emails were never sent before (form posted no client): fixed.
+- QR code on the 2-step set-up page (2758de9), drawn on the server with TCPDF's QR encoder.
+- UI pass (display only): quote/invoice page = header card (figures + grouped actions) then numbered sections
+  1 Client 2 Details 3 Lines 4 Totals 5 Notes, then Send / Payments / Email history cards; Billing list, client page,
+  business page (five groups + jump bar), Settings (grid everywhere) and the send preview tidied; "?" helpers added;
+  tables paginate 10/25/50/All (client-side, app.js). Rendered with stub data in headless Edge at 1280 and 390 wide.
+  Reviewer-critical PASS (every form name/action/csrf/hidden field unchanged; no nested forms).
+- LATER: a row opened by the server (payment details after Back to edit) can sit on page 2 and stay hidden; Board
+  "Due today" needs a due-today filter; the pager keeps no page in the URL; tenant.php:752 indentation.
+
 ## Shipped 2026-12-01 (ClaudeWorkOne): emailed links follow the address admins sign in on (FEATURE, owner 2026-12-01)
 - Owner: reset links went to the temporary domain and should pick up the current one automatically. A reset request's
   own Host header is NEVER used (host-header poisoning). Instead every real sign-in (password + 6-digit code:

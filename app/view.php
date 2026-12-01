@@ -130,15 +130,20 @@ function view_th(string $name, string $help, string $short = ''): string
 {
     // The "?" badge carries the full help (hover, focus or tap); the same text stays as the header tooltip.
     // $short is no longer shown as a second line: the badge replaces it.
-    return '<th scope="col" title="' . e($help) . '">' . e($name)
-        . '<span class="q" tabindex="0" role="note" data-help="' . e($help) . '" aria-label="' . e($help) . '">?</span></th>';
+    return '<th scope="col" title="' . e($help) . '">' . e($name) . view_q($help) . '</th>';
+}
+
+// The small "?" badge on its own (figure cards, totals, fact strips): what it counts, from where, for which period.
+function view_q(string $help): string
+{
+    return '<span class="q" tabindex="0" role="note" data-help="' . e($help) . '" aria-label="' . e($help) . '">?</span>';
 }
 
 // One muted dash for any empty value, on every table.
 // One fact in a <dl class="facts"> strip: a small grey name over its value ($html is already escaped).
-function view_fact(string $name, string $html): string
+function view_fact(string $name, string $html, string $help = ''): string
 {
-    return '<div><dt>' . e($name) . '</dt><dd>' . $html . '</dd></div>';
+    return '<div><dt>' . e($name) . ($help !== '' ? view_q($help) : '') . '</dt><dd>' . $html . '</dd></div>';
 }
 
 function view_empty(): string

@@ -153,13 +153,13 @@ function send_preview_show(PDO $pdo, array $p, int $adminId): void
         . '<input type="hidden" name="once" value="' . e($once) . '"><button type="submit">Send now</button></form>'
         . '<a class="button secondary" href="' . e($back) . '">Back to edit</a></div>';
     $names = (array)$b['names'];
-    echo '<section class="card"><dl class="au-preview">'
+    echo '<section class="card"><h2>Who gets it</h2><dl class="au-preview">'
         . '<dt>To</dt><dd>' . ($b['to'] ? e(implode(', ', (array)$b['to'])) : view_empty()) . '</dd>'
         . '<dt>Copy to</dt><dd>' . ($b['cc'] ? e(implode(', ', (array)$b['cc'])) : view_empty()) . '</dd>'
         . '<dt>Subject</dt><dd>' . e($b['subject']) . '</dd>'
         . '<dt>Attachments</dt><dd>' . ($names ? e(implode(', ', $names)) : 'None') . '</dd>'
         . '</dl>' . $actions . '</section>';
-    echo '<section class="card"><h2>Email</h2><p class="muted">As the client will see it. Links in the preview do not open.</p>'
+    echo '<section class="card"><h2>The email</h2><p class="muted">As the client will see it. Links in the preview do not open.</p>'
         . '<iframe class="preview-mail" sandbox="" referrerpolicy="no-referrer" title="Email preview" src="' . e($part . 'html') . '"></iframe></section>';
     if ($names) {
         echo '<section class="card"><h2>' . (count($names) === 1 ? 'Attachment' : 'Attachments') . '</h2>';
@@ -171,7 +171,7 @@ function send_preview_show(PDO $pdo, array $p, int $adminId): void
         }
         echo '</section>';
     }
-    echo '<section class="card">' . $actions . '</section>';
+    echo '<div class="preview-foot">' . $actions . '</div>';
     echo '<script src="assets/billing.js" defer></script>';
     view_foot();
     exit;
