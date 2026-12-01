@@ -363,7 +363,10 @@ tablet / receipt-printer bundles. Saved items are generic (no customer name).
 **Facts:** hotels accept any valid paid_until date (lv_valid_date), so the panel sends 2100-12-31 for lifetime and the
 hotels need no code change in v1 (hotel Licence page wording "Paid until 31/12/2100" = LATER). Migration 016 needs the
 owner's OK on the exact SQL before it is applied (live DB); `--db` suites only with the owner's OK.
-**Plan:** `.claude/LIFETIME_PLAN.md` (planner). Flow: planner -> spec-check -> builder-critical -> reviewer-critical.
+**Owner decision 2026-12-01 (plan open question 2):** when a business becomes lifetime (lifetime invoice paid in full, or
+Make lifetime by hand), its licence-fee recurring schedules are PAUSED automatically (audited, shown on the business
+page); End lifetime does not resume them. Support / hosting schedules carry on.
+**Plan:** `.claude/LIFETIME_PLAN.md` (planner; spec-checked, revised). **Migration 016 APPLIED 2026-12-01 with the owner OK** (export before: `database/cp-export-20261201-155715.sql`): 4 columns + 10 saved items (item 1 lifetime MWK 4,000,000 on; 2-10 off at 0). Build tasks 3-10 next. Flow: planner -> spec-check -> builder-critical -> reviewer-critical.
 
 ## Checked 2026-12-01 (ClaudeWorkOne): quotation + invoice logic before Rosalyn's quotes
 - Code review of totals, tax, discount, numbering, quote statuses, quote -> invoice, zero-total invoices, send path and the
