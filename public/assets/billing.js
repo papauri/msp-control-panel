@@ -209,11 +209,22 @@
   var subBtn = document.getElementById('add-sub');
   var subMsg = document.getElementById('sub-msg');
   if (subBtn && clientSel) {
+    var subMsgText = subMsg ? subMsg.textContent : '';
     subBtn.addEventListener('click', function () {
       var opt = clientSel.options[clientSel.selectedIndex];
       if (!opt || !opt.value || opt.getAttribute('data-hosted') !== '1') {
-        if (subMsg) { subMsg.hidden = false; }
+        if (subMsg) { subMsg.textContent = subMsgText; subMsg.hidden = false; }
         clientSel.focus();
+        return;
+      }
+      // The monthly fee is in the business's currency; refuse it on a document in another currency.
+      var feeCur = (opt.getAttribute('data-sub-currency') || '').toUpperCase();
+      if (feeCur && currency() && feeCur !== currency()) {
+        if (subMsg) {
+          subMsg.textContent = 'The monthly fee is in ' + feeCur + ' but this document is in ' + currency()
+            + '. Change the currency, or the business\'s currency on its page, first.';
+          subMsg.hidden = false;
+        }
         return;
       }
       if (subMsg) { subMsg.hidden = true; }

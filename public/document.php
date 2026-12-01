@@ -512,7 +512,7 @@ if ($mode === 'none') {
             . ' data-name="' . e($c['name']) . '" data-contact="' . e((string)$c['contact_name']) . '" data-email="' . e((string)$c['email'])
             . '" data-address="' . e((string)$c['address']) . '" data-currency="' . e($c['currency']) . '" data-hosted="' . ($t ? '1' : '0')
             . '" data-domain="' . e((string)($t['domain'] ?? '')) . '"'
-            . ($sub ? ' data-sub-item="' . e($sub['item']) . '" data-sub-desc="' . e($sub['description']) . '" data-sub-price="' . e(number_format($sub['unit_price'], 2, '.', '')) . '"' : '')
+            . ($sub ? ' data-sub-item="' . e($sub['item']) . '" data-sub-desc="' . e($sub['description']) . '" data-sub-price="' . e(number_format($sub['unit_price'], 2, '.', '')) . '" data-sub-currency="' . e(strtoupper((string)$t['currency'])) . '"' : '')
             . '>' . e($c['name']) . ($c['kind'] === 'individual' ? ' (individual)' : '') . ($t ? ' · hosted' : '') . ((int)$c['is_active'] !== 1 ? ' (inactive)' : '') . '</option>';
     }
     $nc = static fn(string $k): string => is_array($form) && isset($form[$k]) && is_string($form[$k]) ? $form[$k] : '';

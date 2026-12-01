@@ -337,6 +337,18 @@ in each business (bank / mobile-money / email / site address), "virus definition
   (no IP sent outside); a Security page with the daily sign-off.
 - Note: `scripts/tests/security_test.php` already exists (another suite): pick a different name for new tests.
 
+## Checked 2026-12-01 (ClaudeWorkOne): quotation + invoice logic before Rosalyn's quotes
+- Code review of totals, tax, discount, numbering, quote statuses, quote -> invoice, zero-total invoices, send path and the
+  quote PDF: no money defect found. Pure suites pass (billing 86, pdf 34, email 255, automation 97, clients 78, reports 143,
+  catalog 98). Live data NOT checked (live DB read refused; exports are off-limits): owner checks Rosalyn's figures on screen.
+- PATCH shipped: "Add licence subscription" refuses to add the monthly fee when the business's currency differs from the
+  document's (the client's currency is never synced from the business). Reviewer-critical PASS.
+- Owner 2026-12-01: Rosalyn's has a once-off "system for life" option. The panel has no lifetime licence (extend max 60
+  months; no lifetime plan). Today: a once-off line with "extend licence" 0, then paid_until 2100-12-31 by hand once paid.
+  Building a real lifetime type = FEATURE, owner's decision.
+- LATER: recurring.php's add-sub has no currency guard; accepted/declined/expired quotes stay fully editable; convert is
+  allowed from declined/expired; nothing marks quotes expired; with MAIL_TEST_TO set a quote still turns "Sent".
+
 ## Waiting on the owner
 - The Assistant (AI): add a catalog plan for the add-on (price is the owner's call), then do the first real send
   (business > Manage the Assistant) and check "Sent" turns Done and "At the hotel now" fills in.
