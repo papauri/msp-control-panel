@@ -16,8 +16,8 @@
 //   - the sealed copy is wiped from the command as soon as the command is finished (done, refused, cancelled or lapsed);
 //   - it is never logged, audited, shown or sent anywhere else. Provider error texts are scrubbed of anything key-shaped.
 //
-// The newest models, always (owner 2026-11-11): every Save and test fills empty roles with the provider's newest suitable
-// models and moves each chosen model to the newest of its family, then tests that. See "pure: the newest models" below.
+// Automatic models (owner 2026-12-02): each role is Automatic (re-picked at every Save and test: the cheapest model that
+// still does the job, the hotel's own rule) or chosen by hand (kept as chosen). See "pure: automatic models" below.
 //
 // Provider calls are ported from the hotel's includes/ai/ai-providers.php (same five providers, same headers, same test).
 // The HTTP layer is injectable (ai_set_transport) so the tests never touch the network.
@@ -34,6 +34,7 @@ const AI_ROLE_HELP = [
     'fallback' => 'Used when the Primary fails or is busy.',
 ];
 const AI_PAYERS = ['msp' => 'We pay the provider (part of the package)', 'business' => 'The business pays the provider (its own key)'];
+const AI_AUTO_CHOICE = '*auto'; // the form value for "Automatic" (no model id can hold a '*')
 const AI_TEST_VALID_SECONDS = 86400; // a test older than this must be run again before sending
 const AI_MAX_MODELS_KEPT = 400;
 
@@ -158,13 +159,24 @@ function ai_scrub(string $text, string $key = ''): string
 
 // ---------------------------------------------------------------------------------------------------- pure: settings
 
-/** Models chosen per role: each must be one the provider listed (when a list is given) and no model may hold two roles. */
+/**
+ * Models chosen per role: each must be one the provider listed (when a list is given) and no model may hold two roles.
+ * A role sent as AI_AUTO_CHOICE, not sent at all, or a Primary left empty is Automatic (its model is '' here; the test picks
+ * it). An empty Fast or Fallback is "None", chosen by hand. @return array{0:string,1:array,2:list<string>} [error, models, automatic roles]
+ */
 function ai_clean_models(array $in, ?array $listedIds): array
 {
     $out = [];
+    $auto = [];
     $err = '';
     foreach (array_keys(AI_ROLES) as $r) {
-        $v = isset($in[$r]) && is_string($in[$r]) ? trim($in[$r]) : '';
+        $raw = $in[$r] ?? null;
+        if ($raw === null || $raw === AI_AUTO_CHOICE || ($r === 'primary' && is_string($raw) && trim($raw) === '')) {
+            $auto[] = $r;
+            $out[$r] = '';
+            continue;
+        }
+        $v = is_string($raw) ? trim($raw) : '';
         if ($v !== '' && !preg_match('/^[A-Za-z0-9._:\/@-]{1,120}$/D', $v)) {
             $err = 'A model name has characters no provider uses.';
             $v = '';
@@ -179,14 +191,35 @@ function ai_clean_models(array $in, ?array $listedIds): array
         }
         $out[$r] = $v;
     }
-    $used = array_filter($out, static fn($v) => $v !== '');
+    $used = array_map('ai_model_base_id', array_filter($out, static fn($v) => $v !== ''));
     if (count($used) !== count(array_unique($used))) {
-        $err = 'Each model can hold one role only (the hotel keeps one role per model). Choose different models, or leave Fast / Fallback empty.';
+        $err = 'Each model can hold one role only (the hotel keeps one role per model). Choose different models, or set a role to Automatic or None.';
     }
-    if ($out['primary'] === '' && ($out['fast'] !== '' || $out['fallback'] !== '')) {
-        $err = 'Choose a Primary model first.';
+    return [$err, $out, $auto];
+}
+
+/** The roles that are Automatic for this saved set-up (kept in models_json; none kept yet = every role). @return list<string> */
+function ai_auto_roles(?array $cfg): array
+{
+    $d = $cfg !== null && !empty($cfg['models_json']) ? json_decode((string)$cfg['models_json'], true) : null;
+    if (!is_array($d) || ($d['provider'] ?? '') !== ($cfg['provider'] ?? '') || !isset($d['auto']) || !is_array($d['auto'])) {
+        return array_keys(AI_ROLES);
     }
-    return [$err, $out];
+    return array_values(array_intersect(array_keys(AI_ROLES), $d['auto']));
+}
+
+/**
+ * models_json after a Save: the same provider keeps its model list with the new Automatic roles; another provider (or no
+ * list yet) gives NULL, which means every role is Automatic.
+ */
+function ai_setup_models_json(?array $cfg, string $provider, array $auto): ?string
+{
+    $d = $cfg !== null && !empty($cfg['models_json']) && $provider === ($cfg['provider'] ?? '') ? json_decode((string)$cfg['models_json'], true) : null;
+    if (!is_array($d) || ($d['provider'] ?? '') !== $provider || !is_array($d['models'] ?? null)) {
+        return null;
+    }
+    $d['auto'] = array_values(array_intersect(array_keys(AI_ROLES), $auto));
+    return json_encode($d, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 }
 
 /** Subscription fields. @return array{0:string,1:array} [error, clean] */
@@ -509,23 +542,26 @@ function ai_model_created($v): string
     return '';
 }
 
-// ---------------------------------------------------------------------------------------------------- pure: the newest models
+// ---------------------------------------------------------------------------------------------------- pure: automatic models
 //
-// Owner 2026-11-11: "Always pick up the most latest models for the providers." Every Save and test lists the provider's
-// models with the key, then:
-//   - no Primary chosen yet: Primary, Fast and Fallback are filled with the newest suitable models;
-//   - otherwise each chosen model moves to the newest model of its family (claude-sonnet-5 -> claude-sonnet-5-5,
-//     gpt-4.1 -> gpt-5.1, gemini-3.6-flash -> gemini-3.8-flash), never across sizes (a Fast model stays a small one);
-// and the test then pings what was picked (a picked model the provider refuses is replaced by the next newest). Sending needs
-// a passed test under 24 hours old, so every set-up sent carries the newest models.
-// Older owner rules still hold (2026-10-28, the hotel's own rules): never a Gemini 4 model (not even listed), and never a
-// big model for chat (Opus, Fable, Argon, Pro, Ultra, or US$15+ per million tokens out) unless the provider offers nothing
-// else. Providers do not list prices, so "big by price" uses the price list the hotels ship with (AI_HOTEL_PRICES); a
-// newer version of a family that is big by price counts as big too.
-// Previews, experiments, "-latest" aliases and special-purpose models (code, search, research, computer use, vision,
-// open-weight, instruct, the o-series reasoners) stay in the list to choose by hand but are never picked automatically:
-// they change or close without notice. "Newest" = the highest version in the name, then the newest date the provider
-// gives, then a plain name before a reasoning variant or a dated snapshot of it.
+// Owner 2026-12-02: "The AI settings should be able to automatically get the cheapest and fast model available from the AI
+// provider at the time the key is being tested and should align the primary, fallback etc accordingly. Avoid heavy
+// unnecessary models even though they should be available to pick." (This replaces the 2026-11-11 "always the newest" rule
+// for Automatic roles.) Every Save and test lists the provider's models with the key, then:
+//   - an Automatic role is picked again with the hotel's own rule (includes/ai/ai-catalog.php rh_ai_suggest_roles), so the
+//     panel and the hotel agree: the bar is the best rank of any priced model on offer; of the priced models that are not
+//     big and rank within 15 of that bar, the 3 cheapest (price in + price out; topped up with the next best if fewer clear
+//     it) are taken: the cheapest is Fast, the best ranked of the rest Primary, the next Fallback. A model with no price is
+//     never picked while any model has one (a missing price is never counted as US$0);
+//   - a role chosen by hand keeps its model exactly (big ones too, no move to a newer one). Only if the provider no longer
+//     offers it (or refuses it to this key) does the role become Automatic again, and the page says so.
+// The test then pings each role's model (a picked model the provider refuses is replaced by the next pick, at most
+// AI_TRIES_PER_ROLE replies a role). Sending needs a passed test under 24 hours old.
+// The panel's own rules for Automatic picks still hold: never a Gemini 4 model (not even listed); never a big model for chat
+// (Opus, Fable, Pro, Ultra, or US$15+ per million tokens out; an unpriced newer version of a family that is big by price
+// counts as big too) unless the provider offers nothing else; and never a preview, experiment, "-latest" alias or
+// special-purpose model (code, search, research, computer use, vision, open-weight, instruct, the o-series reasoners): they
+// stay in the list to choose by hand. One model per role: a dated snapshot counts as its plain name.
 
 /**
  * The prices (US$ per million tokens in, out) of includes/ai/model-catalog.json in both hotels (updated 2026-10-28). A model
@@ -540,6 +576,17 @@ const AI_HOTEL_PRICES = [
         'gemini-3.5-flash-lite' => [0.3, 2.5], 'gemini-3.1-flash-lite' => [0.25, 1.5]],
     'xai' => ['grok-4' => [3.0, 15.0], 'grok-3-mini' => [0.3, 0.5]],
     'deepseek' => ['deepseek-reasoner' => [0.28, 0.42], 'deepseek-chat' => [0.28, 0.42]],
+];
+
+/** The ranks of the same catalog (higher = stronger); the test checks these against the hotels' file too. */
+const AI_HOTEL_RANKS = [
+    'anthropic' => ['claude-fable-5-1' => 100.0, 'claude-opus-5-5' => 95.0, 'claude-sonnet-5-5' => 90.0, 'claude-haiku-5-5' => 85.0,
+        'claude-opus-5' => 80.0, 'claude-sonnet-5' => 75.0, 'claude-haiku-4-5' => 70.0],
+    'openai' => ['gpt-5' => 90.0, 'gpt-5-mini' => 80.0, 'gpt-5-nano' => 70.0, 'gpt-4.1' => 60.0, 'gpt-4o-mini' => 40.0],
+    'google' => ['gemini-4-argon' => 100.0, 'gemini-3.1-pro-preview' => 95.0, 'gemini-3.8-flash' => 92.0, 'gemini-3.6-flash' => 90.0,
+        'gemini-3.5-flash-lite' => 86.0, 'gemini-3.1-flash-lite' => 84.0],
+    'xai' => ['grok-4' => 90.0, 'grok-3-mini' => 60.0],
+    'deepseek' => ['deepseek-reasoner' => 90.0, 'deepseek-chat' => 80.0],
 ];
 
 /** A Gemini 4 model: never used by the Assistant (owner 2026-10-28, the hotel's rh_ai_model_banned). */
@@ -585,34 +632,207 @@ function ai_model_special(string $id): bool
     return (bool)preg_match('/(preview|\bexp\b|experimental|beta|latest|codex|\bcode\b|search|research|computer-use|vision|instruct|\boss\b|gemma|learnlm|thinking|chatgpt|imagine|\bo\d)/i', $id);
 }
 
-/** 'big' (never picked for chat when anything else is offered), 'small' (Fast) or 'mid'. */
-function ai_model_tier(string $provider, string $id): string
+/** [price in, price out] in US$ per million tokens from the hotels' list (the id, then the id without its date), or null. */
+function ai_hotel_price(string $provider, string $id): ?array
 {
-    $fam = ai_model_family($id);
-    if (preg_match('/-(opus|fable|argon|pro|ultra)-/', '-' . $fam . '-')) {
-        return 'big';
-    }
-    if (preg_match('/-(haiku|mini|nano|lite|fast|small|tiny)-/', '-' . $fam . '-')) {
-        return 'small';
-    }
     $prices = AI_HOTEL_PRICES[$provider] ?? [];
-    $own = $prices[strtolower($id)] ?? $prices[ai_model_base_id($id)] ?? null;
-    if ($own !== null) {
-        return $own[1] + 0.0001 >= 15 ? 'big' : 'mid';
-    }
-    foreach ($prices as $known => $p) { // a newer version of a family that is big by price
-        if ($p[1] + 0.0001 >= 15 && ai_model_family((string)$known) === $fam) {
-            return 'big';
-        }
-    }
-    return 'mid';
+    return $prices[$id] ?? $prices[strtolower($id)] ?? $prices[ai_model_base_id($id)] ?? null;
 }
 
 /** The hotels' price list has this model (the hotel matches the id, then the id without its date). */
 function ai_hotel_has_price(string $provider, string $id): bool
 {
-    $prices = AI_HOTEL_PRICES[$provider] ?? [];
-    return isset($prices[$id]) || isset($prices[ai_model_base_id($id)]);
+    return ai_hotel_price($provider, $id) !== null;
+}
+
+/**
+ * A big (flagship) model: never picked automatically while anything else is offered (owner 2026-10-28). The hotel's rule
+ * (rh_ai_model_is_big: an Opus / Fable / Pro / Ultra family, or US$15+ per million tokens out), plus the panel's: an unpriced
+ * model of a family that is big by price (a newer Grok after grok-4) counts as big.
+ */
+function ai_model_is_big(string $provider, string $id): bool
+{
+    $fam = ai_model_family($id);
+    if (preg_match('/-(opus|fable|pro|ultra)-/', '-' . $fam . '-')) {
+        return true;
+    }
+    $own = ai_hotel_price($provider, $id);
+    if ($own !== null) {
+        return $own[1] + 0.0001 >= 15;
+    }
+    foreach (AI_HOTEL_PRICES[$provider] ?? [] as $known => $p) {
+        // Only a NEWER member of that family (grok-5 after grok-4); an older one (grok-3) is judged like the hotel does.
+        if ($p[1] + 0.0001 >= 15 && ai_model_family((string)$known) === $fam
+            && ai_model_version($id) > ai_model_version((string)$known) + 0.0001) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Estimated rank for an id the hotels' catalog does not know (the hotel's rh_ai_estimate_rank). */
+function ai_estimate_rank(string $provider, string $id, ?string $created = null): float
+{
+    $fam = ai_model_family($id);
+    $ver = ai_model_version($id);
+    $known = array_values(array_filter(array_keys(AI_HOTEL_RANKS[$provider] ?? []), static fn($k) => ai_model_family((string)$k) === $fam));
+    if ($known) {
+        $ranks = array_map(static fn($k) => AI_HOTEL_RANKS[$provider][$k], $known);
+        $topVer = max(array_map(static fn($k) => ai_model_version((string)$k), $known));
+        if ($ver > $topVer) {
+            return round(max($ranks) + 1 + min($ver - $topVer, 3), 3); // a newer version sits just above its family's newest
+        }
+        return round(min($ranks) - 1 + min($ver, 9.9) / 100, 3);    // an older one sits below the family
+    }
+    $recency = 0.0; // unknown family: below every catalog model, newer versions and dates first
+    if ($created !== null && $created !== '' && ($ts = strtotime($created)) !== false) {
+        $recency = max(0, min(0.999, ($ts - strtotime('2023-01-01')) / (86400 * 4000)));
+    }
+    return round(10 + min($ver, 19) + $recency, 3);
+}
+
+/** A listed model's rank: the hotels' catalog (the id, then the id without its date), else the estimate. */
+function ai_model_rank(string $provider, string $id, ?string $created = null): float
+{
+    $ranks = AI_HOTEL_RANKS[$provider] ?? [];
+    $r = $ranks[$id] ?? $ranks[strtolower($id)] ?? $ranks[ai_model_base_id($id)] ?? null;
+    return $r !== null ? (float)$r : ai_estimate_rank($provider, $id, $created);
+}
+
+/**
+ * The listed models as the hotel ranks them (rh_ai_rank_models): best rank first, then the newest date.
+ * @return list<array{model_id:string,rank:float,price_in:?float,price_out:?float,created:string}>
+ */
+function ai_ranked_models(string $provider, array $listed): array
+{
+    $out = [];
+    foreach ($listed as $m) {
+        $id = is_array($m) ? (string)($m['model_id'] ?? '') : '';
+        if ($id === '') {
+            continue;
+        }
+        $created = (string)($m['created'] ?? '');
+        $p = ai_hotel_price($provider, $id);
+        $out[] = ['model_id' => $id, 'rank' => ai_model_rank($provider, $id, $created !== '' ? $created : null),
+            'price_in' => $p !== null ? (float)$p[0] : null, 'price_out' => $p !== null ? (float)$p[1] : null, 'created' => $created];
+    }
+    usort($out, static fn($a, $b) => [$b['rank'], $b['created']] <=> [$a['rank'], $a['created']]);
+    return $out;
+}
+
+/**
+ * The Automatic pick for the roles in $need (the hotel's rh_ai_suggest_roles, see the top of this section). $ranked is the
+ * whole list (ai_ranked_models): the bar comes from every priced model on offer. $exclude are models that may not be
+ * picked (chosen by hand for another role, or refused to this key); a dated snapshot counts as its plain name.
+ * With every role needed this is exactly the hotel's choice; with fewer, the picks go to the roles that need one (Fast
+ * still the cheapest). @return array<string,string> role => model id ('' = nothing to pick)
+ */
+function ai_auto_assign(string $provider, array $ranked, array $exclude, array $need): array
+{
+    $roles = array_fill_keys(array_keys(AI_ROLES), '');
+    $need = array_values(array_intersect(array_keys(AI_ROLES), $need));
+    if (!$need) {
+        return $roles;
+    }
+    $isPriced = static fn(array $m): bool => $m['price_in'] !== null && $m['price_out'] !== null;
+    $cost = static fn(array $m): float => round((float)$m['price_in'] + (float)$m['price_out'], 6);
+    $skip = [];
+    foreach ($exclude as $x) {
+        if ((string)$x !== '') {
+            $skip[ai_model_base_id((string)$x)] = true;
+        }
+    }
+    // The pool: never banned, special, excluded; one row per name (the plain name stands for its dated snapshots).
+    $pool = [];
+    $at = [];
+    foreach ($ranked as $m) {
+        $id = (string)$m['model_id'];
+        $base = ai_model_base_id($id);
+        if (isset($skip[$base]) || ai_model_banned($id) || ai_model_special($id)) {
+            continue;
+        }
+        if (isset($at[$base])) {
+            if (strtolower($id) === $base) {
+                $pool[$at[$base]] = $m;
+            }
+            continue;
+        }
+        $at[$base] = count($pool);
+        $pool[] = $m;
+    }
+    $pickable = static fn(array $m): bool => $isPriced($m) && !ai_model_is_big($provider, (string)$m['model_id']);
+    $small = array_values(array_filter($pool, $pickable));
+    // Whether any model has a price is judged on the whole list (only banned and special ones left out): models held by
+    // hand or refused to this key still count, so an unpriced model is never picked while a priced one is on offer.
+    $anyPriced = (bool)array_filter($ranked, static fn($m) => $pickable($m) && !ai_model_banned((string)$m['model_id']) && !ai_model_special((string)$m['model_id']));
+    if ($anyPriced && !$small) {
+        return $roles; // every priced model that may be picked is taken or refused: nothing more to pick
+    }
+    if (!$small) {
+        // No priced model that may be picked: the hotel's rank order without big models (big ones only if nothing else).
+        $np = array_values(array_filter($pool, static fn($m) => !ai_model_is_big($provider, (string)$m['model_id']))) ?: $pool;
+        $top = array_slice($np, 0, 5);
+        $hotel = [];
+        if (isset($top[0])) {
+            $hotel['primary'] = $top[0]['model_id'];
+        }
+        if (count($top) >= 3) {
+            $hotel['fallback'] = $top[1]['model_id'];
+        }
+        $rest = array_slice($top, 2) ?: (count($top) === 2 ? [$top[1]] : []);
+        if ($rest) {
+            usort($rest, static fn($a, $b) => (($a['price_in'] ?? PHP_FLOAT_MAX) <=> ($b['price_in'] ?? PHP_FLOAT_MAX)) ?: $a['rank'] <=> $b['rank']);
+            $hotel['fast'] = $rest[0]['model_id'];
+        }
+        // Roles not needed leave their model to a needed one (best first), so a needed role is not left empty.
+        $spare = array_values(array_diff(array_column($top, 'model_id'), array_values(array_intersect_key($hotel, array_flip($need)))));
+        foreach ($need as $r) {
+            $roles[$r] = $hotel[$r] ?? '';
+        }
+        foreach ($need as $r) {
+            if ($roles[$r] === '' && $spare) {
+                $cand = array_shift($spare);
+                if (!in_array($cand, $roles, true)) {
+                    $roles[$r] = $cand;
+                }
+            }
+        }
+        return $roles;
+    }
+    $bar = max(array_map(static fn($m) => (float)$m['rank'], array_filter($ranked, $isPriced)));
+    $perform = array_values(array_filter($small, static fn($m) => (float)$m['rank'] + 0.0001 >= $bar - 15));
+    // Cheapest first; on a tie the lower rank counts as the cheaper pick (the hotel's rule).
+    $byCost = static fn($a, $b) => ($cost($a) <=> $cost($b)) ?: ((float)$a['rank'] <=> (float)$b['rank']);
+    usort($perform, $byCost);
+    $pick = array_slice($perform, 0, 3);
+    foreach ($small as $m) { // fewer than 3 clear the bar: the next best (already best first)
+        if (count($pick) >= 3) {
+            break;
+        }
+        if (!in_array($m['model_id'], array_column($pick, 'model_id'), true)) {
+            $pick[] = $m;
+        }
+    }
+    usort($pick, $byCost);
+    $rest = $pick;
+    if (in_array('fast', $need, true) && (count($pick) >= 2 || !in_array('primary', $need, true))) {
+        $roles['fast'] = (string)array_shift($rest)['model_id'];
+    }
+    usort($rest, static fn($a, $b) => (float)$b['rank'] <=> (float)$a['rank']);
+    foreach (array_values(array_intersect(['primary', 'fallback'], $need)) as $r) {
+        if ($rest) {
+            $roles[$r] = (string)array_shift($rest)['model_id'];
+        }
+    }
+    return $roles;
+}
+
+/** A model's price in plain words ("US$0.25 in / US$1.50 out a million tokens"), or that the hotels have none. */
+function ai_price_words(string $provider, string $id): string
+{
+    $p = ai_hotel_price($provider, $id);
+    return $p === null ? 'no price in the hotels\' list'
+        : 'US$' . number_format((float)$p[0], 2) . ' in / US$' . number_format((float)$p[1], 2) . ' out a million tokens';
 }
 
 /** Newest first: version, then the provider's date, then a plain name before a reasoning variant or a dated snapshot. */
@@ -624,81 +844,6 @@ function ai_model_compare(array $a, array $b): int
     $dated = static fn(string $id): int => ai_model_base_id($id) !== strtolower($id) ? 1 : 0;
     return ([ai_model_version($ib), (string)($b['created'] ?? '')] <=> [ai_model_version($ia), (string)($a['created'] ?? '')])
         ?: ([$slow($ia), $dated($ia), $ia] <=> [$slow($ib), $dated($ib), $ib]);
-}
-
-/**
- * The models that may be picked automatically, newest first, one per name (a plain name stands for its dated snapshots).
- * @return array{mid:list<array>,small:list<array>,big:list<array>}
- */
-function ai_model_pool(string $provider, array $listed): array
-{
-    $rows = array_values(array_filter($listed, static fn($m) => is_array($m) && isset($m['model_id'])
-        && !ai_model_banned((string)$m['model_id']) && !ai_model_special((string)$m['model_id'])));
-    usort($rows, 'ai_model_compare');
-    $out = ['mid' => [], 'small' => [], 'big' => []];
-    $seen = [];
-    foreach ($rows as $m) {
-        $base = ai_model_base_id((string)$m['model_id']);
-        if (isset($seen[$base])) {
-            continue;
-        }
-        $seen[$base] = true;
-        $out[ai_model_tier($provider, (string)$m['model_id'])][] = $m;
-    }
-    return $out;
-}
-
-/**
- * Candidates per role, best first: Primary and Fallback the newest mid-size models (then small ones, then big ones only if
- * nothing else is offered), Fast the newest small ones. @return array<string,list<string>>
- */
-function ai_role_candidates(string $provider, array $listed): array
-{
-    $pool = ai_model_pool($provider, $listed);
-    $main = array_column(array_merge($pool['mid'], $pool['small'], $pool['big']), 'model_id');
-    return ['primary' => $main, 'fast' => array_column($pool['small'], 'model_id'), 'fallback' => $main];
-}
-
-/** The newer models of the same family and size as $id, newest first (empty when $id is the newest). @return list<string> */
-function ai_newer_in_family(string $provider, string $id, array $listed): array
-{
-    if ($id === '') {
-        return [];
-    }
-    $fam = ai_model_family($id);
-    $ver = ai_model_version($id);
-    $out = [];
-    foreach (ai_model_pool($provider, $listed)[ai_model_tier($provider, $id)] as $m) {
-        $mid = (string)$m['model_id'];
-        if (ai_model_family($mid) === $fam && ai_model_version($mid) > $ver + 0.0001) {
-            $out[] = $mid;
-        }
-    }
-    return $out;
-}
-
-/**
- * The plan for one test: per role the models to try in order (the first that answers is kept). No Primary yet: every role
- * is picked fresh. Otherwise a chosen model is tried after the newer ones of its family.
- * @return array<string,array{try:list<string>,why:string,was:string}> why: 'picked' | 'newer' | 'kept' | 'none'
- */
-function ai_latest_plan(string $provider, array $models, array $listed): array
-{
-    $cand = ai_role_candidates($provider, $listed);
-    $fresh = (string)($models['primary'] ?? '') === '';
-    $plan = [];
-    foreach (array_keys(AI_ROLES) as $r) {
-        $was = (string)($models[$r] ?? '');
-        if ($fresh) {
-            $plan[$r] = ['try' => $cand[$r], 'why' => $cand[$r] ? 'picked' : 'none', 'was' => ''];
-        } elseif ($was === '') {
-            $plan[$r] = ['try' => [], 'why' => 'none', 'was' => ''];
-        } else {
-            $newer = ai_newer_in_family($provider, $was, $listed);
-            $plan[$r] = ['try' => array_merge($newer, [$was]), 'why' => $newer ? 'newer' : 'kept', 'was' => $was];
-        }
-    }
-    return $plan;
 }
 
 /** A failed ping that means "this model is not open to this key" (try the next one), not a problem with the key or account. */
@@ -719,18 +864,26 @@ function ai_latest_notes(array $r): array
     $picked = [];
     foreach ((array)($r['changes'] ?? []) as $c) {
         $role = AI_ROLES[$c['role']] ?? (string)$c['role'];
-        if (($c['why'] ?? '') === 'picked') {
-            $picked[] = $role . ' ' . $c['to'];
-        } elseif (($c['why'] ?? '') === 'newer') {
-            $lines[] = $role . ' moved to the newer ' . $c['to'] . ' (was ' . $c['from'] . ').';
-        } elseif (($c['why'] ?? '') === 'next') {
-            $lines[] = $role . ' is now ' . $c['to'] . ' (' . $c['from'] . ' could not be used).';
-        } elseif (($c['why'] ?? '') === 'dropped') {
-            $lines[] = $role . ' left empty: ' . $c['from'] . ' now holds another role and no other suitable model is free.';
+        $why = (string)($c['why'] ?? '');
+        $price = (string)($c['price'] ?? '') !== '' ? ', ' . $c['price'] : '';
+        if ($why === 'picked') {
+            $picked[] = $role . ' ' . $c['to'] . ' (' . ltrim($price, ', ') . ($c['from'] !== '' ? ($price !== '' ? '; ' : '') . 'was ' . $c['from'] : '') . ')';
+        } elseif ($why === 'gone') {
+            $lines[] = $role . ': the chosen ' . $c['from'] . ' is no longer offered to this key, so this role is Automatic again'
+                . ($c['to'] !== '' ? ' and now uses ' . $c['to'] . ' (' . ltrim($price, ', ') . ').' : ', but no other suitable model is free, so it is empty.');
+        } elseif ($why === 'dropped') {
+            $lines[] = $role . ' left empty: no suitable model is free for it' . ($c['from'] !== '' ? ' (was ' . $c['from'] . ')' : '') . '.';
+        }
+        foreach ((array)($c['refused'] ?? []) as $x) {
+            $lines[] = $role . ': ' . $x . ' could not be used with this key, so the next pick was taken.';
         }
     }
     if ($picked) {
-        array_unshift($lines, 'Newest models picked: ' . implode(', ', $picked) . '.');
+        $noPrices = (bool)array_filter((array)($r['changes'] ?? []), static fn($c) => ($c['why'] ?? '') === 'picked' && strpos((string)($c['price'] ?? ''), 'no price') === 0);
+        array_unshift($lines, ($noPrices
+            ? 'Picked automatically by strength, because no model on offer has a price in the hotels\' list (big models only if nothing else): '
+            : 'Picked automatically, the cheapest models that still do the job (Fast the cheapest, Primary the strongest of them; big models are never picked): ')
+            . implode(', ', $picked) . '.');
     }
     if (!empty($r['unpriced'])) {
         $lines[] = 'The hotels\' price list does not have ' . implode(', ', $r['unpriced']) . ' yet: the hotel will use '
@@ -833,17 +986,21 @@ function ai_ping(string $provider, string $key, string $modelId): array
 const AI_TRIES_PER_ROLE = 3;
 
 /**
- * The panel's test: list the provider's chat models with this key, move to the newest models (ai_latest_plan), then ping
- * every chosen model. 'models' is the choice the test ended with (save it); 'changes' says what moved and why.
- * @return array{ok:bool,listed:array,checks:array,message:string,models:array,changes:array,unpriced:array}
+ * The panel's test: list the provider's chat models with this key, pick every Automatic role again (ai_auto_assign), keep
+ * every role chosen by hand exactly, then ping each role's model. 'models' is the choice the test ended with (save it);
+ * 'auto' the roles that are Automatic after it (a hand-picked model the provider no longer offers, or refuses to this key,
+ * makes its role Automatic again); 'changes' what changed and why. $auto null = every role is Automatic.
+ * @return array{ok:bool,listed:array,checks:array,message:string,models:array,auto:list<string>,changes:array,unpriced:array}
  */
-function ai_run_test(string $provider, string $key, array $models): array
+function ai_run_test(string $provider, string $key, array $models, ?array $auto = null): array
 {
+    $roleIds = array_keys(AI_ROLES);
+    $auto = $auto === null ? $roleIds : array_values(array_intersect($roleIds, $auto));
     $final = [];
-    foreach (array_keys(AI_ROLES) as $r) {
+    foreach ($roleIds as $r) {
         $final[$r] = trim((string)($models[$r] ?? ''));
     }
-    $out = ['ok' => false, 'listed' => [], 'checks' => [], 'message' => '', 'models' => $final, 'changes' => [], 'unpriced' => []];
+    $out = ['ok' => false, 'listed' => [], 'checks' => [], 'message' => '', 'models' => $final, 'auto' => $auto, 'changes' => [], 'unpriced' => []];
     $list = ai_list_models($provider, $key);
     if (!$list['ok']) {
         $out['message'] = $list['message'];
@@ -856,31 +1013,69 @@ function ai_run_test(string $provider, string $key, array $models): array
         $out['message'] = 'The key works, but the provider offers no chat models to it.';
         return $out;
     }
-    $plan = ai_latest_plan($provider, $final, $list['models']);
-    $cand = ai_role_candidates($provider, $list['models']);
-    if ($plan['primary']['why'] === 'none') {
+    $ranked = ai_ranked_models($provider, $list['models']);
+    $closed = []; // models the provider does not offer (any more) or refuses to this key: never picked in this test
+    $gone = [];   // role => the hand-picked model that is no longer offered (its role becomes Automatic)
+    foreach ($roleIds as $r) {
+        if (!in_array($r, $auto, true) && $final[$r] !== '' && !in_array($final[$r], $ids, true)) {
+            $gone[$r] = $final[$r];
+            $closed[] = $final[$r];
+            $auto[] = $r;
+        }
+    }
+    $auto = array_values(array_intersect($roleIds, $auto));
+    $handModels = static function () use (&$final, &$auto): array {
+        $h = [];
+        foreach ($final as $r => $m) {
+            if ($m !== '' && !in_array($r, $auto, true)) {
+                $h[] = $m;
+            }
+        }
+        return $h;
+    };
+    if (in_array('primary', $auto, true) && ai_auto_assign($provider, $ranked, array_merge($handModels(), $closed), $auto)['primary'] === '') {
         $out['message'] = 'The key works: ' . $n . ' chat model' . ($n === 1 ? '' : 's') . ' listed, but none can be picked automatically '
             . '(only previews or special models). Choose the models by hand and click Save and test again.';
         return $out;
     }
     $all = true;
-    $used = []; // one role per model (the hotel's rule)
-    foreach (AI_ROLES as $r => $label) {
-        $p = $plan[$r];
-        if ($p['why'] === 'none') {
-            continue;
-        }
-        // A chosen model the provider no longer opens to this key: the newest suitable model takes its role.
-        $tries = array_values(array_unique($p['why'] === 'picked' ? $p['try'] : array_merge($p['try'], $cand[$r])));
-        $kept = '';
-        $check = null;
+    $used = []; // one role per model (the hotel's rule); a dated snapshot counts as its plain name
+    foreach ($roleIds as $r) {
+        $was = $final[$r];
+        $check = isset($gone[$r]) ? ['role' => $r, 'model' => $gone[$r], 'ok' => false, 'ms' => 0, 'message' => 'Not offered to this key (any more).'] : null;
         $pings = 0;
-        foreach ($tries as $m) {
-            if (isset($used[ai_model_base_id($m)])) {
+        if (!in_array($r, $auto, true)) {
+            if ($was === '') {
+                continue; // None, chosen by hand
+            }
+            // Chosen by hand: kept exactly as chosen, big models included, never moved to another one.
+            $pings++;
+            $ping = ai_ping($provider, $key, $was);
+            $check = ['role' => $r, 'model' => $was, 'ok' => $ping['ok'], 'ms' => $ping['ms'], 'message' => $ping['ok'] ? 'Answered in ' . $ping['ms'] . ' ms.' : $ping['message']];
+            if ($ping['ok'] || !ai_ping_closed($ping)) {
+                $out['checks'][] = $check;
+                if (!$ping['ok']) {
+                    $all = false; // the key or the account has a problem (credit, rate, network): shown, not passed
+                }
+                $used[ai_model_base_id($was)] = true;
                 continue;
             }
-            if (!in_array($m, $ids, true)) {
-                $check = ['role' => $r, 'model' => $m, 'ok' => false, 'ms' => 0, 'message' => 'Not offered to this key (any more).'];
+            $gone[$r] = $was; // refused to this key: the role becomes Automatic
+            $closed[] = $was;
+            $auto = array_values(array_intersect($roleIds, array_merge($auto, [$r])));
+        }
+        // Automatic: the pick at this moment; if the provider refuses it to this key, the next pick.
+        $kept = '';
+        $tried = '';
+        $refused = [];
+        $skip = [];
+        for ($guard = 0; $guard <= $n; $guard++) {
+            $m = ai_auto_assign($provider, $ranked, array_merge($handModels(), $closed, $skip), $auto)[$r];
+            if ($m === '') {
+                break;
+            }
+            if (isset($used[ai_model_base_id($m)])) {
+                $skip[] = $m; // another role holds it already
                 continue;
             }
             if ($pings >= AI_TRIES_PER_ROLE) {
@@ -889,6 +1084,7 @@ function ai_run_test(string $provider, string $key, array $models): array
             $pings++;
             $ping = ai_ping($provider, $key, $m);
             $check = ['role' => $r, 'model' => $m, 'ok' => $ping['ok'], 'ms' => $ping['ms'], 'message' => $ping['ok'] ? 'Answered in ' . $ping['ms'] . ' ms.' : $ping['message']];
+            $tried = $m;
             if ($ping['ok']) {
                 $kept = $m;
                 break;
@@ -896,33 +1092,36 @@ function ai_run_test(string $provider, string $key, array $models): array
             if (!ai_ping_closed($ping)) {
                 break; // the key or the account has a problem (credit, rate, network): another model would not help
             }
+            $closed[] = $m;
+            $refused[] = $m;
+        }
+        $from = $gone[$r] ?? $was;
+        $why = isset($gone[$r]) ? 'gone' : 'picked';
+        if ($kept !== '') {
+            $final[$r] = $kept;
+            if ($kept !== $was || isset($gone[$r])) {
+                $out['changes'][] = ['role' => $r, 'from' => $from, 'to' => $kept, 'why' => $why, 'price' => ai_price_words($provider, $kept), 'refused' => $refused];
+            }
+        } elseif ($tried !== '') {
+            $final[$r] = $tried; // the pick did not answer: shown with why, the test is not passed
+            $all = false;
+        } else {
+            // Nothing free to pick: the role is left empty (a Primary left empty fails the test below).
+            $final[$r] = '';
+            $check = null;
+            if ($from !== '') {
+                $out['changes'][] = ['role' => $r, 'from' => $from, 'to' => '', 'why' => isset($gone[$r]) ? 'gone' : 'dropped', 'price' => '', 'refused' => $refused];
+            }
         }
         if ($check !== null) {
             $out['checks'][] = $check;
-        }
-        if ($kept === '') {
-            // Nothing answered: keep what was chosen (or the model that failed) so the page shows it, never a model another
-            // role holds. Nothing left to try at all (a fresh pick with no free model): the role stays empty, not a failure.
-            $stay = $p['was'] !== '' ? $p['was'] : (string)($check['model'] ?? '');
-            $final[$r] = $stay !== '' && !isset($used[ai_model_base_id($stay)]) ? $stay : '';
-            if ($check !== null || $final[$r] !== '') {
-                $all = false;
-            } elseif ($p['was'] !== '') {
-                $out['changes'][] = ['role' => $r, 'from' => $p['was'], 'to' => '', 'why' => 'dropped'];
-            }
-        } else {
-            $final[$r] = $kept;
-            if ($p['why'] === 'picked') {
-                $out['changes'][] = ['role' => $r, 'from' => '', 'to' => $kept, 'why' => 'picked'];
-            } elseif ($kept !== $p['was']) {
-                $out['changes'][] = ['role' => $r, 'from' => $p['was'], 'to' => $kept, 'why' => in_array($kept, $p['try'], true) ? 'newer' : 'next'];
-            }
         }
         if ($final[$r] !== '') {
             $used[ai_model_base_id($final[$r])] = true;
         }
     }
     $out['models'] = $final;
+    $out['auto'] = $auto;
     $out['unpriced'] = array_values(array_filter($final, static fn($m) => $m !== '' && !ai_hotel_has_price($provider, $m)));
     $out['ok'] = $all && $final['primary'] !== '';
     $out['message'] = $out['ok'] ? 'Passed: the key works (' . $n . ' chat models listed) and every chosen model answered.'
@@ -1005,17 +1204,28 @@ function ai_save_setup(PDO $pdo, int $tenantId, string $provider, string $newKey
         return 'Paste the key first.';
     }
     $sameProvider = $provider === ($cfg['provider'] ?? '');
-    [$err, $models] = ai_clean_models($modelsIn, $sameProvider && $newKey === '' ? array_column(ai_listed_models($cfg) ?? [], 'model_id') ?: null : null);
+    [$err, $models, $auto] = ai_clean_models($modelsIn, $sameProvider && $newKey === '' ? array_column(ai_listed_models($cfg) ?? [], 'model_id') ?: null : null);
     if ($err !== '') {
         return $err;
     }
     if (!$sameProvider) {
         $models = ['primary' => '', 'fast' => '', 'fallback' => '']; // another provider's model names never carry over
+    } else {
+        // An Automatic role keeps its current model until the test picks again (never one a hand-picked role now holds).
+        $hand = array_map('ai_model_base_id', array_filter($models, static fn($v) => $v !== ''));
+        foreach ($auto as $r) {
+            $cur = (string)($cfg['model_' . $r] ?? '');
+            if ($cur !== '' && !in_array(ai_model_base_id($cur), $hand, true)) {
+                $models[$r] = $cur;
+            }
+        }
     }
+    // The Automatic roles live in models_json with the model list: another provider (or no list yet) = every role Automatic.
+    $modelsJson = ai_setup_models_json($cfg, $provider, $auto);
     $before = ai_audit_view($cfg);
     $pdo->prepare('UPDATE cp_ai_config SET provider = ?, key_sealed = ?, key_last4 = ?, model_primary = ?, model_fast = ?, model_fallback = ?,
-                   models_json = IF(? = 1, models_json, NULL), test_ok = NULL, test_hash = NULL, test_json = NULL, updated_by = ? WHERE tenant_id = ?')
-        ->execute([$provider, $sealed, $last4, $models['primary'], $models['fast'], $models['fallback'], $sameProvider ? 1 : 0, $adminId, $tenantId]);
+                   models_json = ?, test_ok = NULL, test_hash = NULL, test_json = NULL, updated_by = ? WHERE tenant_id = ?')
+        ->execute([$provider, $sealed, $last4, $models['primary'], $models['fast'], $models['fallback'], $modelsJson, $adminId, $tenantId]);
     $after = ai_audit_view(ai_config($pdo, $tenantId));
     if ($newKey !== '') {
         $after['key_replaced'] = true;
@@ -1034,11 +1244,12 @@ function ai_test_saved(PDO $pdo, int $tenantId, int $adminId): array
         return ['ok' => false, 'listed' => [], 'checks' => [], 'message' => 'No readable key is saved for this business. Paste the key again.'];
     }
     $models = ['primary' => (string)$cfg['model_primary'], 'fast' => (string)$cfg['model_fast'], 'fallback' => (string)$cfg['model_fallback']];
-    $r = ai_run_test((string)$cfg['provider'], $key, $models);
-    $models = $r['models']; // the newest models the test moved to (owner 2026-11-11): saved, and the fingerprint covers them
+    $r = ai_run_test((string)$cfg['provider'], $key, $models, ai_auto_roles($cfg));
+    $models = $r['models']; // the Automatic picks and the kept hand picks (owner 2026-12-02): saved, and the fingerprint covers them
     $hash = ai_fingerprint((string)$cfg['provider'], $key, $models, $box);
     $key = '';
-    $listed = $r['listed'] ? json_encode(['provider' => $cfg['provider'], 'models' => $r['listed']], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : null;
+    // The model list and which roles are Automatic are saved together (a failed listing keeps both as they were).
+    $listed = $r['listed'] ? json_encode(['provider' => $cfg['provider'], 'models' => $r['listed'], 'auto' => $r['auto']], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : null;
     $notes = ai_latest_notes($r);
     // test_at on PHP's clock: ai_deploy_problem() compares it with PHP's time() (the database clock may differ).
     $pdo->prepare('UPDATE cp_ai_config SET model_primary = ?, model_fast = ?, model_fallback = ?, test_ok = ?, test_hash = ?, test_at = ?, test_json = ?,

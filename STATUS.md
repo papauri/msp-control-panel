@@ -251,26 +251,45 @@ monthly aim and (if asked) switches the Assistant on. No hotel schema change.
 against a real provider or a live hotel: the first real send is that test.
 
 **First real use (owner):** on the live panel open a business > Manage the Assistant, paste the key, Save and test (the
-newest models are picked and tested), Send. Watch "Sent" turn Done and "At the hotel now" fill in.
+cheapest models that do the job are picked and tested), Send. Watch "Sent" turn Done and "At the hotel now" fill in.
 
-## Shipped: always the newest models (owner 2026-11-11)
-**Owner asked:** "Always pick up the most latest models for the providers." Panel only (`app/ai.php`, `public/ai.php`,
+## Shipped 2026-12-02: automatic cheapest-that-does-the-job models (owner 2026-12-02)
+**Owner asked (verbatim):** "The AI settings should be able to automatically get the cheapest and fast model available
+from the AI provider at the time the key is being tested and should align the primary, fallback etc accordingly. Avoid
+heavy unnecessary models even though they should be available to pick." Panel only (`app/ai.php`, `public/ai.php`,
 `scripts/tests/ai_test.php`, guide 16b, README); no migration, no hotel change.
-- Every Save and test now moves to the newest models before it pings: no Primary yet -> the newest mid-size Primary and
-  Fallback and small Fast are picked; otherwise each chosen model moves to the newest of its family and size (e.g.
-  claude-sonnet-5 -> claude-sonnet-5-5). The test saves what it ended with and its fingerprint covers that, so a send
-  (needs a passed test < 24 h) always carries the newest models. The page and the flash say what was picked or moved.
-- Owner rules kept: Gemini 4 never listed or chosen; big models (Opus/Fable/Argon/Pro/Ultra or US$15+/M out) never picked
-  for chat unless nothing else is offered; previews, `-latest` aliases and special models (codex, search, research, vision,
-  o-series, open-weight) never picked automatically (still choosable by hand). A picked model the provider refuses (404)
-  is replaced by the next newest, at most 3 test replies a role.
-- No opt-out (the owner said "always"): a hand-picked older version moves to the newest at the next test.
-- `AI_HOTEL_PRICES` copies the hotels' `includes/ai/model-catalog.json` prices (the test fails if they drift, when the hotel
-  repo sits beside the panel). A picked model not in it gets a warning: the hotel uses it but counts its cost as US$0 until
-  a price is typed in its Assistant Settings > Models (the hotel has no price for e.g. gpt-5.1 or claude-fable-5-2 yet).
-  Possible follow-up: carry prices in `ai_setup` (hotel change) or refresh the hotels' catalog.
-- Tests: ai 112 pure / 144 with `--db`; all 18 pure suites pass; hms `--db` 107/0.
-- Pushed 2026-11-11 (owner's standing OK: commit and push after each piece of work).
+- **Overrides the 2026-11-11 "always the newest" rule for Automatic roles.** Hand picks stay exactly as chosen (big
+  models included, no move to a newer version).
+- Each role (Primary / Fast / Fallback) is "Automatic (cheapest that does the job)" or chosen by hand. Which roles are
+  Automatic is stored in `cp_ai_config.models_json` (key `auto`), no DDL. No flag (set-ups saved before this) = every
+  role Automatic. A Save with the same provider keeps the flags (`ai_setup_models_json`); another provider resets
+  models_json to NULL = every role Automatic. The test writes the flags back with the model list.
+- Automatic roles are picked again at EVERY test with the hotel's own rule (port of `rh_ai_suggest_roles`, so panel and
+  hotel agree): bar = best rank of any priced listed model; of the priced, non-big models ranked within 15 of it, the
+  3 cheapest (price in + out; topped up with the next best); cheapest = Fast, strongest of the rest = Primary, next =
+  Fallback. Unpriced models are never picked while any model has a price (a missing price is never US$0); with no
+  prices at all, the hotel's rank-order fallback. Panel rules kept on top: Gemini 4 never listed, previews/aliases/special
+  models never picked automatically, big = Opus/Fable/Pro/Ultra or US$15+/M out (plus an unpriced newer version of a
+  big-by-price family). One model per role (a dated snapshot = its plain name). With some roles chosen by hand, the
+  Automatic roles are picked from the models still free.
+- A hand pick the provider no longer lists, or refuses to the key (404 / "not found"), makes that role Automatic again
+  with a note on the page. A refused Automatic pick is replaced by the next pick (at most 3 test replies a role).
+- `AI_HOTEL_RANKS` (new) and `AI_HOTEL_PRICES` copy the hotels' `model-catalog.json`; ai_test checks both for drift.
+- Page: each role's dropdown starts with "Automatic (cheapest that does the job)", Fast/Fallback also "None"; big models
+  are labelled "(large, costly)" but stay choosable; under each role: Automatic or Chosen by hand, the model and its
+  price (US$ in / out a million tokens). The flash and test notes say what was picked, why and its price.
+- Existing set-ups: at their next Save and test every role is Automatic, so their models may change (owner's rule).
+- Known differences from the hotel: the hotel no longer bans Gemini 4 (`rh_ai_model_banned` returns false), so its own
+  Google suggestion counts gemini-4-argon (rank 100) in the bar; the panel never lists Gemini 4. Rank estimates for
+  ids the catalog lacks use the panel's family rule (gpt-4o counts as the gpt family). Faithful hotel-rule outcomes on
+  today's catalog: Google Primary gemini-3.6-flash (ties 3.8 on price, the tie goes to the lower rank), xAI only
+  grok-3-mini (Primary; Fast/Fallback empty), DeepSeek Primary deepseek-reasoner.
+- Tests: ai 145 pure (0 failed); the `--db` part has new flag assertions, NOT run (live DB). Other pure suites pass.
+- Review: reviewer-critical FAIL once (an OLDER unpriced member of a big-by-price family, grok-3 beside grok-4, counted
+  as big, so grok-4 could be Primary); fixed (only a NEWER member counts) + tests; re-review PASS (14,692 random lists
+  vs the hotel's logic: the only differences are lists with an unpriced grok-5, which the panel counts as big on purpose).
+- LATER: a list where every model counts as big makes grok-4 Fast ("big only if nothing else"); the audit log does not
+  record the Automatic flags; Google picks differ from the hotel while the hotel no longer bans Gemini 4.
 
 ## In progress: the sales showcase and its artifacts lead (owner 2026-11-12)
 One organisation, one demo: an anonymised, interactive presentation of the product's core features, drawn like the

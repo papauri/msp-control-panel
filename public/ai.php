@@ -167,13 +167,25 @@ echo '</select></label>'
     . '</div><button type="submit" class="secondary">Save package</button></form></div></section>';
 
 // ---- Provider key and models
-$opts = static function (string $role) use ($listed, $cfg): string {
-    $sel = (string)($cfg['model_' . $role] ?? '');
-    $h = '<option value="">' . ($role === 'primary' ? 'Choose&hellip;' : 'None') . '</option>';
+$autoRoles = ai_auto_roles($cfg);
+$opts = static function (string $role) use ($listed, $cfg, $autoRoles, $provider): string {
+    $isAuto = in_array($role, $autoRoles, true);
+    $sel = $isAuto ? '' : (string)($cfg['model_' . $role] ?? '');
+    $h = '<option value="' . e(AI_AUTO_CHOICE) . '"' . ($isAuto ? ' selected' : '') . '>Automatic (cheapest that does the job)</option>';
+    if ($role !== 'primary') {
+        $h .= '<option value=""' . (!$isAuto && $sel === '' ? ' selected' : '') . '>None</option>';
+    }
     foreach ($listed ?? [] as $m) {
-        $h .= '<option value="' . e($m['model_id']) . '"' . ($m['model_id'] === $sel ? ' selected' : '') . '>' . e($m['label'] !== $m['model_id'] ? $m['label'] . ' (' . $m['model_id'] . ')' : $m['model_id']) . '</option>';
+        $h .= '<option value="' . e($m['model_id']) . '"' . ($m['model_id'] === $sel ? ' selected' : '') . '>' . e(($m['label'] !== $m['model_id'] ? $m['label'] . ' (' . $m['model_id'] . ')' : $m['model_id'])
+            . (ai_model_is_big($provider, (string)$m['model_id']) ? ' (large, costly)' : '')) . '</option>';
     }
     return $h;
+};
+// What each role uses now: Automatic or chosen by hand, the model and its price (from the hotels' price list).
+$roleNow = static function (string $role) use ($cfg, $autoRoles, $provider): string {
+    $m = (string)($cfg['model_' . $role] ?? '');
+    $isAuto = in_array($role, $autoRoles, true);
+    return ($isAuto ? 'Automatic' : 'Chosen by hand') . ': ' . ($m !== '' ? $m . ', ' . ai_price_words($provider, $m) : ($isAuto ? 'nothing picked yet' : 'None'));
 };
 echo '<section class="card" id="setup"><h2>Provider key and models</h2>'
     . '<form method="post" action="ai.php?id=' . $tid . '" autocomplete="off">' . csrf_field() . '<input type="hidden" name="action" value="save_test">'
@@ -187,16 +199,19 @@ echo '</select><small>' . e(ai_providers()[$provider !== '' ? $provider : 'anthr
     . '<input type="password" name="api_key" maxlength="300" autocomplete="new-password" spellcheck="false"' . ($hasKey ? '' : ' required') . '></label>';
 if ($listed !== null) {
     foreach (AI_ROLES as $r => $label) {
-        echo '<label>' . e($label) . ' model<small class="hint">' . e(AI_ROLE_HELP[$r]) . '</small><select name="model_' . e($r) . '">' . $opts($r) . '</select></label>';
+        echo '<label>' . e($label) . ' model<small class="hint">' . e(AI_ROLE_HELP[$r]) . '</small><select name="model_' . e($r) . '">' . $opts($r) . '</select>'
+            . '<small>' . e($roleNow($r)) . '</small></label>';
     }
 } else {
-    echo '<p class="muted span-all">Save and test the key: the newest suitable models are then picked and tested for you.</p>';
+    echo '<p class="muted span-all">Save and test the key: the cheapest models that still do the job are then picked and tested for you.</p>';
 }
-echo '</div><p class="muted">Save and test lists the provider\'s chat models with this key (newest first), moves to the newest models, '
+echo '</div><p class="muted">Save and test lists the provider\'s chat models with this key (newest first), picks the models for every Automatic role again, '
     . 'then sends each chosen model one short message ("Reply OK", at most 5 words back; a fraction of a cent). Nothing reaches the hotel until you send it below.</p>'
-    . '<p class="muted">Always the newest models: with no models chosen, the newest are picked (Primary and Fallback mid-size, Fast a small one); '
-    . 'a chosen model is moved to the newest of its family at every test, so an older version chosen here does not stay. '
-    . 'Big models (Opus, Fable, Pro, Argon) are never picked for chat, Gemini 4 is never used, and previews or special models are only used when chosen by hand.</p>'
+    . '<p class="muted">Automatic (the hotels\' own rule): at every test, of the models that are within reach of the best one on offer, the three cheapest are taken; '
+    . 'the cheapest becomes Fast, the strongest of the other two Primary, the next Fallback. Prices come from the hotels\' price list (US$ per million tokens in / out); '
+    . 'a model with no price there is not picked automatically. Big models (Opus, Fable, Pro, Ultra, or US$15 or more out) are marked "large, costly" and never picked automatically, '
+    . 'Gemini 4 is never used, and previews or special models are only used when chosen by hand. '
+    . 'A model you choose by hand stays as chosen; only if the provider stops offering it does that role go back to Automatic, and the page says so.</p>'
     . '<button type="submit">Save and test</button></form>';
 if ($cfg && $cfg['test_ok'] !== null) {
     echo '<h3>Last test</h3><p>' . ((int)$cfg['test_ok'] === 1 ? '<span class="pill pill-active">Passed</span>' : '<span class="pill pill-suspended">Not passed</span>')
