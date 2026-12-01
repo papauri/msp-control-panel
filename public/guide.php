@@ -6,8 +6,9 @@ $admin = auth_require($pdo);
 
 view_head('Guide');
 ?>
-<?= view_page_head('Licence panel guide', 'How to use this panel. Only signed-in admins can see this page. Invoices, quotations, payments, receipts, clients, free trials, plans, automations and reports: see the <a href="guide-sales.php">Sales and billing guide</a>.') ?>
+<?= view_page_head('Licence panel guide', 'How to use this panel, step by step. Only signed-in admins can see it.', '<a class="button secondary" href="guide-sales.php">Sales and billing guide</a>') ?>
 
+<section class="card">
 <h2>1. What this panel does</h2>
 <p>This panel keeps a record of each business that uses the hotel system (PMS). It records what each business pays for.</p>
 <p>Each business's system checks in with this panel by itself every hour. When you change a business here (status, payment, type or modules), the panel also nudges that business to check in straight away, so the change shows within seconds. The panel tells that system whether the business is Active, Grace, Read only or Suspended.</p>
@@ -16,8 +17,10 @@ view_head('Guide');
     <li>Data is never deleted.</li>
 </ul>
 
+</section>
+<section class="card">
 <h2>2. The four statuses</h2>
-<table>
+<div class="scroll"><table>
     <thead><tr><th scope="col">Status</th><th scope="col">What it means</th><th scope="col">What staff can do</th></tr></thead>
     <tbody>
         <tr>
@@ -41,10 +44,12 @@ view_head('Guide');
             <td>The staff admin area is locked. The guest website stays up and no data is deleted; paying (and recording it here) unlocks it.</td>
         </tr>
     </tbody>
-</table>
+</table></div>
 <p>The dates move the status step by step on their own: Active, then Grace, then Read only, then Suspended.</p>
 <p>An <strong>override</strong> is a status set by hand, with a reason. The dates are ignored while an override is set. See section 7.</p>
 
+</section>
+<section class="card">
 <h2>3. The dashboard columns</h2>
 <p>Open <strong>Businesses</strong> to see the list.</p>
 <ul>
@@ -58,6 +63,8 @@ view_head('Guide');
     <li><strong>PMS version</strong>: the version of the hotel system the business is running.</li>
 </ul>
 
+</section>
+<section class="card">
 <h2>4. Add a business</h2>
 <ol>
     <li>Click <strong>Add business</strong> in the top menu.</li>
@@ -75,6 +82,8 @@ view_head('Guide');
 <p class="muted">If the licence key is lost, make a new one for that business. The business page shows the last 4 characters of the current key so you can check it matches; the business's admin can also paste a new key on their own Licence page. The old key stops working as soon as the new one is made.</p>
 <p class="muted">If something goes wrong: "That short name is already used by another business." Choose a different short name.</p>
 
+</section>
+<section class="card">
 <h2>5. Business types and modules</h2>
 <p>There are seven business types, plus <strong>Custom</strong>:</p>
 <ul>
@@ -109,6 +118,8 @@ view_head('Guide');
 </ul>
 <p><strong>The ticks are what the business can use.</strong> A module left unticked is switched off in its system for every staff member, administrators included, within a minute of saving (or at its next check-in). Finance &amp; Payments always stays on: the accounts depend on it. The hotel can still switch a ticked module off for itself; it can never switch an unticked one on. The guest website is not affected.</p>
 
+</section>
+<section class="card">
 <h2>6. Record a payment</h2>
 <ol>
     <li>Open the business from the <strong>Businesses</strong> list.</li>
@@ -120,6 +131,8 @@ view_head('Guide');
 <p>The paid-until date moves forward by the number of months. It counts from today, or from the current paid-until date, whichever is later.</p>
 <p>The status changes back to Active once the new date is in the future.</p>
 
+</section>
+<section class="card">
 <h2>7. Override the status</h2>
 <p>Use an override for an agreed extension, or to suspend a business at once.</p>
 <ol>
@@ -134,6 +147,8 @@ view_head('Guide');
     <li>To go back to the dates, clear the override.</li>
 </ul>
 
+</section>
+<section class="card">
 <h2>8. Audit log</h2>
 <p>Open <strong>Audit log</strong> in the top menu. It lists every change and every sign-in, newest first.</p>
 <ul>
@@ -144,6 +159,8 @@ view_head('Guide');
 </ul>
 <p class="muted">Licence keys (API keys) are never stored in the audit log.</p>
 
+</section>
+<section class="card">
 <h2>9. Sign in</h2>
 <ol>
     <li>Type your <strong>email</strong> and <strong>password</strong>.</li>
@@ -156,6 +173,8 @@ view_head('Guide');
 <p><strong>First sign-in</strong> (you were just added, or an admin reset you): type your email and the temporary password you were given and leave the code empty. The next page shows a key to add to your authenticator app; type the code it shows and choose your own password. You have 15 minutes to finish. See section 15.</p>
 <p class="muted">If something goes wrong: wait 15 minutes, then sign in again. Forgot your password? Choose <strong>Forgot your password?</strong> on the sign-in page: you get an email with a link (it works once, for 30 minutes), choose a new password and type a 6-digit code. Lost your phone? Ask another admin to reset you on the <strong>Users</strong> page. If you are the only admin, see 12 F.</p>
 
+</section>
+<section class="card">
 <h2>10. Moving to a real domain</h2>
 <p>When a business moves its website to a new address, update the licence the same day.</p>
 <ol>
@@ -165,6 +184,8 @@ view_head('Guide');
 </ol>
 <p>Until the domain is changed, the licence will not work on the new address.</p>
 
+</section>
+<section class="card">
 <h2>11. Signing key</h2>
 <p>The panel signs every answer it gives a business, so a business cannot fake "Active". This needs a signing key, made once.</p>
 <ol>
@@ -176,6 +197,8 @@ view_head('Guide');
 <p>The key also protects your sign-in: the secret behind your 6-digit codes is stored encrypted with it. If the key file is lost, codes stop working until it is put back from the backup (12 B), or until you give yourself a new code (12 F).</p>
 <p>Until a key exists, every check-in is answered with "unavailable" and nothing changes at the businesses.</p>
 
+</section>
+<section class="card">
 <h2 id="emergency">12. If something goes wrong (no programmer needed)</h2>
 <p>Everything below is done in <strong>cPanel</strong> only. The same steps are in the file <strong>EMERGENCY.md</strong> in the panel's GitHub repository, so you can still read them if this panel does not open.</p>
 
@@ -244,6 +267,8 @@ view_head('Guide');
     <li>Forgot your password? Use <strong>Forgot your password?</strong> on the sign-in page (you need your phone for the 6-digit code). If that link is not there (email not set up) and you are the only admin: same Terminal, then <code>php scripts/reset-password.php you@example.com</code>. It asks for a new password; your 6-digit codes stay as they are.</li>
 </ol>
 
+</section>
+<section class="card">
 <h2 id="backups">13. Backups</h2>
 <p>Every business backs <strong>itself</strong> up, on its own server, with its own backup system (its <em>Backup management</em> page). This panel <strong>asks</strong> for those backups and shows what each business reports. Your clients' data never comes to this panel: only the date of the last backup, its size, whether it worked, and when someone last downloaded a copy.</p>
 <ol>
@@ -264,6 +289,8 @@ view_head('Guide');
 </ul>
 <p class="muted">Each business also has its own nightly backup. It is most reliable with its own cron job; see that system's backup guide.</p>
 
+</section>
+<section class="card">
 <h2 id="move-database">14. Moving this panel to another database</h2>
 <p>The panel's tables (all named <code>cp_...</code>) live in the panel's own database, <code>p601229_msp_control_panel</code> (since 1 December 2026; before that they sat in the Liwonde Sun database). Moving them to another database takes about 10 minutes and nothing else changes. The complete checklist for moving to another database <strong>and</strong> web address (including the email settings and the check script <code>php scripts/move-check.php</code>) is the file <strong>MOVING.md</strong> in the panel folder.</p>
 <ol>
@@ -276,6 +303,8 @@ view_head('Guide');
 </ol>
 <p><strong>Moving the panel to another server or domain too?</strong> Bring the whole <em>msp-control-panel</em> folder, including <em>keys/licence-private.pem</em> and <em>.env</em> (download them from the old server first). Without the signing key, the businesses would not trust the panel and your 6-digit codes would not work. Then follow 12 E for the new address.</p>
 
+</section>
+<section class="card">
 <h2 id="users">15. Users and passwords</h2>
 <p>Everyone on the <strong>Users</strong> page can do everything in this panel. Each person signs in with their own email, password and 6-digit code.</p>
 <h3>Add a user</h3>
@@ -292,6 +321,8 @@ view_head('Guide');
 </ul>
 <p class="muted">Every add, reset and removal needs your own password and a new code, and is written in the audit log. A forgotten password can also be reset by the person themselves with <strong>Forgot your password?</strong> on the sign-in page; it still needs their 6-digit code, so a lost phone always needs a reset here (or 12 F).</p>
 
+</section>
+<section class="card">
 <h2 id="hms-staff">16. Staff in a business's system (HMS)</h2>
 <p>From a business page, <strong>Manage HMS staff</strong> shows who can sign in to that business's system, and lets you:</p>
 <ul>
@@ -306,7 +337,9 @@ view_head('Guide');
 <p><strong>Super Admin.</strong> A hotel can have a super admin: its top administrator, who can switch permissions off for the other administrators. The staff list marks them <strong>Super Admin</strong>. Nothing about a super admin can be changed from here (not deactivate, reactivate, role, permissions or invitation): only another super admin can, on the hotel's Users page. An administrator whose super admin switched some permissions off is marked <strong>Limited</strong>, and their page lists what is off. You can still deactivate, reactivate or invite them, but only a super admin can change their role. No administrator's permissions are set from here.</p>
 <p class="muted">What the system sends here: each person's name, username, email, role, whether they are active, their last sign-in, their permission changes and whether they are the super admin. Never a password, and nothing about guests, bookings or money.</p>
 
-<h2 id="assistant">16b. The Assistant (AI) for a business</h2>
+</section>
+<section class="card">
+<h2 id="assistant">16b. The Assistant for a business</h2>
 <p>The Assistant comes as a package with the system. From a business page, <strong>Manage the Assistant</strong> lets you:</p>
 <ul>
     <li><strong>Start or stop the add-on.</strong> This is the "Assistant (add-on)" module in the business's licence. Stop it and the hotel switches the Assistant off at its next check-in (its chats and settings are kept).</li>
@@ -319,6 +352,8 @@ view_head('Guide');
 <p><strong>The hotel's administrators can still change it</strong> in their own Assistant Settings (another key, other models, switch it off). Nothing here changes it back unless you send a set-up again. <strong>At the hotel now</strong> shows what the hotel really uses, this month's usage, and a list of anything that differs from what you sent.</p>
 <p class="muted">The key is stored sealed on the panel (only its last 4 characters show) and is wiped from the sent set-up as soon as the hotel has answered. It is never shown, emailed or written to the audit log. What the hotel sends back: whether the Assistant is on, the provider, the key's last 4 characters, the models, the monthly aim and this month's questions, tokens and estimated cost. Never the key, and nothing about guests, bookings or money.</p>
 
+</section>
+<section class="card">
 <h2 id="maintenance">16c. Maintenance windows</h2>
 <p>Take a business's system offline for planned work (updates, a server move) with a notice to its staff ahead of time. <strong>Maintenance</strong> in the menu:</p>
 <ol>
@@ -332,6 +367,8 @@ view_head('Guide');
 <p><strong>Email the administrators</strong>: <strong>Email admins</strong> next to a window (upcoming, running, or ended in the last 7 days) opens a short form. It lists the business's active staff that have an email in their own system: its administrators are ticked, anyone else can be ticked too (at most 50). Someone this draft already reached about this window shows <strong>Sent</strong> and is not ticked, so a second send goes only to those it missed. The words in braces, such as {hotel}, are filled in when it is sent. Pick a draft (<strong>Advance notice</strong>, <strong>Reminder</strong>, <strong>Starting now</strong>, <strong>Times changed / extended</strong>, <strong>Back online</strong>, <strong>Problem during the work</strong>), change the words if you like and press <strong>Send</strong>: each person gets their own branded email, and the page says how many went and why any failed. The <strong>Emailed</strong> column shows the last send and how many emails went. You can also tick <strong>Email the business's administrators now</strong> when you schedule (Advance notice) or go offline now (Starting now). Edit the drafts under <strong>Email drafts</strong> at the bottom of the page; <strong>Revert to the built-in draft</strong> puts the original words back. If a business has no staff list yet, or no administrator with an email, the page says so: ask them to open their Licence page, or to add an email to their admin account. Sending the same draft about the same window twice within a minute needs <strong>Send it again</strong> ticked.</p>
 <p class="muted">A business keeps its own "maintenance mode" switch for its website; the panel never changes it. The panel's own check-ins and nudges are never blocked, so End now always lands. Every schedule, end, cancel and message change is in the audit log.</p>
 
+</section>
+<section class="card">
 <h2 id="data-protection">17. Data protection</h2>
 <p>What the panel does to keep your clients' data safe:</p>
 <ul>
@@ -348,6 +385,8 @@ view_head('Guide');
     <li>Make sure each business keeps an <strong>off-site copy</strong> (Backups page, last column), stored encrypted, and that only named people can open it.</li>
 </ul>
 
+</section>
+<section class="card">
 <h2 id="deployments">18. Deployments (Update from Remote)</h2>
 <p>The <strong>Deployments</strong> page lists every commit pushed to GitHub for each live copy (this panel, and each business's site), with its message, who wrote it and when, marks the one that is <strong>Live</strong>, and says how many commits the live copy is behind. <strong>Update from Remote</strong> does the same as the button in cPanel &gt; Git Version Control: the server pulls the branch from GitHub. The panel only pulls. It never pushes code to GitHub.</p>
 <p><strong>No cPanel password or token is kept here.</strong> The button (one click; written to the audit log) only records the request. A cron job on that server picks it up, runs the pull and reports back: <em>Requested</em>, then <em>Picked up</em>, then <em>Done</em> or <em>Failed</em> with the server's own message. A request not picked up in 30 minutes shows "is the cron job set up?"; one not picked up in 24 hours lapses and is never run late. A pull fails when files were changed on the server itself (the pull only moves forward cleanly); the message is git's own.</p>
@@ -363,5 +402,6 @@ view_head('Guide');
 <p><strong>3. The cron job for this panel</strong>: cPanel &gt; Cron Jobs &gt; every minute (* * * * *) for the quickest update, or every 5 minutes (*/5), one line. Replace USER with the cPanel account name and the folder with this panel's repository path (cPanel &gt; Git Version Control shows it):</p>
 <pre>cd /home/USER/msp-control-panel &amp;&amp; /usr/local/bin/php scripts/deploy-check.php --want &amp;&amp; { GIT_TERMINAL_PROMPT=0 /usr/bin/git pull --ff-only origin main; echo "exit=$?"; } &gt; storage/deploy-last.json 2&gt;&amp;1; /usr/local/bin/php scripts/deploy-check.php --report storage/deploy-last.json</pre>
 <p class="muted">The first part says whether a request is waiting; only then does git pull from GitHub (forward only; always name the branch already checked out, here main). The output and its exit code go into the result file. cPanel's own uapi command is not used: on this host cron runs in a restricted area where it cannot start. If cron's <code>php</code> is not the command-line one, use the full path your host gives, e.g. <code>/usr/local/bin/php</code>. The last part always runs: it records the result and the live commit. The businesses' sites get their own cron line when their side is added (they hear about a request in their signed licence answer and report back at their next check-in); until then their requests stay <em>Requested</em> and lapse.</p>
+</section>
 <?php
 view_foot();

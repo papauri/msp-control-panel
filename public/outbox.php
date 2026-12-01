@@ -63,9 +63,8 @@ $statusPill = static function (array $o): string {
 };
 
 view_head('Outbox');
-echo view_page_head('Outbox', 'Emails the automations prepared. Those set to "ask me first" wait here until you send or skip them; '
-    . 'automatic ones that failed wait here to be retried. Nothing here is ever sent twice. '
-    . '<a href="automations.php">Automations</a> sets what is automatic.');
+echo view_page_head('Outbox', 'Emails the automations prepared, waiting for you to send or skip them. Nothing here is ever sent twice.',
+    '<a class="button secondary" href="automations.php">Automations</a>');
 view_flash();
 echo '<nav class="tabs"><a href="outbox.php"' . ($tab === 'waiting' ? ' class="active"' : '') . '>Waiting (' . (int)($counts['pending'] + $counts['failed']) . ')</a>'
     . '<a href="outbox.php?tab=history"' . ($tab === 'history' ? ' class="active"' : '') . '>History</a></nav>';
@@ -73,7 +72,7 @@ echo '<nav class="tabs"><a href="outbox.php"' . ($tab === 'waiting' ? ' class="a
 if ($tab === 'waiting') {
     $rows = outbox_list($pdo, ['pending', 'failed'], 50, true);
     if (!$rows) {
-        echo '<section class="card"><p class="muted">Nothing is waiting. Every automated email has been sent or skipped.</p></section>';
+        echo '<p class="empty">Nothing is waiting. Every automated email has been sent or skipped.</p>';
     }
     foreach ($rows as $o) {
         $p = outbox_preview($pdo, $o);
@@ -115,11 +114,11 @@ if ($tab === 'waiting') {
     }
 } else {
     $rows = outbox_list($pdo, ['sent', 'skipped', 'failed'], 200);
-    echo '<section class="card">';
     if (!$rows) {
-        echo '<p class="muted">No automated emails yet.</p>';
+        echo '<p class="empty">No automated emails yet.</p>';
     } else {
-        echo '<div class="scroll"><table><thead><tr>' . view_th('Prepared', 'When the automation prepared it.') . view_th('Email', 'What kind of email.')
+        echo '<section class="card"><h2>History</h2><p class="muted">The last 200 automated emails, newest first.</p>';
+        echo '<div class="scroll"><table data-paginate><thead><tr>' . view_th('Prepared', 'When the automation prepared it.') . view_th('Email', 'What kind of email.')
             . view_th('Client', 'Who it is for.') . view_th('Why', 'What triggered it.') . view_th('Status', 'Sent, skipped or failed.')
             . view_th('Decided', 'When it was sent or skipped, and how.') . '</tr></thead><tbody>';
         foreach ($rows as $o) {
@@ -132,8 +131,7 @@ if ($tab === 'waiting') {
                 . '<td data-label="Status">' . $statusPill($o) . '</td>'
                 . '<td data-label="Decided" class="nw">' . $how . '</td></tr>';
         }
-        echo '</tbody></table></div>';
+        echo '</tbody></table></div></section>';
     }
-    echo '</section>';
 }
 view_foot();

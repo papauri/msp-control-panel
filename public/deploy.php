@@ -122,7 +122,7 @@ $short = static fn(string $sha): string => $sha !== '' ? substr($sha, 0, 7) : ''
 $when = static fn(int $ts): string => $ts > 0 ? e(date('Y-m-d H:i', $ts)) : view_empty();
 $pillBehind = ['up_to_date' => 'active', 'behind' => 'grace', 'not_found' => 'read_only', 'unknown' => 'grace'];
 $pillReq = ['none' => '', 'requested' => 'grace', 'picked_up' => 'grace', 'waiting' => 'read_only', 'lapsed' => 'suspended', 'done' => 'active', 'failed' => 'suspended'];
-$fact = static fn(string $name, string $help, string $html): string => '<div title="' . e($help) . '"><dt>' . e($name) . ' <span class="muted">(?)</span></dt><dd>' . $html . '</dd></div>';
+$fact = static fn(string $name, string $help, string $html): string => view_fact($name, $html, $help);
 $reqHtml = static function (array $v) use ($pillReq): string {
     $r = $v['req'];
     if ($r['state'] === 'none') {
@@ -136,18 +136,20 @@ $reqHtml = static function (array $v) use ($pillReq): string {
 };
 
 view_head('Deployments');
-echo view_page_head('Deployments');
+echo view_page_head('Deployments', 'Which commit each live copy runs, and a button to update it from GitHub.');
 view_flash();
 ?>
 <div class="card">
+    <h2>How it works</h2>
     <p>Each live copy below is a cPanel <strong>Git Version Control</strong> clone of a GitHub repository. This page lists the commits pushed to its branch, shows which one is live, and lets you ask that server to run <strong>Update from Remote</strong> (one click; written to the audit log).</p>
     <p class="muted">No cPanel password or token is kept here. Pressing the button only records the request: a cron job on that server picks it up within minutes, pulls the branch from GitHub and reports back. Nothing is ever pushed to GitHub from here. Setting up: <a href="guide.php#deployments">Guide, section 18</a>.</p>
     <?php if (!$hasBox): ?><p class="flash flash-error">This panel has no signing key, so the GitHub token cannot be saved (Signing key page).</p><?php endif; ?>
 </div>
 
 <?php if ($targets): ?>
+<section class="card">
 <h2>Live copies</h2>
-<div class="scroll"><table class="list"><thead><tr>
+<div class="scroll"><table class="list" data-paginate><thead><tr>
     <?= view_th('Live copy', 'This panel itself, or a business\'s site.', 'Panel or business') ?>
     <?= view_th('Repository', 'The GitHub repository and branch this copy follows.', 'GitHub, branch') ?>
     <?= view_th('Live commit', 'The commit checked out on that server. This panel reads its own now; a business reports it at each check-in.', 'On the server') ?>
@@ -169,7 +171,8 @@ view_flash();
     </tr>
 <?php endforeach; ?>
 </tbody></table></div>
-<p><a href="deploy.php?add=1#target-form">Add a live copy</a></p>
+<p class="bill-actions"><a class="button secondary" href="deploy.php?add=1#target-form">Add a live copy</a></p>
+</section>
 <?php endif; ?>
 
 <?php if ($selId > 0):
@@ -186,7 +189,8 @@ view_flash();
     $rows = $per > 0 ? array_slice($commits, ($page - 1) * $per, $per) : $commits;
     $link = static fn(int $p, string $pk): string => 'deploy.php?id=' . $selId . '&per=' . $pk . '&page=' . $p . '#commits';
 ?>
-<h2 id="commits" class="spaced"><?= e($t['name']) ?>: commits on <?= e($t['github_repo']) ?> (<?= e($t['branch']) ?>)</h2>
+<section class="card">
+<h2 id="commits"><?= e($t['name']) ?>: commits on <?= e($t['github_repo']) ?> (<?= e($t['branch']) ?>)</h2>
 <?php if (count($targets) > 1): ?>
 <div class="tabs"><?php foreach ($targets as $o): ?><a href="deploy.php?id=<?= (int)$o['id'] ?>#commits"<?= (int)$o['id'] === $selId ? ' class="active"' : '' ?>><?= e($o['name']) ?></a><?php endforeach; ?></div>
 <?php endif; ?>
@@ -217,7 +221,7 @@ view_flash();
 <?php if (!$v['gh']['ok']): ?>
     <p class="flash flash-error"><?= e($v['gh']['error']) ?></p>
 <?php elseif (!$commits): ?>
-    <p class="muted">No commits on this branch.</p>
+    <p class="empty">No commits on this branch.</p>
 <?php else: ?>
 <form method="get" action="deploy.php" class="bill-filter">
     <input type="hidden" name="id" value="<?= (int)$selId ?>">
@@ -250,12 +254,13 @@ view_flash();
     <?php if ($page < $pages): ?><a href="<?= e($link($page + 1, $perKey)) ?>">Older &rarr;</a><?php endif; ?></p>
 <?php endif; ?>
 <?php endif; ?>
+</section>
 <?php endif; ?>
 
 <?php if ($showForm):
     $f = $editRow ?? ['name' => '', 'tenant_id' => null, 'github_repo' => '', 'branch' => 'main']; ?>
-<h2 id="target-form" class="spaced"><?= $editRow ? 'Edit ' . e($editRow['name']) : 'Add a live copy' ?></h2>
 <form method="post" action="deploy.php" class="card" autocomplete="off">
+    <h2 id="target-form"><?= $editRow ? 'Edit ' . e($editRow['name']) : 'Add a live copy' ?></h2>
     <?= csrf_field() ?><input type="hidden" name="action" value="save_target"><input type="hidden" name="id" value="<?= $editRow ? (int)$editRow['id'] : 0 ?>">
     <div class="bill-grid">
         <label>Name <small class="hint">How it shows here, e.g. "Licence panel".</small><input type="text" name="name" required maxlength="80" value="<?= e($f['name']) ?>"></label>
@@ -271,8 +276,8 @@ view_flash();
 </form>
 <?php endif; ?>
 
-<h2 id="github" class="spaced">GitHub access</h2>
 <form method="post" action="deploy.php" class="card" autocomplete="off">
+    <h2 id="github">GitHub access</h2>
     <?= csrf_field() ?><input type="hidden" name="action" value="save_github">
     <p class="muted">One read-only token for all repositories: a GitHub <strong>fine-grained</strong> token limited to these repositories, with <strong>Contents: Read</strong> and <strong>Metadata: Read</strong> only. It is used to list commits and nothing else.</p>
     <label>GitHub token <small class="hint"><?= !empty($settings['github_token_hint']) ? 'Saved: ' . e($settings['github_token_hint']) . ($ghToken === null ? ' (cannot be opened: paste it again)' : '') . '. Paste a new one to replace it.' : 'Not saved yet.' ?></small>

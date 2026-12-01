@@ -421,7 +421,7 @@ $tenant = $id > 0 ? tenant_find($pdo, $id) : null;
 if ($id > 0 && !$tenant) {
     http_response_code(404);
     view_head('Not found');
-    echo '<p>Business not found. <a href="index.php">Back to businesses</a></p>';
+    echo '<p class="empty">Business not found. <a href="index.php">Back to businesses</a></p>';
     view_foot();
     exit;
 }

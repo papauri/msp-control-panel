@@ -74,10 +74,11 @@ $recentList = static function (array $rows): string {
 };
 
 view_head('Automations');
-echo view_page_head('Automations', 'Emails the panel prepares by itself. For each one choose <strong>Off</strong>, <strong>Ask me first</strong> (it waits in the '
-    . '<a href="outbox.php">Outbox</a> for one click) or <strong>Send automatically</strong>. Nothing is ever sent twice for the same payment, '
-    . 'invoice or reminder day. While MAIL_TEST_TO is set in .env every email goes only to that address.');
+echo view_page_head('Automations', 'Emails the panel prepares by itself. For each one choose Off, Ask me first, or Send automatically.',
+    '<a class="button secondary" href="outbox.php">Outbox</a>');
 view_flash();
+echo '<p class="muted">Ask me first: it waits in the <a href="outbox.php">Outbox</a> for one click. Nothing is ever sent twice for the same payment, '
+    . 'invoice or reminder day. While MAIL_TEST_TO is set in .env every email goes only to that address.</p>';
 if ($counts['pending'] + $counts['failed'] > 0) {
     echo '<p class="flash flash-info"><a href="outbox.php">' . (int)($counts['pending'] + $counts['failed']) . ' email(s) waiting in the Outbox.</a></p>';
 }
@@ -99,7 +100,7 @@ echo '<section class="card au-auto"><div class="au-row"><div class="au-desc"><h2
     . (is_file(__DIR__ . '/recurring.php') ? ': <a href="recurring.php">Recurring invoices</a>' : '') . '.</p></div>'
     . '<p class="au-mode muted">Set per schedule</p></div>'
     . '<details><summary>Last 10 sent</summary>' . $recentList(automation_recent($pdo, 'recurring_invoice', 10)) . '</details></section>';
-echo '<p><button type="submit">Save automations</button></p></form>';
+echo '<div class="bill-submit"><button type="submit">Save automations</button></div></form>';
 
 echo '<section class="card"><h2>Daily job</h2>'
     . '<p class="muted">Runs once a day from cron (scripts/billing-daily.php): recurring invoices first, then the reminders due today, then the free-trial emails (ending soon, ended). '

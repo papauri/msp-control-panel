@@ -60,16 +60,17 @@ $profitCell = static function (array $r, string $cur) use ($money): string {
         ? ' <span class="tag rep-partial" title="' . (int)$r['lines_without_cost'] . ' line(s) have no cost price and are left out of the profit.">partial</span>' : '');
 };
 $head = static function (string $title, string $exportKey, string $help) use ($q): void {
-    echo '<div class="rep-head"><h2>' . e($title) . '</h2>'
+    echo '<section class="card"><div class="rep-head"><h2>' . e($title) . '</h2>'
         . '<a class="button secondary" href="' . $q(['export' => $exportKey]) . '">Export to Excel</a></div>'
         . '<p class="muted rep-help">' . e($help) . '</p>';
 };
 
 view_head('Reports');
-echo view_page_head('Reports');
+echo view_page_head('Reports', 'What was invoiced, collected and is still owed, for the period you pick. Every table can be exported to Excel.');
 view_flash();
 ?>
 <section class="card">
+    <h2>Period</h2>
     <form method="get" action="reports.php" class="rep-period">
         <label>Period
             <select name="period">
@@ -97,34 +98,34 @@ if (!$cards) {
 echo '<div class="rep-cards">';
 foreach ($cards as $cur => $c) {
     echo '<section class="card rep-card"><h2>' . e($cur) . '</h2><dl class="rep-figs">'
-        . '<div><dt title="Total of the sent and paid invoices dated in this period. Drafts and void invoices never count.">Invoiced</dt><dd>' . $money($c['invoiced'], $cur)
+        . '<div><dt>Invoiced' . view_q('Total of the sent and paid invoices dated in this period. Drafts and void invoices never count.') . '</dt><dd>' . $money($c['invoiced'], $cur)
         . ' <small class="muted">' . (int)$c['invoices'] . ' invoice' . ((int)$c['invoices'] === 1 ? '' : 's') . '</small></dd></div>'
-        . '<div><dt title="Every payment recorded in this period: against invoices, and licence payments on a business page.">Collected</dt><dd>' . $money($c['collected'], $cur) . '</dd></div>'
-        . '<div><dt title="Still to be paid on all sent invoices, today (whatever their date).">Outstanding today</dt><dd>' . $money($c['outstanding'], $cur) . '</dd></div>'
-        . '<div><dt title="Part of the outstanding amount that is past its due date.">Overdue today</dt><dd' . ($c['overdue'] > reports_tol() ? ' class="bill-overdue"' : '') . '>' . $money($c['overdue'], $cur) . '</dd></div>'
-        . '<div><dt title="Line totals minus quantity x cost price, on the lines of this period\'s invoices that have a cost price. Before any discount and tax.">Profit</dt><dd>' . $profitCell($c, $cur) . '</dd></div>'
+        . '<div><dt>Collected' . view_q('Every payment recorded in this period: against invoices, and licence payments on a business page.') . '</dt><dd>' . $money($c['collected'], $cur) . '</dd></div>'
+        . '<div><dt>Outstanding today' . view_q('Still to be paid on all sent invoices, today (whatever their date).') . '</dt><dd>' . $money($c['outstanding'], $cur) . '</dd></div>'
+        . '<div><dt>Overdue today' . view_q('Part of the outstanding amount that is past its due date.') . '</dt><dd' . ($c['overdue'] > reports_tol() ? ' class="bill-overdue"' : '') . '>' . $money($c['overdue'], $cur) . '</dd></div>'
+        . '<div><dt>Profit' . view_q('Line totals minus quantity x cost price, on the lines of this period\'s invoices that have a cost price. Before any discount and tax.') . '</dt><dd>' . $profitCell($c, $cur) . '</dd></div>'
         . '</dl></section>';
 }
-echo '</div>';
 
 // Free trials (Part 3): started / converted / lost in the period, conversion rate.
 $tr = $data['trials'] ?? null;
 if (is_array($tr)) {
     echo '<section class="card rep-card"><h2>Free trials</h2><dl class="rep-figs">'
-        . '<div><dt title="Free trials started in this period.">Started</dt><dd>' . (int)$tr['started'] . '</dd></div>'
-        . '<div><dt title="Trials converted to a paid plan in this period.">Converted</dt><dd>' . (int)$tr['converted'] . '</dd></div>'
-        . '<div><dt title="Trials whose last day fell in this period (and has passed) without converting.">Lost</dt><dd>' . (int)$tr['lost'] . '</dd></div>'
-        . '<div><dt title="Converted divided by converted plus lost, in this period.">Conversion rate</dt><dd>' . ($tr['rate'] === null ? view_empty() : e(number_format((float)$tr['rate'], 1)) . '%') . '</dd></div>'
-        . '<div><dt title="Businesses on a free trial today (not ended, not converted).">On a trial today</dt><dd>' . (int)$tr['active'] . '</dd></div>'
+        . '<div><dt>Started' . view_q('Free trials started in this period.') . '</dt><dd>' . (int)$tr['started'] . '</dd></div>'
+        . '<div><dt>Converted' . view_q('Trials converted to a paid plan in this period.') . '</dt><dd>' . (int)$tr['converted'] . '</dd></div>'
+        . '<div><dt>Lost' . view_q('Trials whose last day fell in this period (and has passed) without converting.') . '</dt><dd>' . (int)$tr['lost'] . '</dd></div>'
+        . '<div><dt>Conversion rate' . view_q('Converted divided by converted plus lost, in this period.') . '</dt><dd>' . ($tr['rate'] === null ? view_empty() : e(number_format((float)$tr['rate'], 1)) . '%') . '</dd></div>'
+        . '<div><dt>On a trial today' . view_q('Businesses on a free trial today (not ended, not converted).') . '</dt><dd>' . (int)$tr['active'] . '</dd></div>'
         . '</dl></section>';
 }
+echo '</div>';
 
 // Aged debt
 $head('Aged debt', 'aged', 'What each client owes today on sent invoices, by how long it is past the due date. "Current" is not yet due.');
 if (!$data['aged']) {
     echo '<p class="muted">Nobody owes anything on sent invoices.</p>';
 } else {
-    echo '<div class="scroll"><table class="list rep-table"><thead><tr>' . view_th('Client', 'Who owes it.') . view_th('Currency', 'Amounts in this currency only.', 'Cur.');
+    echo '<div class="scroll"><table class="list rep-table" data-paginate><thead><tr>' . view_th('Client', 'Who owes it.') . view_th('Currency', 'Amounts in this currency only.', 'Cur.');
     foreach (REPORTS_BUCKETS as $b => $label) {
         echo view_th($label, $b === 'current' ? 'Not yet past the due date.' : 'Days past the due date.', $b === 'current' ? 'Not yet due' : 'Past due');
     }
@@ -149,12 +150,14 @@ if (!$data['aged']) {
     echo '</tfoot></table></div>';
 }
 
+echo '</section>';
+
 // Sales by month
 $head('Sales by month', 'months', 'Sent and paid invoices by the month they are dated, money collected that month, and profit where cost prices are known.');
 if (!$data['months']) {
     echo '<p class="muted">No invoices or payments in this period.</p>';
 } else {
-    echo '<div class="scroll"><table class="list rep-table"><thead><tr>' . view_th('Month', 'Calendar month.') . view_th('Currency', 'Amounts in this currency only.', 'Cur.')
+    echo '<div class="scroll"><table class="list rep-table" data-paginate><thead><tr>' . view_th('Month', 'Calendar month.') . view_th('Currency', 'Amounts in this currency only.', 'Cur.')
         . view_th('Invoices', 'How many invoices.', 'Count') . view_th('Invoiced', 'Total of those invoices.') . view_th('Collected', 'Payments recorded that month (invoices and licence payments).')
         . view_th('Profit', 'Where cost prices are known.', 'Where known') . '</tr></thead><tbody>';
     foreach ($data['months'] as $r) {
@@ -168,12 +171,14 @@ if (!$data['months']) {
     echo '</tbody></table></div>';
 }
 
+echo '</section>';
+
 // Sales by client
 $head('Sales by client', 'by_client', 'Sent and paid invoices dated in this period per client, what is still owed on them, and what each client paid in the period.');
 if (!$data['by_client']) {
     echo '<p class="muted">No invoices or payments in this period.</p>';
 } else {
-    echo '<div class="scroll"><table class="list rep-table"><thead><tr>' . view_th('Client', 'Company or person.') . view_th('Currency', 'Amounts in this currency only.', 'Cur.')
+    echo '<div class="scroll"><table class="list rep-table" data-paginate><thead><tr>' . view_th('Client', 'Company or person.') . view_th('Currency', 'Amounts in this currency only.', 'Cur.')
         . view_th('Invoices', 'How many invoices.', 'Count') . view_th('Invoiced', 'Total of those invoices.') . view_th('Still owed', 'Left to pay on those invoices.', 'On these invoices')
         . view_th('Collected', 'Payments recorded in the period (invoices and licence payments).', 'In the period') . '</tr></thead><tbody>';
     foreach ($data['by_client'] as $r) {
@@ -186,9 +191,11 @@ if (!$data['by_client']) {
     echo '</tbody></table></div>';
 }
 
+echo '</section>';
+
 // Sales by category and by product
 $productTable = static function (array $rows, bool $byItem) use ($money, $qty, $profitCell): void {
-    echo '<div class="scroll"><table class="list rep-table"><thead><tr>' . view_th('Currency', 'Amounts in this currency only.', 'Cur.')
+    echo '<div class="scroll"><table class="list rep-table" data-paginate><thead><tr>' . view_th('Currency', 'Amounts in this currency only.', 'Cur.')
         . view_th('Category', 'From the saved item; lines typed by hand are "Not a saved item".', 'Of the saved item');
     if ($byItem) {
         echo view_th('Item', 'Saved item, or the line text.') . view_th('Qty', 'Quantity sold.', 'Sold');
@@ -215,6 +222,7 @@ if (!$data['categories']) {
 } else {
     $productTable($data['categories'], false);
 }
+echo '</section>';
 $head('Sales by product', 'products', 'The same lines by product (saved item, or the line text when typed by hand).');
 if (!$data['products']) {
     echo '<p class="muted">No invoice lines in this period.</p>';
@@ -225,13 +233,15 @@ if (!$data['products']) {
     }
 }
 
+echo '</section>';
+
 // Payments
 $head('Payments', 'payments', 'Every payment recorded in this period: against invoices, and licence payments recorded on a business page (no invoice).');
 if (!$data['payments']) {
     echo '<p class="muted">No payments in this period.</p>';
 } else {
     $shown = array_slice(array_reverse($data['payments']), 0, 300);
-    echo '<div class="scroll"><table class="list rep-table"><thead><tr>' . view_th('Date', 'When it was recorded.') . view_th('Invoice', 'Invoice it was paid against, or Licence payment when recorded on a business page. A refund (money given back) is a minus amount; void payments are left out.')
+    echo '<div class="scroll"><table class="list rep-table" data-paginate><thead><tr>' . view_th('Date', 'When it was recorded.') . view_th('Invoice', 'Invoice it was paid against, or Licence payment when recorded on a business page. A refund (money given back) is a minus amount; void payments are left out.')
         . view_th('Client', 'Who paid.') . view_th('Amount', 'Amount paid.') . view_th('Method', 'How it was paid.') . view_th('Reference', 'Bank or receipt reference.') . '</tr></thead><tbody>';
     foreach ($shown as $p) {
         echo '<tr><td data-label="Date" class="nw">' . e(billing_date((string)$p['created_at'])) . '</td>'
@@ -247,8 +257,10 @@ if (!$data['payments']) {
     }
 }
 
+echo '</section>';
+
 // Exports with no table on this page
-echo '<h2>More exports</h2><section class="card"><p class="muted rep-help">The records themselves, for your own spreadsheets. Invoices and invoice lines are the sent and paid ones dated in this period; quotations are every quotation dated in it; clients is the full list.</p><p class="rep-actions">';
+echo '<section class="card"><h2>More exports</h2><p class="muted rep-help">The records themselves, for your own spreadsheets. Invoices and invoice lines are the sent and paid ones dated in this period; quotations are every quotation dated in it; clients is the full list.</p><p class="rep-actions">';
 foreach (['invoices', 'lines', 'quotes', 'clients'] as $k) {
     echo '<a class="button secondary" href="' . $q(['export' => $k]) . '">' . e($exports[$k]) . '</a>';
 }

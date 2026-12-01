@@ -21,12 +21,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 view_head('My account');
-echo view_page_head('My account');
+echo view_page_head('My account', 'Your own sign-in: change your password here.');
 view_flash();
 ?>
 <div class="card">
-    <p>Signed in as <strong><?= e($admin['email']) ?></strong>.</p>
     <h2>Change my password</h2>
+    <p class="muted">Signed in as <strong><?= e($admin['email']) ?></strong>. You need your current password and a new 6-digit code.</p>
     <form method="post" action="account.php" autocomplete="off">
         <?= csrf_field() ?>
         <label>Current password <input type="password" name="my_password" required maxlength="1024" autocomplete="current-password"></label>

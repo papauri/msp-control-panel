@@ -29,6 +29,9 @@ function audit_pretty(?string $json): string
 
 view_head('Audit log');
 echo view_page_head('Audit log', 'Every change and sign-in, newest first.');
+if (!$rows) {
+    echo '<p class="empty">' . ($page > 1 ? 'No older entries.' : 'Nothing recorded yet.') . '</p>';
+} else {
 echo '<div class="scroll"><table><thead><tr>'
     . view_th('When', 'Date and time of the action.', 'Date and time')
     . view_th('Who', 'The admin who did it. A dash means a failed sign-in by an unknown email.', 'Admin who did it')
@@ -56,12 +59,17 @@ foreach ($rows as $r) {
     }
     echo '</td><td data-label="IP" class="nw">' . (($r['ip'] ?? '') !== '' ? e($r['ip']) : view_empty()) . '</td></tr>';
 }
-echo '</tbody></table></div><p class="pager">';
-if ($page > 1) {
-    echo '<a href="audit.php?page=' . ($page - 1) . '">Newer</a> ';
+echo '</tbody></table></div>';
 }
-if (count($rows) === $perPage) {
-    echo '<a href="audit.php?page=' . ($page + 1) . '">Older</a>';
+if ($page > 1 || count($rows) === $perPage) {
+    echo '<p class="pager">';
+    if ($page > 1) {
+        echo '<a href="audit.php?page=' . ($page - 1) . '">Newer</a> ';
+    }
+    echo '<span class="muted">Page ' . (int)$page . ', ' . (int)$perPage . ' entries a page</span>';
+    if (count($rows) === $perPage) {
+        echo ' <a href="audit.php?page=' . ($page + 1) . '">Older</a>';
+    }
+    echo '</p>';
 }
-echo '</p>';
 view_foot();

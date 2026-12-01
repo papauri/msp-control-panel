@@ -118,11 +118,11 @@ $dots = "\u{2022}\u{2022}\u{2022}\u{2022}";
 $deployProblem = ai_deploy_problem($cfg, $hasKey ? 'x' : null, ai_current_hash($cfg), false, $licensed, time());
 
 view_head('Assistant: ' . $tenant['name']);
-echo view_page_head('Assistant (AI): ' . e($tenant['name']), 'Set up this business\'s Assistant here: its AI provider key and models. The panel tests them first; only a set-up that passed '
-    . 'can be sent. The hotel tests the key again itself before it changes anything. Its own administrators may change the Assistant afterwards '
-    . '(Assistant Settings in the HMS); nothing here overwrites that until you send again.',
+echo view_page_head('Assistant: ' . e($tenant['name']), 'Set up this business\'s Assistant here: the provider key and the models it uses.',
     '<a class="button secondary" href="tenant.php?id=' . $tid . '">&larr; Back to the business</a>');
 view_flash();
+echo '<p class="muted">The panel tests a set-up first; only one that passed can be sent. The hotel tests the key again itself before it changes anything. '
+    . 'Its own administrators may change the Assistant afterwards (Assistant Settings in the HMS); nothing here overwrites that until you send again.</p>';
 
 // ---- Subscription
 $plan = null;
@@ -134,14 +134,14 @@ foreach ($plans as $p) {
 $usage = $state['usage'] ?? null;
 $aim = (float)($cfg['monthly_budget_usd'] ?? 5);
 echo '<section class="card" id="subscription"><h2>Subscription</h2><dl class="facts">'
-    . view_fact('Assistant add-on', $licensed ? '<span class="pill pill-active">In the licence</span>' : '<span class="pill pill-suspended">Not in the licence</span>')
-    . view_fact('Plan', $plan ? e($plan['item']) . ' <span class="muted">(' . e(billing_money((float)$plan['unit_price'], (string)$plan['currency'])) . ($plan['unit'] ? ' a ' . e($plan['unit']) : '') . ')</span>' : view_empty())
-    . view_fact('Provider paid by', $cfg ? e((string)(AI_PAYERS[$cfg['key_payer']] ?? $cfg['key_payer'])) : e(AI_PAYERS['msp']))
-    . view_fact('Monthly aim', e($usd($aim)))
+    . view_fact('Assistant add-on', $licensed ? '<span class="pill pill-active">In the licence</span>' : '<span class="pill pill-suspended">Not in the licence</span>', 'Whether the Assistant module is in this business\'s licence today.')
+    . view_fact('Plan', $plan ? e($plan['item']) . ' <span class="muted">(' . e(billing_money((float)$plan['unit_price'], (string)$plan['currency'])) . ($plan['unit'] ? ' a ' . e($plan['unit']) : '') . ')</span>' : view_empty(), 'The plan chosen under Package below, with its price from the Catalog.')
+    . view_fact('Provider paid by', $cfg ? e((string)(AI_PAYERS[$cfg['key_payer']] ?? $cfg['key_payer'])) : e(AI_PAYERS['msp']), 'Whose account the provider key bills.')
+    . view_fact('Monthly aim', e($usd($aim)), 'The monthly spend this business is aiming for, in US dollars. A target, never a limit.')
     . view_fact('This month at the hotel', $usage
         ? e($usd((float)$usage['cost_usd'])) . ' <span class="muted">(' . e(number_format($usage['requests'])) . ' questions, '
             . e(number_format(($usage['tokens_in'] + $usage['tokens_out']) / 1000)) . 'k tokens' . ($aim > 0 ? ', ' . e((string)round(100 * $usage['cost_usd'] / $aim)) . '% of the aim' : '') . ')</span>'
-        : view_empty())
+        : view_empty(), 'The hotel\'s own estimate from its last report: cost, questions and tokens this calendar month.')
     . '</dl><p class="muted facts-note">The add-on in the licence is what lets the hotel use the Assistant at all: take it out and the hotel switches the Assistant off at its next check-in '
     . '(chats and settings are kept). The monthly aim is shown to the hotel as a target, never a hard stop. Usage is the hotel\'s own estimate from its last report.</p>'
     . '<div class="tools">'
@@ -162,7 +162,7 @@ foreach (AI_PAYERS as $k => $l) {
     echo '<option value="' . e($k) . '"' . ($k === (string)($cfg['key_payer'] ?? 'msp') ? ' selected' : '') . '>' . e($l) . '</option>';
 }
 echo '</select></label>'
-    . '<label>Monthly aim (US$)<small class="hint">Expected AI spend a month</small><input type="text" name="monthly_budget_usd" inputmode="decimal" required value="' . e(rtrim(rtrim(number_format($aim, 2, '.', ''), '0'), '.')) . '"></label>'
+    . '<label>Monthly aim (US$)<small class="hint">Expected spend a month</small><input type="text" name="monthly_budget_usd" inputmode="decimal" required value="' . e(rtrim(rtrim(number_format($aim, 2, '.', ''), '0'), '.')) . '"></label>'
     . '<label>Notes<small class="hint">Only seen here</small><input type="text" name="notes" maxlength="255" value="' . e((string)($cfg['notes'] ?? '')) . '"></label>'
     . '</div><button type="submit" class="secondary">Save package</button></form></div></section>';
 
@@ -178,7 +178,7 @@ $opts = static function (string $role) use ($listed, $cfg): string {
 echo '<section class="card" id="setup"><h2>Provider key and models</h2>'
     . '<form method="post" action="ai.php?id=' . $tid . '" autocomplete="off">' . csrf_field() . '<input type="hidden" name="action" value="save_test">'
     . '<div class="bill-grid">'
-    . '<label>Provider<small class="hint">The AI company</small><select name="provider" required>';
+    . '<label>Provider<small class="hint">The company that provides the models</small><select name="provider" required>';
 foreach (ai_providers() as $k => $p) {
     echo '<option value="' . e($k) . '"' . ($k === $provider ? ' selected' : '') . '>' . e($p['label']) . '</option>';
 }
@@ -244,7 +244,7 @@ if ($deployProblem === '') {
     echo '<p class="muted">Not ready to send: ' . e($deployProblem) . '</p>';
 }
 if ($commands) {
-    echo '<h3>Sent</h3><div class="scroll"><table><thead><tr>' . view_th('Asked', 'When it was sent from here.') . view_th('Set-up', 'What was sent.')
+    echo '<h3>Sent</h3><div class="scroll"><table data-paginate><thead><tr>' . view_th('Asked', 'When it was sent from here.') . view_th('Set-up', 'What was sent.')
         . view_th('Where it is', 'Waiting, sent, or what the hotel answered.') . '<th></th></tr></thead><tbody>';
     foreach ($commands as $c) {
         $open = $c['done_at'] === null;
@@ -275,12 +275,12 @@ if ($state === null) {
     }
     echo '<dl class="facts">'
         . view_fact('Assistant', !$state['ready'] ? '<span class="pill pill-suspended">Not installed</span>'
-            : ($state['enabled'] ? '<span class="pill pill-active">On</span>' : '<span class="pill pill-grace">Off</span>'))
-        . view_fact('Provider', $state['provider'] !== '' ? e(ai_provider_label($state['provider'])) : view_empty())
-        . view_fact('Key', $state['key_last4'] !== '' ? e($dots . $state['key_last4']) . ($state['key_status'] !== '' ? ' <span class="muted">(' . e($state['key_status']) . ')</span>' : '') : view_empty())
-        . view_fact('Models', $modelsWords ? implode(', ', $modelsWords) : view_empty())
-        . view_fact('Monthly aim', e($usd($state['budget_usd'])))
-        . view_fact('Reported', $when((string)($cfg['hms_state_at'] ?? '')))
+            : ($state['enabled'] ? '<span class="pill pill-active">On</span>' : '<span class="pill pill-grace">Off</span>'), 'Whether the hotel has the Assistant installed and switched on, from its last report.')
+        . view_fact('Provider', $state['provider'] !== '' ? e(ai_provider_label($state['provider'])) : view_empty(), 'The provider the hotel is using, from its last report.')
+        . view_fact('Key', $state['key_last4'] !== '' ? e($dots . $state['key_last4']) . ($state['key_status'] !== '' ? ' <span class="muted">(' . e($state['key_status']) . ')</span>' : '') : view_empty(), 'The last four characters of the key the hotel holds, and whether it works.')
+        . view_fact('Models', $modelsWords ? implode(', ', $modelsWords) : view_empty(), 'The model the hotel uses for each role, from its last report.')
+        . view_fact('Monthly aim', e($usd($state['budget_usd'])), 'The monthly aim the hotel has set, in US dollars.')
+        . view_fact('Reported', $when((string)($cfg['hms_state_at'] ?? '')), 'When the hotel last reported its Assistant to this panel.')
         . '</dl>';
     if (!$state['enabled'] && $state['off_reason'] !== '') {
         echo '<p class="muted">Why it is off: ' . e($state['off_reason']) . '</p>';

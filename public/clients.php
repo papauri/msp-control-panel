@@ -13,7 +13,7 @@ $f = ['kind' => isset(client_kinds()[$g('kind')]) ? $g('kind') : '', 'hosted' =>
 $rows = client_search($pdo, $q, ['kind' => $f['kind'], 'hosted' => $f['hosted'], 'active' => $f['active'] === 'any' ? '' : $f['active']]);
 
 view_head('Clients');
-echo view_page_head('Clients', '', '<a class="button" href="client.php?new=1">Add client</a>');
+echo view_page_head('Clients', 'Everyone you bill, companies and individuals, hosted or not, and what each one owes.', '<a class="button" href="client.php?new=1">Add client</a>');
 view_flash();
 $sel = static fn(string $cur, string $val): string => $cur === $val ? ' selected' : '';
 echo '<form method="get" action="clients.php" class="bill-filter">'
@@ -29,9 +29,9 @@ echo '</select></label><label>Hosted<select name="hosted"><option value="">Any</
     . '<button type="submit" class="secondary">Show</button></form>';
 
 if (!$rows) {
-    echo '<p class="muted">' . ($q !== '' || $f['kind'] !== '' || $f['hosted'] !== '' ? 'No clients match.' : 'No clients yet. Add one, or add a business: it gets its client automatically.') . '</p>';
+    echo '<p class="empty">' . ($q !== '' || $f['kind'] !== '' || $f['hosted'] !== '' ? 'No clients match.' : 'No clients yet. Add one, or add a business: it gets its client automatically.') . '</p>';
 } else {
-    echo '<div class="scroll"><table class="list"><thead><tr>' . view_th('Client', 'Company or person.') . view_th('Kind', 'Company or individual.')
+    echo '<div class="scroll"><table class="list" data-paginate><thead><tr>' . view_th('Client', 'Company or person.') . view_th('Kind', 'Company or individual.')
         . view_th('Contact', 'Contact person.') . view_th('Email', 'Where invoices and receipts go.') . view_th('Phone', 'Phone number.')
         . view_th('Hosted', 'Has a licence on this panel.') . view_th('Owed', 'Balance of sent invoices, per currency.') . '</tr></thead><tbody>';
     foreach ($rows as $r) {

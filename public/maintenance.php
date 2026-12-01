@@ -237,7 +237,7 @@ $scopeShort = ['admin' => 'Staff system', 'site' => 'Guest website', 'both' => '
 $help = static fn(string $t): string => ' <span class="q" tabindex="0" role="note" title="' . e($t) . '" data-help="' . e($t) . '" aria-label="' . e($t) . '">?</span>';
 
 view_head('Maintenance');
-echo view_page_head('Maintenance');
+echo view_page_head('Maintenance', 'Take a business\'s system offline for planned work, and tell its staff beforehand.');
 view_flash();
 if (!$ready): ?>
 <p class="flash flash-error">Maintenance is not set up on this panel yet. Apply migration 014 (<code>php scripts/migrate.php</code>) and reload this page.</p>
@@ -268,8 +268,8 @@ if (isset($_GET['email'])):
     $msent = maint_mail_sent_to($pdo, $mid, $mdraft);
     $mticks = maint_mail_default_ticks($mcands, $msent, $mpicked);
     $hasAdmin = (bool)array_filter($mcands, static fn($c) => $c['is_admin']); ?>
-<h2>Email about the window for <?= e($mt['name']) ?></h2>
 <div class="card">
+    <h2>Email about the window for <?= e($mt['name']) ?></h2>
     <p><span class="pill pill-<?= e($pillFor[$mstate] ?? 'grace') ?>"><?= e(maint_state_words()[$mstate] ?? $mstate) ?></span>
         <?= e($scopeShort[$mw['scope']] ?? $mw['scope']) ?>, <?= $when($mw['starts_at']) ?> to <?= $when($mw['ends_at']) ?> (<?= e($tz) ?>).</p>
     <?php if (!$mcands || !$hasAdmin): ?>
@@ -312,6 +312,7 @@ if (isset($_GET['email'])):
 <script src="assets/billing.js" defer></script>
 <?php view_foot(); exit; endif; ?>
 <div class="card">
+    <h2>How it works</h2>
     <p>Take a business's system offline for planned work. Its staff see a notice ahead of time with the date, the times and the message. During the window the part you choose is offline, and it comes back on by itself when the window ends, even if it cannot reach this panel. <strong>End now</strong> brings it back early.</p>
     <p class="muted">Taking the <strong>staff system</strong> offline stops every staff screen: admin pages, front desk, POS, kitchen and bar screens. Nobody can sign in to work, administrators included. Sales a till saved while offline wait on that till and are sent when the window ends. The guest website keeps taking visitors unless you take it offline too. Times are in the panel's time zone (<?= e($tz) ?>).</p>
 </div>
@@ -324,8 +325,8 @@ $picked = $wasNow ? [] : $picked;
 $fvNow = static fn(string $k, string $d = ''): string => $wasNow ? $fv($k, $d) : $d;
 $fvSched = static fn(string $k, string $d = ''): string => $wasNow ? $d : $fv($k, $d);
 ?>
-<h2>Offline now</h2>
 <form method="post" action="maintenance.php" class="card" autocomplete="off">
+    <h2>Offline now</h2>
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="now">
     <p class="muted">Starts straight away and comes back on by itself after the time you enter (at most 72 hours). Staff see the notice from now. <strong>End now</strong> in the list below brings it back early.</p>
@@ -354,8 +355,8 @@ $fvSched = static fn(string $k, string $d = ''): string => $wasNow ? $d : $fv($k
     <button type="submit">Go offline now</button>
 </form>
 
-<h2>Schedule a window</h2>
 <form method="post" action="maintenance.php" class="card" autocomplete="off">
+    <h2>Schedule a window</h2>
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="schedule">
     <fieldset><legend>Which businesses<?= $help('One window is saved for each business ticked. If one of them already has a window at that time, nothing is saved.') ?></legend>
@@ -384,6 +385,7 @@ $fvSched = static fn(string $k, string $d = ''): string => $wasNow ? $d : $fv($k
     <button type="submit">Schedule</button>
 </form>
 
+<section class="card">
 <h2>Windows</h2>
 <p class="tabs">
     <?php foreach (['current' => 'Upcoming and running', 'ended' => 'Ended', 'cancelled' => 'Cancelled', 'all' => 'All'] as $k => $w): ?>
@@ -406,7 +408,7 @@ $fvSched = static fn(string $k, string $d = ''): string => $wasNow ? $d : $fv($k
     <button type="submit" class="secondary">Show</button>
 </form>
 <?php if (!$shown): ?>
-    <p>No windows here.</p>
+    <p class="empty">No windows here.</p>
 <?php else: ?>
 <div class="scroll"><table class="list"><thead><tr>
     <?= view_th('Business', 'The customer whose system this window is for.', 'Customer') ?>
@@ -465,9 +467,10 @@ $fvSched = static fn(string $k, string $d = ''): string => $wasNow ? $d : $fv($k
 </p>
 <?php endif; ?>
 <?php endif; ?>
+</section>
 
-<h2 id="generic">Generic message<?= $help('Used by every window that has no message of its own, at the time it is sent to the business.') ?></h2>
-<div class="card">
+<div class="card" id="generic-card">
+    <h2 id="generic">Generic message<?= $help('Used by every window that has no message of its own, at the time it is sent to the business.') ?></h2>
     <p class="muted"><?= $defaultCustom ? 'Your own generic message is in use.' : 'The built-in generic message is in use.' ?> Windows without their own message use it; a business holding one gets new words at its next check-in (asked straight away).</p>
     <form method="post" action="maintenance.php">
         <?= csrf_field() ?>
@@ -485,8 +488,8 @@ $fvSched = static fn(string $k, string $d = ''): string => $wasNow ? $d : $fv($k
     <?php endif; ?>
 </div>
 
-<h2 id="draft-list">Email drafts<?= $help('The ready-made emails for "Email admins" and for "Email the business\'s administrators now". The words in braces are filled in from the window when the email is written.') ?></h2>
 <div class="card">
+    <h2 id="draft-list">Email drafts<?= $help('The ready-made emails for "Email admins" and for "Email the business\'s administrators now". The words in braces are filled in from the window when the email is written.') ?></h2>
     <p class="muted">Filled in from the window: <?php $ph = []; foreach (maint_mail_placeholders() as $k => $w) { $ph[] = '<code>' . e($k) . '</code> ' . e($w); } echo implode('; ', $ph); ?>. Plain text only; a blank line starts a new paragraph.</p>
 </div>
 <?php foreach (maint_mail_drafts() as $dk => $bd):

@@ -107,10 +107,11 @@ $mb = static fn(int $b): string => $b > 0 ? e(number_format($b / 1048576, 1) . '
 $pillFor = ['ok' => 'active', 'asked' => 'grace', 'none' => 'grace', 'overdue' => 'read_only', 'failed' => 'suspended'];
 
 view_head('Backups');
-echo view_page_head('Backups');
+echo view_page_head('Backups', 'What each business reports about its own backups, and the encrypted copies of this panel\'s records.');
 view_flash();
 ?>
 <div class="card">
+    <h2>Back up now</h2>
     <p>Every business backs <strong>itself</strong> up on its own server, so your clients' data never leaves them. This panel asks for those backups and shows what each business reports. The panel's own records are backed up here, encrypted.</p>
     <p class="muted">Runs by itself on the first sign-in of each day<?= $lastRun ? ' (last run ' . $when((int)$lastRun['at']) . ', started by ' . e($whyWords[(string)$lastRun['why']] ?? (string)$lastRun['why']) . ')' : '' ?>, and every night from the cron job if it is set up (Guide, section 13).</p>
     <form method="post" action="backups.php" class="spaced">
@@ -120,11 +121,12 @@ view_flash();
     </form>
 </div>
 
+<section class="card">
 <h2>Businesses</h2>
 <?php if (!$tenants): ?>
-    <p>No businesses yet.</p>
+    <p class="empty">No businesses yet.</p>
 <?php else: ?>
-<div class="scroll"><table class="list"><thead><tr>
+<div class="scroll"><table class="list" data-paginate><thead><tr>
     <?= view_th('Business', 'The customer.', 'Customer') ?>
     <?= view_th('Backup', 'What the business last reported about its own backups.', 'Last report') ?>
     <?= view_th('Last good backup', 'When its newest backup finished, on its own server.', 'Finished at') ?>
@@ -150,15 +152,16 @@ view_flash();
 </tbody></table></div>
 <p class="muted">A business that has not checked in since this feature was added shows "Nothing reported yet". Its own system needs the update that reports backups.</p>
 <?php endif; ?>
+</section>
 
-<h2>This panel's own records</h2>
-<div class="card">
+<section class="card">
+    <h2>This panel's own records</h2>
     <?php if ($lastRun && empty($lastRun['panel_ok'])): ?>
         <p class="flash flash-error">The last backup of the panel's records failed: <?= e((string)$lastRun['panel_error']) ?></p>
     <?php endif; ?>
     <p>Encrypted copies kept on this server (outside the website folder), newest first. The newest <?= (int)BACKUP_KEEP ?> are kept. They can only be opened with this panel's signing key.</p>
     <?php if (!$panelCopies): ?>
-        <p class="muted">None yet. Press <strong>Back up everything now</strong>.</p>
+        <p class="empty">No copies yet. Press <strong>Back up everything now</strong>.</p>
     <?php else: ?>
         <ul>
         <?php foreach (array_slice($panelCopies, 0, 5) as $c): ?>
@@ -167,6 +170,9 @@ view_flash();
         <?php if (count($panelCopies) > 5): ?><li class="muted">and <?= count($panelCopies) - 5 ?> older</li><?php endif; ?>
         </ul>
     <?php endif; ?>
+</section>
+
+<section class="card">
     <h2>Download the panel's database</h2>
     <p class="muted">A plain SQL file of every panel table (cp_...). Use it to move the panel to its own database (Guide, section 14) or to keep an offline copy. It holds password hashes and licence-key hashes: keep it private, never email it. Needs your password and a new 6-digit code.</p>
     <form method="post" action="backups.php" autocomplete="off">
@@ -183,6 +189,6 @@ view_flash();
         <label>6-digit code <input type="text" name="my_code" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code"></label>
         <button type="submit">Download</button>
     </form>
-</div>
+</section>
 <?php
 view_foot();

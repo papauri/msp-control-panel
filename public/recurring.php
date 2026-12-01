@@ -130,9 +130,9 @@ if (!$rec && !$isNew) {
             '<a class="button" href="recurring.php?new=1">New recurring invoice</a>');
     view_flash();
     if (!$all) {
-        echo '<p class="muted">No recurring invoices yet.</p>';
+        echo '<p class="empty">No recurring invoices yet. Use New recurring invoice above.</p>';
     } else {
-        echo '<div class="scroll"><table class="list"><thead><tr>' . view_th('Client', 'Who is billed.') . view_th('Title', 'What is billed.')
+        echo '<div class="scroll"><table class="list" data-paginate><thead><tr>' . view_th('Client', 'Who is billed.') . view_th('Title', 'What is billed.')
             . view_th('Every', 'How often.') . view_th('Next invoice', 'Date of the next invoice.') . view_th('Amount', 'Total of the lines, before tax.')
             . view_th('Then', 'What happens to the invoice.') . view_th('Status', 'Active or paused.') . '</tr></thead><tbody>';
         foreach ($all as $r) {
@@ -217,7 +217,8 @@ $client = (int)$rec['client_id'] > 0 ? client_find($pdo, (int)$rec['client_id'])
 view_head($rid ? 'Recurring: ' . $rec['title'] : 'New recurring invoice');
 echo '<script src="assets/billing.js" defer></script>';
 echo '<p class="muted"><a href="recurring.php">Recurring invoices</a>' . ($client ? ' &rsaquo; <a href="client.php?id=' . (int)$client['id'] . '">' . e($client['name']) . '</a>' : '') . '</p>';
-echo view_page_head($rid ? e($rec['title']) . ((int)$rec['is_active'] === 1 ? ' <span class="pill pill-active">Active</span>' : ' <span class="pill pill-suspended">Paused</span>') : 'New recurring invoice');
+echo view_page_head($rid ? e($rec['title']) . ((int)$rec['is_active'] === 1 ? ' <span class="pill pill-active">Active</span>' : ' <span class="pill pill-suspended">Paused</span>') : 'New recurring invoice',
+    'Makes an invoice on each date, then sends it, waits in the Outbox, or leaves it as a draft, as you choose.');
 view_flash();
 foreach ($errors as $m) {
     echo '<p class="flash flash-error">' . e($m) . '</p>';
@@ -242,10 +243,10 @@ if ($rid) {
 }
 
 $selC = $fv('client_id');
-echo '<form method="post" action="recurring.php' . ($rid ? '?id=' . $rid : '?new=1') . '" class="card bill-editor js-once" id="doc-form" data-currency="' . e($cur) . '">'
+echo '<form method="post" action="recurring.php' . ($rid ? '?id=' . $rid : '?new=1') . '" class="bill-editor js-once" id="doc-form" data-currency="' . e($cur) . '">'
     . csrf_field() . '<input type="hidden" name="action" value="save"><input type="hidden" name="id" value="' . $rid . '">'
     . ($rid ? '' : '<input type="hidden" name="once" value="' . e(billing_once_issue('rec_new')) . '">')
-    . '<div class="bill-grid"><label>Client<select name="client_id" id="client-pick" required><option value="">Choose…</option>';
+    . '<section class="card" id="sec-schedule"><h2><span class="sec-n" aria-hidden="true">1</span>Schedule</h2><div class="bill-grid"><label>Client<select name="client_id" id="client-pick" required><option value="">Choose…</option>';
 foreach ($clients as $c) {
     $t = $c['tenant_id'] !== null ? ($tenantRows[(int)$c['tenant_id']] ?? null) : null;
     $sub = $t ? billing_subscription_lines($t, 1)[0] : null;
@@ -267,8 +268,8 @@ foreach ($modes as $k => $l) {
     echo '<option value="' . e($k) . '"' . ($fv('send_mode') === $k ? ' selected' : '') . '>' . e($l) . '</option>';
 }
 $activeChecked = is_array($form) ? (($form['is_active'] ?? '') === '1') : ((int)$rec['is_active'] === 1);
-echo '</select></label></div>'
-    . '<h2>Lines</h2><div class="scroll"><table class="bill-lines"><thead><tr>'
+echo '</select></label></div></section>'
+    . '<section class="card" id="sec-lines"><h2><span class="sec-n" aria-hidden="true">2</span>Lines</h2><div class="scroll"><table class="bill-lines"><thead><tr>'
     . view_th('Qty', 'Quantity.') . view_th('Item', 'Printed in the Item column.') . view_th('Description', 'Printed beside the item.')
     . view_th('Unit price', 'Price of one, before tax. Below it: fixed, or follows the Catalog / the business\'s monthly fee / the annual discount, so each invoice uses the price of that day.') . view_th('Cost', 'What one costs you. Never printed.', 'Yours, never printed')
     . view_th('Total', 'Quantity times unit price.') . view_th('', 'Remove a line.', 'Remove') . '</tr></thead><tbody id="lines">';
@@ -295,9 +296,10 @@ if ($catalog) {
 echo '<label class="inline-label">Months<input type="number" id="sub-months" min="1" max="60" value="1"></label>'
     . '<button type="button" class="secondary" id="add-sub">Add licence subscription</button>'
     . '<span class="muted" id="sub-msg" hidden>Choose a hosted business as the client first.</span></div>'
-    . '<div class="bill-totals"><p class="grand"><span>Total before tax</span><strong id="t-sub">' . e(billing_money(0, $cur)) . '</strong></p>'
-    . '<p class="muted"><span>Profit (yours)</span><strong id="t-profit">' . view_empty() . '</strong></p></div>'
-    . '<label>Notes<small class="hint">Printed on each invoice</small><textarea name="notes" rows="3" maxlength="2000">' . e($fv('notes')) . '</textarea></label>'
+    . '<div class="bill-totals"><p class="grand"><span>Total before tax' . view_q('All line totals added up (quantity times unit price), at today\'s prices, before any tax. Updates as you type.') . '</span><strong id="t-sub">' . e(billing_money(0, $cur)) . '</strong></p>'
+    . '<p class="muted"><span>Profit (yours)' . view_q('Lines with a cost price: their total minus their cost. Only you see it; it is never printed.') . '</span><strong id="t-profit">' . view_empty() . '</strong></p></div></section>'
+    . '<section class="card" id="sec-notes"><h2><span class="sec-n" aria-hidden="true">3</span>Notes and status</h2><div class="bill-grid">'
+    . '<label class="span-all">Notes<small class="hint">Printed on each invoice</small><textarea name="notes" rows="3" maxlength="2000">' . e($fv('notes')) . '</textarea></label>'
     . '<label class="check"><input type="checkbox" name="is_active" value="1"' . ($activeChecked ? ' checked' : '') . '> Active (untick to pause)</label>'
-    . '<button type="submit">' . ($rid ? 'Save schedule' : 'Add recurring invoice') . '</button></form>';
+    . '</div></section><div class="bill-submit"><button type="submit">' . ($rid ? 'Save schedule' : 'Add recurring invoice') . '</button></div></form>';
 view_foot();

@@ -348,7 +348,7 @@ $doc = $id > 0 ? billing_doc($pdo, $id) : null;
 if ($id > 0 && !$doc) {
     http_response_code(404);
     view_head('Not found');
-    echo '<p>Document not found. <a href="invoices.php">Back to billing</a></p>';
+    echo '<p class="empty">Document not found. <a href="invoices.php">Back to billing</a></p>';
     view_foot();
     exit;
 }

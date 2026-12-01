@@ -49,7 +49,7 @@ $tempPw = static function (string $label): string {
 view_head('Users');
 echo view_page_head('Users', 'Everyone here can do everything in the panel. Add only people who need it, and remove them when they no longer do.');
 view_flash();
-echo '<div class="scroll"><table class="list"><thead><tr>'
+echo '<div class="scroll"><table class="list" data-paginate><thead><tr>'
     . view_th('Email', 'The person\'s sign-in name.', 'Sign-in name')
     . view_th('Status', 'Set up: signs in with password + code. Waiting: has a temporary password and has not finished the first sign-in yet.', 'Set up or waiting')
     . view_th('Last sign-in', 'The last time this person signed in.', 'Last time in')
@@ -84,7 +84,7 @@ echo '</tbody></table></div>';
         <input type="hidden" name="action" value="add">
         <label>Their email <input type="email" name="email" required maxlength="190" autocomplete="off"></label>
         <?= $tempPw('Temporary password') ?>
-        <p class="muted">To confirm it is you:</p>
+        <h3 class="form-sec">To confirm it is you</h3>
         <?= $reauth() ?>
         <button type="submit">Add user</button>
     </form>

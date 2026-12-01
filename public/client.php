@@ -202,7 +202,7 @@ $client = $id > 0 ? client_find($pdo, $id) : null;
 if ($id > 0 && !$client) {
     http_response_code(404);
     view_head('Not found');
-    echo '<p>Client not found. <a href="clients.php">Back to clients</a></p>';
+    echo '<p class="empty">Client not found. <a href="clients.php">Back to clients</a></p>';
     view_foot();
     exit;
 }

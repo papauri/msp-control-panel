@@ -7,8 +7,9 @@ $admin = auth_require($pdo);
 
 view_head('Sales and billing guide');
 ?>
-<?= view_page_head('Sales and billing guide', 'Everything ProManaged IT sells and bills, from the first quotation to the receipt. Only signed-in admins can see this page. The licence side (businesses, signing key, backups, users) is in the <a href="guide.php">main guide</a>.') ?>
+<?= view_page_head('Sales and billing guide', 'Everything ProManaged IT sells and bills, from the first quotation to the receipt.', '<a class="button secondary" href="guide.php">Licence panel guide</a>') ?>
 
+<section class="card">
 <h2 id="how">1. How the department works</h2>
 <p>One person runs it; the panel does the routine work.</p>
 <ol>
@@ -21,6 +22,8 @@ view_head('Sales and billing guide');
 </ol>
 <p><strong>Your daily routine (5 minutes):</strong> open <strong>Billing</strong> &rarr; the board at the top shows what is due today, what is overdue, what waits in the Outbox and which recurring invoices come up this week. Approve the Outbox. Record any payments that came in. That is all.</p>
 
+</section>
+<section class="card">
 <h2 id="clients">2. Clients</h2>
 <ul>
     <li><strong>Clients</strong> &rarr; search, or <strong>Add client</strong>: company or individual, contact name, email (where invoices go), CC emails (comma separated), phone, address, tax number, currency.</li>
@@ -29,6 +32,8 @@ view_head('Sales and billing guide');
     <li>On a quotation or invoice you can also make a new client straight from the client box (<strong>New client</strong>).</li>
 </ul>
 
+</section>
+<section class="card">
 <h2 id="items">3. Saved items, hardware and plans</h2>
 <p><strong>Settings</strong> &rarr; <strong>Saved items</strong>: the things you sell, ready to drop onto a quotation or invoice.</p>
 <ul>
@@ -37,6 +42,8 @@ view_head('Sales and billing guide');
     <li>A <strong>plan</strong> is a saved item that repeats (every 1, 3 or 12 months): the system licence, IT support, hosting, maintenance. Plans are what recurring invoices are made from.</li>
 </ul>
 
+</section>
+<section class="card">
 <h2 id="quotes">4. Quotations</h2>
 <ol>
     <li><strong>Billing</strong> &rarr; <strong>New quotation</strong> (or <strong>New quote</strong> on a client).</li>
@@ -45,6 +52,8 @@ view_head('Sales and billing guide');
     <li>When they say yes: <strong>Mark accepted</strong> (they get a confirmation, see section 10) and <strong>Convert to invoice</strong>. <strong>Mark declined</strong> when they say no.</li>
 </ol>
 
+</section>
+<section class="card">
 <h2 id="invoices">5. Invoices</h2>
 <ol>
     <li><strong>Billing</strong> &rarr; <strong>New invoice</strong>. Client, lines, discount, tax, due date (Settings &rsaquo; invoice due days), notes.</li>
@@ -60,6 +69,8 @@ view_head('Sales and billing guide');
     <li><strong>Void or refund a payment</strong> (on the invoice, under Payments; a licence payment on the business page). <strong>Void</strong> is for a payment entered by mistake: it stops counting everywhere. <strong>Refund</strong> is money given back: it counts as money out on the day you record it and shows on statements. Either way the invoice's balance goes back up, and if it is no longer paid in full the licence time it added is taken back. After a full refund you can void the invoice too (the sale is cancelled, no reminders). A payment row is never deleted.</li>
 </ul>
 
+</section>
+<section class="card">
 <h2 id="payments">6. Payments and receipts</h2>
 <ol>
     <li>On the invoice (or the client): <strong>Record payment</strong> &mdash; amount, how it was paid (bank transfer, mobile money, cash, card, cheque, other) and the reference (transfer or receipt number).</li>
@@ -69,6 +80,8 @@ view_head('Sales and billing guide');
 </ol>
 <p class="muted">A licence payment recorded on a business's own page (without an invoice) also gets a receipt. If that business has an open invoice that extends its licence, record the payment on the invoice instead; the panel says so, so a licence is never extended twice.</p>
 
+</section>
+<section class="card">
 <h2 id="owing">7. What is owed, statements and payment requests</h2>
 <ul>
     <li><strong>Billing</strong> &rarr; the <em>Owing</em> tab: every client that owes, how much, how much is overdue and the oldest due date.</li>
@@ -77,6 +90,8 @@ view_head('Sales and billing guide');
     <li>Different currencies are never added together. A client who owes in MWK and EUR gets a statement per currency, and a payment request is refused (send the invoices instead).</li>
 </ul>
 
+</section>
+<section class="card">
 <h2 id="recurring">8. Recurring invoices (monthly billing)</h2>
 <ol>
     <li>On the client: <strong>New recurring invoice</strong>. Give it a title ("Website hosting"), how often (every 1, 3 or 12 months), the next date, an optional end date, payment days, and the lines (a plan, saved items, or <strong>Add licence subscription</strong>).</li>
@@ -86,6 +101,8 @@ view_head('Sales and billing guide');
     <li><strong>Make the next invoice now (draft)</strong> if you need it early.</li>
 </ol>
 
+</section>
+<section class="card">
 <h2 id="trials">9. Free trials</h2>
 <p>A business (a hotel, lodge, restaurant&hellip;) can run the system free for a set number of days.</p>
 <ol>
@@ -105,6 +122,8 @@ view_head('Sales and billing guide');
 <p>A plan is a saved item that repeats (Settings &rsaquo; Saved items &rsaquo; <em>Plan (bill this every&hellip;)</em>: every 1, 3 or 12 months). Five are ready with price 0 for you to fill in: PMS licence &ndash; Monthly and Yearly, IT Support &ndash; Monthly, Website hosting &ndash; Monthly, Website maintenance &ndash; Monthly.</p>
 <p>On any client: <strong>Subscribe</strong> &rarr; pick the plan, monthly or yearly (the yearly discount is added as its own line), any extra lines, the start date and whether invoices go automatically, wait in the Outbox or stay drafts. It becomes a recurring invoice (section 8).</p>
 
+</section>
+<section class="card">
 <h2 id="automations">10. Automations and the Outbox</h2>
 <p><strong>Automations</strong> lists every email the panel can send by itself. Each one is <strong>Send automatically</strong>, <strong>Ask me first</strong> (it waits in the Outbox) or <strong>Off</strong>.</p>
 <ul>
@@ -121,6 +140,8 @@ view_head('Sales and billing guide');
 <code>cd /home/CPANELUSER/msp-control-panel &amp;&amp; php scripts/billing-daily.php &gt;&gt; logs/billing-daily.log 2&gt;&amp;1</code><br>
 <strong>Automations</strong> &rarr; <strong>Run the daily job now&hellip;</strong> shows what it would do, then runs it.</p>
 
+</section>
+<section class="card">
 <h2 id="reports">11. Reports and Excel</h2>
 <ul>
     <li><strong>Reports</strong>: pick the period (this month, last month, this year, or your own dates).</li>
@@ -130,6 +151,8 @@ view_head('Sales and billing guide');
     <li>Every table has <strong>Export to Excel</strong>; <strong>Export everything</strong> gives one workbook with a sheet each (invoices, invoice lines, payments, quotations, clients, aged debt, sales by month, by product). Every export is written in the audit log.</li>
 </ul>
 
+</section>
+<section class="card">
 <h2 id="settings">12. Settings</h2>
 <ul>
     <li><strong>Company</strong>: the name, address, emails, phone and website printed on every document and email.</li>
@@ -140,9 +163,13 @@ view_head('Sales and billing guide');
     <li><strong>Saved items</strong>: section 3.</li>
 </ul>
 
+</section>
+<section class="card">
 <h2 id="test-mode">13. Test mode and going live</h2>
 <p>While the line <code>MAIL_TEST_TO=</code> is in the panel's <code>.env</code>, <strong>every</strong> email goes only to that address, and its subject says who it would have gone to. Nothing reaches a client. To go live: cPanel &rarr; File Manager &rarr; <em>msp-control-panel/.env</em> &rarr; delete the <code>MAIL_TEST_TO</code> line &rarr; Save, then Settings &rarr; Send a test email.</p>
 
+</section>
+<section class="card">
 <h2 id="data">14. Client data</h2>
 <ul>
     <li>The panel keeps what billing needs: client names, contacts, addresses, what you sold them and what they paid. Nothing else.</li>
@@ -150,5 +177,6 @@ view_head('Sales and billing guide');
     <li>Excel exports and PDFs hold client details: keep them on your own computer, not in shared folders or chats.</li>
     <li>Main guide, section 17 lists what the law asks of you (agreement with each client, how long you keep records, what to do if data is lost).</li>
 </ul>
+</section>
 <?php
 view_foot();

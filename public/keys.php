@@ -75,7 +75,7 @@ $exists = is_file(keys_private_path());
 
 view_head('Signing key');
 ?>
-<?= view_page_head('Signing key') ?>
+<?= view_page_head('Signing key', 'The key that signs every answer the panel gives to a business, and the copies of it kept for safety.') ?>
 <?php view_flash(); ?>
 <div class="card">
 <?php if ($public !== null): ?>
@@ -83,6 +83,8 @@ view_head('Signing key');
     <h2>Public key</h2>
     <p class="muted">Not secret. Every business's system holds this so it can tell a real answer from a fake one. Copy all of it, including the BEGIN and END lines.</p>
     <pre><?= e($public) ?></pre>
+</div>
+<div class="card">
     <h2>Download a backup</h2>
     <p class="muted">One file with the private key, the public key and this panel's settings file (.env). Keep it offline (USB stick or password manager); never email it. If the key is ever lost, this file brings the panel back without touching any business. Enter your password and a new 6-digit code to download.</p>
     <form method="post" autocomplete="off">
@@ -92,6 +94,8 @@ view_head('Signing key');
         <label>6-digit code <input type="text" name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" required autocomplete="one-time-code"></label>
         <button type="submit">Download backup</button>
     </form>
+</div>
+<div class="card">
     <h2>Email me the signing key</h2>
     <p class="muted">Sends the private key and the public key as attachments to your own address (<?= e($admin['email']) ?>) only, with no copies to anyone else. Save the attachment somewhere safe, then delete the email; never forward it. Enter your password and a new 6-digit code to send.</p>
     <form method="post" autocomplete="off">

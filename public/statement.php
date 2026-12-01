@@ -23,7 +23,7 @@ $client = $clientId > 0 ? client_find($pdo, $clientId) : null;
 if (!$client) {
     http_response_code(404);
     view_head('Not found');
-    echo '<p>Client not found. <a href="invoices.php?tab=owing">Back to billing</a></p>';
+    echo '<p class="empty">Client not found. <a href="invoices.php?tab=owing">Back to billing</a></p>';
     view_foot();
     exit;
 }
@@ -99,17 +99,18 @@ $curTotals = $sum['totals'][$cur] ?? ['owed' => 0.0, 'overdue' => 0.0];
 
 view_head('Statement - ' . $client['name']);
 echo '<p class="muted"><a href="invoices.php?tab=owing">Billing</a> &rsaquo; <a href="client.php?id=' . $clientId . '">' . e($client['name']) . '</a></p>';
-echo view_page_head('Statement: ' . e($client['name']) . ' <span class="tag">' . e($cur) . '</span>');
+echo view_page_head('Statement: ' . e($client['name']) . ' <span class="tag">' . e($cur) . '</span>', 'Everything invoiced and paid for this client in one currency, and what is still owed.');
 view_flash();
 
-echo '<section class="card"><div class="bill-stats">'
-    . '<p><span class="muted">Period</span><strong>' . e(billing_date($stmt['from'])) . ' to ' . e(billing_date($stmt['to'])) . '</strong></p>'
-    . '<p><span class="muted">Opening balance</span><strong>' . e(billing_money($stmt['opening'], $cur)) . '</strong></p>'
-    . '<p><span class="muted">Amount owed</span><strong>' . e(billing_money($stmt['closing'], $cur)) . '</strong></p>'
-    . '<p><span class="muted">Overdue now</span><strong' . ((float)$curTotals['overdue'] > BILLING_TOLERANCE ? ' class="bill-overdue"' : '') . '>' . e(billing_money((float)$curTotals['overdue'], $cur)) . '</strong></p>'
+echo '<section class="card"><h2>Summary</h2><div class="bill-stats">'
+    . '<p><span class="muted">Period' . view_q('The dates this statement covers. Leave the dates empty below for everything up to today.') . '</span><strong>' . e(billing_date($stmt['from'])) . ' to ' . e(billing_date($stmt['to'])) . '</strong></p>'
+    . '<p><span class="muted">Opening balance' . view_q('What was owed at the start of the period: invoices before it, minus payments before it.') . '</span><strong>' . e(billing_money($stmt['opening'], $cur)) . '</strong></p>'
+    . '<p><span class="muted">Amount owed' . view_q('The balance at the end of the period: opening balance plus invoices, minus payments.') . '</span><strong>' . e(billing_money($stmt['closing'], $cur)) . '</strong></p>'
+    . '<p><span class="muted">Overdue now' . view_q('Part of what this client owes today, in this currency, that is past its due date.') . '</span><strong' . ((float)$curTotals['overdue'] > BILLING_TOLERANCE ? ' class="bill-overdue"' : '') . '>' . e(billing_money((float)$curTotals['overdue'], $cur)) . '</strong></p>'
     . '</div>'
     . (count($stmt['currencies']) > 1 ? '<p class="flash flash-info">This client has invoices in ' . e(implode(', ', $stmt['currencies'])) . '. Each currency has its own statement: '
         . implode(' ', array_map(static fn($c) => '<a href="statement.php?client=' . $clientId . '&amp;currency=' . e($c) . '">' . e($c) . '</a>', $stmt['currencies'])) . '. A payment request is per currency: send the invoices instead.</p>' : '')
+    . '<h3 class="form-sec">Choose the period</h3>'
     . '<form method="get" action="statement.php" class="bill-filter"><input type="hidden" name="client" value="' . $clientId . '">'
     . ($curSel ? '<input type="hidden" name="currency" value="' . e($curSel) . '">' : '')
     . '<label>From<input type="date" name="from" value="' . e((string)$from) . '"></label>'
@@ -125,7 +126,7 @@ echo '<section class="card"><h2>Account</h2>';
 if (!$stmt['lines'] && abs($stmt['opening']) < BILLING_TOLERANCE) {
     echo '<p class="muted">Nothing invoiced in this period.</p>';
 } else {
-    echo '<div class="scroll"><table><thead><tr>' . view_th('Date', 'Date of the invoice or payment.') . view_th('Type', 'Invoice or payment.')
+    echo '<div class="scroll"><table data-paginate><thead><tr>' . view_th('Date', 'Date of the invoice or payment.') . view_th('Type', 'Invoice or payment.')
         . view_th('Ref', 'Invoice number or payment reference.') . view_th('Description', 'What it was.')
         . view_th('Debit', 'Amount invoiced.') . view_th('Credit', 'Amount paid.') . view_th('Balance', 'Running balance owed.') . '</tr></thead><tbody>';
     if (abs($stmt['opening']) >= BILLING_TOLERANCE) {
@@ -148,7 +149,7 @@ echo '<section class="card"><h2>Open invoices</h2>';
 if (!$stmt['open_invoices']) {
     echo '<p class="muted">Nothing outstanding.</p>';
 } else {
-    echo '<div class="scroll"><table><thead><tr>' . view_th('Invoice', 'Invoice number.') . view_th('Date', 'Date of the invoice.')
+    echo '<div class="scroll"><table data-paginate><thead><tr>' . view_th('Invoice', 'Invoice number.') . view_th('Date', 'Date of the invoice.')
         . view_th('Due', 'Due date.') . view_th('Total', 'Invoice total.') . view_th('Balance', 'Still to pay.') . '</tr></thead><tbody>';
     foreach ($stmt['open_invoices'] as $d) {
         echo '<tr><td data-label="Invoice"><a href="document.php?id=' . (int)$d['id'] . '">' . e($d['number']) . '</a></td>'

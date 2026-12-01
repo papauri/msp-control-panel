@@ -82,9 +82,9 @@ if ($rows) {
         . '</form>';
 }
 if (!$rows) {
-    echo '<p>No businesses yet. <a href="tenant.php">Add the first business</a>.</p>';
+    echo '<p class="empty">No businesses yet. <a href="tenant.php">Add the first business</a>.</p>';
 } elseif (!$shown) {
-    echo '<p class="muted">No business matches' . ($q !== '' ? ' "' . e($q) . '"' : '') . ($tab !== 'all' ? ' in ' . e($tabs[$tab]) : '')
+    echo '<p class="empty">No business matches' . ($q !== '' ? ' "' . e($q) . '"' : '') . ($tab !== 'all' ? ' in ' . e($tabs[$tab]) : '')
         . '. <a href="index.php">Show all</a>.</p>';
 } else {
     echo '<div class="scroll"><table class="list"><thead><tr>'

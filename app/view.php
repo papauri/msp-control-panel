@@ -65,14 +65,32 @@ function view_head(string $title, bool $nav = true): void
             }
             $menu .= '</div>';
         }
+        // Who is signed in (display only; the page already required sign-in before it got here).
+        $who = '';
+        try {
+            // A plain read by the session's admin id, not auth_current again: rendering never ends or changes the session.
+            if (!empty($_SESSION['admin_id'])) {
+                $st = db()->prepare('SELECT email FROM cp_admins WHERE id = ?');
+                $st->execute([(int)$_SESSION['admin_id']]);
+                $who = (string)($st->fetchColumn() ?: '');
+            }
+        } catch (Throwable $ex) {
+            $who = '';
+        }
         echo '<input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Show the menu">'
             . '<div class="app">'
             . '<header class="mobilebar"><a class="side-brand" href="index.php"><span class="brand-mark">L</span>Licence panel</a>'
             . '<label for="nav-toggle" class="nav-btn">Menu</label></header>'
             . '<aside class="sidebar" aria-label="Main menu"><a class="side-brand" href="index.php"><span class="brand-mark">L</span>Licence panel</a>'
             . '<nav class="side-nav">' . $menu . '</nav>'
-            . '<div class="side-foot"><form method="post" action="logout.php" class="inline">' . csrf_field()
+            . '<div class="side-foot">' . ($who !== '' ? '<p class="side-user" title="' . e($who) . '"><span class="muted">Signed in as</span>' . e($who) . '</p>' : '')
+            . '<form method="post" action="logout.php" class="inline">' . csrf_field()
             . '<button type="submit" class="link">Sign out</button></form></div></aside>';
+    }
+    if (!$nav) {
+        // Sign-in pages (login, forgot, reset, setup): the brand above one centred card.
+        echo '<main class="auth"><p class="auth-brand"><span class="brand-mark">L</span>Licence panel</p>';
+        return;
     }
     echo '<main>';
 }

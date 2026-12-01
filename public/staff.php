@@ -96,15 +96,15 @@ $roleOptions = static function (string $selected = '') use ($catalog): string {
 };
 
 view_head('Staff: ' . $tenant['name']);
-echo view_page_head('HMS staff: ' . e($tenant['name']), '', '<a class="button secondary" href="tenant.php?id=' . $tid . '">&larr; Back to the business</a>');
+echo view_page_head('HMS staff: ' . e($tenant['name']), 'The people who sign in to this business\'s system. Changes made here reach it at its next check-in.', '<a class="button secondary" href="tenant.php?id=' . $tid . '">&larr; Back to the business</a>');
 view_flash();
 
 echo '<section class="card"><h2>How changes reach the HMS</h2>'
     . '<dl class="facts">'
-    . view_fact('Staff list received', $when($tenant['hms_synced_at'] ?? null))
-    . view_fact('Last check-in', $when($lastCheck))
-    . view_fact('Changes waiting', e((string)count($waiting)))
-    . view_fact('Staff', $catalog ? e((string)count($staff)) . ' <span class="muted">(' . e((string)count(array_filter($staff, static fn($p) => (int)$p['is_active'] === 1))) . ' active)</span>' : view_empty())
+    . view_fact('Staff list received', $when($tenant['hms_synced_at'] ?? null), 'When the HMS last sent its staff list to this panel.')
+    . view_fact('Last check-in', $when($lastCheck), 'When the HMS last contacted this panel.')
+    . view_fact('Changes waiting', e((string)count($waiting)), 'Changes made here that the HMS has not confirmed yet.')
+    . view_fact('Staff', $catalog ? e((string)count($staff)) . ' <span class="muted">(' . e((string)count(array_filter($staff, static fn($p) => (int)$p['is_active'] === 1))) . ' active)</span>' : view_empty(), 'People in the staff list the HMS last sent, and how many of them are active.')
     . '</dl>'
     . '<p class="muted facts-note">The panel never logs into the hotel\'s server. Each change goes out in the HMS\'s next signed licence answer, wherever it is hosted. '
     . 'The panel asks it to check in straight away, so it usually lands within a minute, otherwise at its next check-in (hourly while staff use it). '
@@ -202,7 +202,7 @@ if ($catalog === null) {
     if (!$staff) {
         echo '<p class="muted">The HMS reported no staff.</p>';
     } else {
-        echo '<div class="scroll"><table class="list"><thead><tr>' . view_th('Name', 'Full name and username.')
+        echo '<div class="scroll"><table class="list" data-paginate><thead><tr>' . view_th('Name', 'Full name and username.')
             . view_th('Role', 'Their role in the HMS. Super Admin: the hotel\'s top administrator, changed only by another super admin on the hotel\'s Users page. '
                 . 'Limited: an administrator whose super admin switched some permissions off.', 'Their role in the HMS.')
             . view_th('Status', 'Active people can sign in.') . view_th('Last sign-in', 'Their last sign-in to the HMS.')
@@ -244,7 +244,7 @@ echo '<section class="card" id="changes"><h2>Changes</h2>';
 if (!$commands) {
     echo '<p class="muted">No changes sent from here yet.</p>';
 } else {
-    echo '<div class="scroll"><table><thead><tr>' . view_th('Asked', 'When the change was made here.') . view_th('Change', 'What was asked.')
+    echo '<div class="scroll"><table data-paginate><thead><tr>' . view_th('Asked', 'When the change was made here.') . view_th('Change', 'What was asked.')
         . view_th('Where it is', 'Waiting, sent, or what the HMS answered.') . '<th></th></tr></thead><tbody>';
     foreach ($commands as $c) {
         $open = $c['done_at'] === null;

@@ -368,8 +368,22 @@ everything that said Liwonde, make sure of the connection, remove every trace in
   both hotels, then Licence page > Check now on each; confirm check-ins in cp_licence_checks. (4) Owner re-enters the AI
   provider key (Assistant page) and the GitHub token (Deployments): both were sealed with the old key. (5) Sign out and
   in once more: the 2-step secret is sealed with the new key. (6) Backups > Back up everything now; download the key offline.
+- PROGRESS 2026-12-02: (1) done: signing_key_created 16:05:33 (DB clock), owner signed in 17:51. (2) done: Liwonde
+  8a69acc / Rosalyn's de3b624 pushed with the new public key. Liwonde's API key regenerated 16:09:43 (rotation; must be
+  pasted on Liwonde's Licence page). (3) OPEN: a hotel shows "could not be verified" (expected: old token, new key), but
+  cp_licence_checks has NO row after 13:41 and cp_rate_limits no lic-* bucket after the 13:00 hour, so no Check now got
+  past the key step (503 'unavailable' if PHP can't read PRIVATE_KEY_PATH) or reached the panel at all. Waiting for the
+  hotel Licence page's last-error line to tell which.
 
-## Built 2026-12-02, not committed yet: signing key emailed to the admin (owner decision 2026-12-01)
+## Shipped 2026-12-02 (ClaudeWorkOne): one look across the whole panel (owner 2026-12-02)
+- Owner: "changes should be global including navbar etc uniform". Markup/CSS only, every public page: header +
+  description + action, headed cards, aligned form grid, "?" helpers, 10/25/50/All pager, boxed empty states; sign-in
+  pages one centred card under the brand; sidebar shows "Signed in as <email>" (plain SELECT by session admin id, not a
+  second auth_current); @media print shows every paged row. reviewer-critical PASS; 6 pure suites pass.
+- LATER: pager keeps no page number in the URL; .card.narrow lost its 4rem top margin; check forms inside cards
+  (keys, backups, users, account) by eye on live data; document/staff/ai/statement not rendered with data.
+
+## Shipped 2026-12-02 (491b187): signing key emailed to the admin (owner decision 2026-12-01)
 - OWNER DECISION 2026-12-01 (made after an explicit warning): "Always send the MSP main admin an email of the signing
   key instead of storing it locally." Signing key emailed IN PLAIN (PEM attachment) to the admin's own address; the owner
   chose plain over an encrypted copy. The key still lives on the server (it signs every licence answer).
