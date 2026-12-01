@@ -352,6 +352,21 @@ everything that said Liwonde, make sure of the connection, remove every trace in
 - LATER: the server `.env` should have SMTP_* filled and no MAIL_SETTINGS_FROM_DB line (owner said it is updated; check
   Settings > email shows `settings from env` and send a test email). Copy scripts lived in the session scratchpad only.
 
+## IN PROGRESS 2026-12-01 (ClaudeWorkOne): SIGNING KEY LOST ON THE SERVER -> new key (owner chose option 2)
+- What happened: the owner replaced the server panel folder with a copy of the laptop files (afternoon 2026-12-01).
+  keys/ is git-ignored and was never on the laptop, so keys/licence-private.pem is gone from the server. Last proof it
+  worked: admin sign-in 12:15, hotel check-ins 13:41 (DB clock). Since then every 6-digit code fails (secret sealed with
+  the key) and no hotel gets a licence answer (hotels keep their last token; schedule only).
+- Owner asked for no host backup restore: option 2 = new key.
+- DONE: admin 2-step secret re-registered from the laptop (stored PLAIN; laptop has no key), instructions file for the
+  owner in C:Usersjohn-paul.chirwaDownloadsPANEL-2FA-NEW-DELETE-ME.txt (not in git, not synced). Audited admin_2fa_reset.
+- NEXT: (1) owner adds the new code to the app, signs in on the live panel, Signing key page > Create signing key
+  (the key is made ON the server, never travels), sends the PUBLIC key. (2) Replace RH_LICENCE_PUBLIC_KEY in
+  Liwonde includes/licence-public-key.php, push, port to Rosalyn's, push. (3) Owner: cPanel Git > Update from Remote on
+  both hotels, then Licence page > Check now on each; confirm check-ins in cp_licence_checks. (4) Owner re-enters the AI
+  provider key (Assistant page) and the GitHub token (Deployments): both were sealed with the old key. (5) Sign out and
+  in once more: the 2-step secret is sealed with the new key. (6) Backups > Back up everything now; download the key offline.
+
 ## Shipped 2026-12-01 (ClaudeWorkOne): emailed links follow the address admins sign in on (FEATURE, owner 2026-12-01)
 - Owner: reset links went to the temporary domain and should pick up the current one automatically. A reset request's
   own Host header is NEVER used (host-header poisoning). Instead every real sign-in (password + 6-digit code:
