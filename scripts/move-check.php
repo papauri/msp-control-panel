@@ -33,10 +33,10 @@ if (strpos($appUrl, 'cpanel.site') !== false || strpos($appUrl, 'example.com') !
 if ((string)env('SMTP_HOST', '') !== '') {
     $ok('Email settings are in .env (SMTP_HOST ' . env('SMTP_HOST') . ', user ' . env('SMTP_USER', '') . ')');
 } else {
-    $bad('SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS / SMTP_SECURE are empty in .env: the panel would borrow a hotel database\'s mail settings, which the new database does not have');
+    $bad('SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS / SMTP_SECURE are empty in .env: the panel cannot send any email');
 }
-if ((string)env('MAIL_SETTINGS_FROM_DB', '') === '1') {
-    $note('MAIL_SETTINGS_FROM_DB=1: set it to 0 (or remove it) once SMTP_* are filled in');
+if ((string)env('MAIL_SETTINGS_FROM_DB', '') !== '') {
+    $note('MAIL_SETTINGS_FROM_DB is no longer used (the panel has its own database since 2026-12-01): remove the line');
 }
 if (trim((string)env('MAIL_TEST_TO', '')) !== '') {
     $note('MAIL_TEST_TO is set: every email goes only to ' . env('MAIL_TEST_TO') . '. Remove the line to email clients for real');
@@ -108,6 +108,7 @@ is_dir(APP_ROOT . '/lib/tcpdf') && is_dir(APP_ROOT . '/lib/phpmailer') ? $ok('PD
 // 6. Mail server login (optional)
 if (in_array('--smtp', $argv ?? [], true)) {
     try {
+        require_once APP_ROOT . '/app/mailer.php'; // not loaded by bootstrap: without it this step always "failed"
         $c = mail_config(true);
         mail_load_phpmailer();
         $m = new PHPMailer\PHPMailer\PHPMailer(true);

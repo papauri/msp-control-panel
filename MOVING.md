@@ -1,7 +1,8 @@
-# Moving the panel to its own database and domain
+# Moving the panel to another database or domain
 
-Today the panel runs on a temporary address and keeps its tables (all named `cp_...`) inside the Liwonde Sun Hotel
-database. This is the checklist for moving it to a database and web address of its own. About 30 minutes. The
+The panel's tables (all named `cp_...`) moved from the Liwonde Sun Hotel database to the panel's own database,
+`p601229_msp_control_panel`, on 2026-12-01; the panel still runs on a temporary address. This is the checklist for any
+later move to another database and/or web address.  About 30 minutes. The
 businesses keep working throughout: they use their last licence answer for up to 35 days.
 
 ## What moves
@@ -30,8 +31,8 @@ businesses keep working throughout: they use their last licence answer for up to
    - `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS` → the new database
    - `APP_URL` → the new https address
    - `PRIVATE_KEY_PATH` → the full path of the uploaded key
-   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` → the ProManaged mailbox (today they are borrowed from
-     the Liwonde database, which the new database does not have); `MAIL_SETTINGS_FROM_DB=0`
+   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` → the ProManaged mailbox (in
+     .env only; the panel no longer reads mail settings from any database)
    - keep `MAIL_TEST_TO` until you have checked a test email, then remove it.
 6. **Check** — new cPanel > Terminal: `cd ~/msp-control-panel && php scripts/move-check.php --smtp`. Fix every `FIX` line;
    it ends with `Ready`. It also shows the key's fingerprint: run it on the OLD panel too, the two must match.
@@ -43,9 +44,9 @@ businesses keep working throughout: they use their last licence answer for up to
 9. **Businesses** — for each one: its cPanel > File Manager > its `.env` > change `LICENCE_URL=` to
    `https://<new address>/api/licence.php` > Save. Then its Licence page > Check now. (The move check prints the exact line.)
 10. **Old panel** — after a week of everything working: switch the old address off, and in phpMyAdmin delete ONLY the tables
-    starting with `cp_` from the Liwonde database. Never any other table.
+    starting with `cp_` from the old database. Never any other table.
 
 ## If something goes wrong
 
-Nothing is lost while the old panel and the Liwonde tables are still there: point the businesses' `LICENCE_URL` back at the
+Nothing is lost while the old panel and the old database's tables are still there: point the businesses' `LICENCE_URL` back at the
 old address. See EMERGENCY.md for the rest.

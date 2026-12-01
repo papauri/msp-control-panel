@@ -264,15 +264,15 @@ view_head('Guide');
 </ul>
 <p class="muted">Each business also has its own nightly backup. It is most reliable with its own cron job; see that system's backup guide.</p>
 
-<h2 id="move-database">14. Moving this panel to its own database</h2>
-<p>For now the panel's tables (all named <code>cp_...</code>) live in the Liwonde Sun database. Moving them to a database of their own takes about 10 minutes and nothing else changes. The complete checklist for moving to its own database <strong>and</strong> web address (including the email settings and the check script <code>php scripts/move-check.php</code>) is the file <strong>MOVING.md</strong> in the panel folder.</p>
+<h2 id="move-database">14. Moving this panel to another database</h2>
+<p>The panel's tables (all named <code>cp_...</code>) live in the panel's own database, <code>p601229_msp_control_panel</code> (since 1 December 2026; before that they sat in the Liwonde Sun database). Moving them to another database takes about 10 minutes and nothing else changes. The complete checklist for moving to another database <strong>and</strong> web address (including the email settings and the check script <code>php scripts/move-check.php</code>) is the file <strong>MOVING.md</strong> in the panel folder.</p>
 <ol>
     <li>cPanel &rarr; <strong>MySQL Databases</strong>: create a new database and a new user with a strong password; add the user to the database with <strong>All Privileges</strong>. Note the three names.</li>
     <li>In this panel: <strong>Backups</strong> &rarr; Download the panel's database &rarr; <em>As it is right now</em>. Do this just before the move, so nothing recorded afterwards is lost. Open the file in a text editor and check its last line reads <code>-- complete: every table exported</code>; if not, download it again.</li>
     <li>cPanel &rarr; <strong>phpMyAdmin</strong> &rarr; click the <strong>new</strong> database &rarr; <strong>Import</strong> &rarr; choose the file &rarr; <strong>Go</strong>.</li>
     <li>cPanel &rarr; File Manager &rarr; <em>msp-control-panel/.env</em> &rarr; Edit: change <code>DB_NAME</code>, <code>DB_USER</code> and <code>DB_PASS</code> to the new ones &rarr; Save.</li>
     <li>Sign in to the panel and check your businesses, payments and users are there. Press <strong>Back up everything now</strong> once.</li>
-    <li>Only when all is well, and a week later: in phpMyAdmin, in the <strong>Liwonde</strong> database, delete the tables that start with <code>cp_</code>. Never any other table.</li>
+    <li>Only when all is well, and a week later: in phpMyAdmin, in the <strong>old</strong> database, delete the tables that start with <code>cp_</code>. Never any other table.</li>
 </ol>
 <p><strong>Moving the panel to another server or domain too?</strong> Bring the whole <em>msp-control-panel</em> folder, including <em>keys/licence-private.pem</em> and <em>.env</em> (download them from the old server first). Without the signing key, the businesses would not trust the panel and your 6-digit codes would not work. Then follow 12 E for the new address.</p>
 

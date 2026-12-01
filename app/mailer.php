@@ -1,7 +1,7 @@
 <?php
 // Outgoing email (BILLING.md "Email"). PHPMailer lives in lib/phpmailer and is loaded only when a message is built.
-// SMTP settings: .env SMTP_HOST/PORT/USER/PASS/SECURE; when SMTP_HOST is empty and MAIL_SETTINGS_FROM_DB=1, the shared
-// hotel table email_settings (smtp_* keys only; its from-name, BCC and preview flags belong to the hotel and are ignored).
+// SMTP settings: .env SMTP_HOST/PORT/USER/PASS/SECURE only. (Until 2026-12-01 the panel shared the Liwonde hotel's
+// database and could borrow its email_settings; it has its own database now, so that fallback is gone.)
 // From is always MAIL_FROM_EMAIL / MAIL_FROM_NAME. MAIL_TEST_TO set => every email goes ONLY there.
 // The SMTP password is never printed, logged or returned. Including this file opens no connection.
 
@@ -27,19 +27,6 @@ function mail_config(bool $refresh = false): array
     ];
     if ($c['host'] === '') {
         $c['source'] = 'none';
-        if ((string)env('MAIL_SETTINGS_FROM_DB', '') === '1') {
-            $db = mail_db_settings();
-            if (($db['smtp_host'] ?? '') !== '') {
-                $c = [
-                    'host' => trim($db['smtp_host']),
-                    'port' => (int)($db['smtp_port'] ?? 0),
-                    'user' => trim($db['smtp_username'] ?? ''),
-                    'pass' => (string)($db['smtp_password'] ?? ''),
-                    'secure' => strtolower(trim($db['smtp_secure'] ?? '')),
-                    'source' => 'db',
-                ];
-            }
-        }
     }
     $c['secure'] = mail_secure_for($c['port'], $c['secure']);
     if ($c['port'] <= 0) {
@@ -73,38 +60,6 @@ function mail_secure_for(int $port, string $secure): string
         return 'tls';
     }
     return '';
-}
-
-/** Read-only: the smtp_* rows of the shared email_settings table (encrypted values decrypted in MySQL). */
-function mail_db_settings(): array
-{
-    $keys = ['smtp_host', 'smtp_port', 'smtp_username', 'smtp_password', 'smtp_secure'];
-    $out = [];
-    try {
-        $pdo = db();
-        $st = $pdo->prepare('SELECT setting_key, setting_value, is_encrypted FROM email_settings WHERE setting_key IN (?, ?, ?, ?, ?)');
-        $st->execute($keys);
-        foreach ($st->fetchAll() as $r) {
-            $v = (string)$r['setting_value'];
-            if ((int)$r['is_encrypted'] === 1 && $v !== '') {
-                try {
-                    $d = $pdo->prepare('SELECT decrypt_setting(?) AS v');
-                    $d->execute([$v]);
-                    $dv = $d->fetchColumn();
-                    if ($dv !== false && $dv !== null && $dv !== '') {
-                        $v = (string)$dv;
-                    }
-                    // Empty/failed decrypt: keep the stored value (same fallback as the hotel).
-                } catch (Throwable $e) {
-                    error_log('mail: decrypt_setting unavailable');
-                }
-            }
-            $out[(string)$r['setting_key']] = $v;
-        }
-    } catch (Throwable $e) {
-        error_log('mail: email_settings could not be read: ' . get_class($e));
-    }
-    return $out;
 }
 
 /** For the Settings page: where SMTP comes from, host and user only (never the password). */

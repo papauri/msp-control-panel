@@ -33,7 +33,6 @@ $env = &env_store();
 $env['APP_URL'] = 'http://licence.example.com';
 $env['SMTP_HOST'] = 'smtp.example.com';
 $env['MAIL_FROM_EMAIL'] = 'info@example.com';
-$env['MAIL_SETTINGS_FROM_DB'] = '0';
 $env['MAIL_TEST_TO'] = '';
 mail_config(true);
 t_ok('off when APP_URL is not https', !pwreset_available());

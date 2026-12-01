@@ -77,14 +77,17 @@ That's it. The business works normally straight away: no banner, no locks, no ch
    is not there (email not set up) and you are the only admin: same Terminal, then `php scripts/reset-password.php you@example.com`.
    It asks for a new password; your 6-digit codes stay as they are.
 
-## G. Moving the panel to its own database (it shares the Liwonde database for now)
+## G. Moving the panel to another database
+
+Done once on 2026-12-01: the panel moved from the Liwonde database to its own, `p601229_msp_control_panel`. These steps
+are for any later move (the old database is the panel's own one, not Liwonde's).
 
 1. cPanel → **MySQL Databases**: create a new database and user (strong password); add the user with **All Privileges**.
 2. In the panel: **Backups** → Download the panel's database → *As it is right now* (just before the move).
 3. cPanel → **phpMyAdmin** → the **new** database → **Import** → choose the file → **Go**.
 4. File Manager → *msp-control-panel/.env* → Edit: change `DB_NAME`, `DB_USER`, `DB_PASS` to the new ones → Save.
 5. Sign in and check businesses, payments and users are there. Press **Back up everything now** once.
-6. Only when all is well, a week later: phpMyAdmin → the **Liwonde** database → delete only the tables starting with `cp_`.
+6. Only when all is well, a week later: phpMyAdmin → the **old** database → delete only the tables starting with `cp_`.
 
 Moving to another server or domain as well? Take the whole *msp-control-panel* folder including *keys/licence-private.pem*
 and *.env*: without the signing key the businesses would not trust the panel and the 6-digit codes would not work. Then E.

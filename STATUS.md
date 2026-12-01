@@ -1,15 +1,15 @@
 # STATUS: MSP licence control panel
 
 **Read this first.** Any agent (Claude, Cline, another provider) should be able to continue from this file alone. It is
-kept current during work, not only at the end. Last updated: **2026-11-12**.
+kept current during work, not only at the end. Last updated: **2026-12-01**.
 
 ## What this is
 This is a private PHP 8.3 / MySQL panel that licenses and bills the owner's hotel PMS / HMS installs. Each HMS calls
 `public/api/licence.php` and gets a signed answer back. That answer carries the status, the modules, the trial and the
 staff changes.
 - Live at the subdomain on cPanel. Pushing `main` to GitHub deploys it live.
-- The database is shared with the Liwonde hotel for now. Only touch `cp_*` tables. Tenants 1 (Rosalyn's) and 2
-  (Liwonde) are the live hotels.
+- The panel has its OWN database, `p601229_msp_control_panel` (moved from the Liwonde hotel database 2026-12-01; see
+  "DB move" below). Mail settings come from `.env` SMTP_* only. Tenants 1 (Rosalyn's) and 2 (Liwonde) are the live hotels.
 - Reading order:
   1. `README.md` (setup and security)
   2. `BILLING.md` (billing design)
@@ -336,6 +336,36 @@ in each business (bank / mobile-money / email / site address), "virus definition
   readable); hourly cron with email to leads for High/Critical and a daily digest; geo from an offline DB-IP country list
   (no IP sent outside); a Security page with the daily sign-off.
 - Note: `scripts/tests/security_test.php` already exists (another suite): pick a different name for new tests.
+
+## In progress 2026-12-01 (ClaudeWorkOne): DB move to p601229_msp_control_panel (owner 2026-12-01)
+**Owner asked:** move the panel's DB from the temporary Liwonde DB (`p601229_hotels`) to `p601229_msp_control_panel`,
+update everything that said Liwonde, make sure of the connection, remove every trace in Liwonde; mail settings from Liwonde.
+- DONE (laptop .env, backup in `storage/env-backups/`): DB_NAME = new DB (owner set user + password); SMTP_* copied from
+  Liwonde's `email_settings` (decrypted, never printed), MAIL_SETTINGS_FROM_DB=0. SMTP login OK (465 ssl). Connection OK.
+- DONE: pre-move file `storage/db-move/cp-old-20261201-124858.sql` (22 tables, export of OLD). Copy OLD -> NEW: 22 tables,
+  805 rows, row counts + CHECKSUM TABLE identical. `php scripts/move-check.php --smtp`: all OK except the signing key path
+  (server path; expected on the laptop). Fixed: move-check's SMTP step never loaded app/mailer.php (always "failed").
+- DONE (committed; push after the live check-in proves the server uses the new DB): mailer no longer borrows a hotel DB's email_settings; docs/guide/.env.example updated.
+  Push only after the server .env is switched (else live mail stops).
+- Scripts used (scratchpad, not in git): dbmove.php backup | copy [--replace] | verify (OLD read-only).
+- NEXT: (1) owner: server `msp-control-panel/.env` -> new DB_NAME/USER/PASS + SMTP_* (same as laptop), remove
+  MAIL_SETTINGS_FROM_DB. (2) re-copy `copy --replace` right after (check-ins written to OLD since the copy), verify,
+  push. (3) owner confirms -> DROP the 22 cp_ tables from `p601229_hotels` (hotel tables untouched). Hotel code keeps
+  its cp_ skip in backups/restores (stops old backups recreating cp_ tables in Liwonde).
+- Lifetime feature: plan written (`.claude/LIFETIME_PLAN.md`); spec-check waits until the move is finished (016 goes to the new DB).
+
+## In progress 2026-12-01 (ClaudeWorkOne): lifetime licence type + HMS saved items (FEATURE, owner 2026-12-01)
+**Owner asked:** "build a proper lifetime licence type, not just for Rosalyn's, any business. Add more saved items for our
+HMS. For Rosalyn's I am charging MWK4,000,000 for the whole system, so make the item detailed."
+**Owner decisions 2026-12-01:** lifetime = SOFTWARE ONLY (they own the system for life as it is; updates, support and
+hosting are paid separately). One full-system lifetime saved item at MWK4,000,000 (owner types another price on a quote
+when he wants). Add saved items, switched OFF with no price for the owner to price: set-up and installation; data import +
+staff training; monthly support + updates plan and HMS hosting; Assistant add-on (monthly), extra display stations,
+tablet / receipt-printer bundles. Saved items are generic (no customer name).
+**Facts:** hotels accept any valid paid_until date (lv_valid_date), so the panel sends 2100-12-31 for lifetime and the
+hotels need no code change in v1 (hotel Licence page wording "Paid until 31/12/2100" = LATER). Migration 016 needs the
+owner's OK on the exact SQL before it is applied (live DB); `--db` suites only with the owner's OK.
+**Plan:** `.claude/LIFETIME_PLAN.md` (planner). Flow: planner -> spec-check -> builder-critical -> reviewer-critical.
 
 ## Checked 2026-12-01 (ClaudeWorkOne): quotation + invoice logic before Rosalyn's quotes
 - Code review of totals, tax, discount, numbering, quote statuses, quote -> invoice, zero-total invoices, send path and the

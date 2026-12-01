@@ -99,9 +99,8 @@ pdf_filename(string $title, string $number): string  // "ProManaged IT Invoice 1
 ```
 
 ## Email — app/mailer.php + app/email_templates.php + app/billing_mail.php (owner: agent EMAIL). PHPMailer copied into lib/phpmailer.
-SMTP from .env `SMTP_HOST/PORT/USER/PASS/SECURE`; when SMTP_HOST is empty and `MAIL_SETTINGS_FROM_DB=1`, read the shared
-hotel database table `email_settings` (smtp_host, smtp_port, smtp_username, smtp_password [is_encrypted=1 → `SELECT decrypt_setting(?)`],
-smtp_secure). From = `MAIL_FROM_EMAIL` / `MAIL_FROM_NAME`. **`MAIL_TEST_TO` set → every email goes ONLY there** (subject prefixed
+SMTP from .env `SMTP_HOST/PORT/USER/PASS/SECURE` only (the borrowing of the Liwonde database's `email_settings` ended
+2026-12-01, when the panel moved to its own database). From = `MAIL_FROM_EMAIL` / `MAIL_FROM_NAME`. **`MAIL_TEST_TO` set → every email goes ONLY there** (subject prefixed
 "[TEST to original@address]"), logged as status `test`. Never print or log the SMTP password.
 ```
 mail_send(array $m): array   // $m: to (array of emails), cc (array), subject, html, text, attachments [['name','bytes','mime']], reply_to
