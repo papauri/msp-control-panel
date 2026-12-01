@@ -352,7 +352,7 @@ everything that said Liwonde, make sure of the connection, remove every trace in
 - LATER: the server `.env` should have SMTP_* filled and no MAIL_SETTINGS_FROM_DB line (owner said it is updated; check
   Settings > email shows `settings from env` and send a test email). Copy scripts lived in the session scratchpad only.
 
-## In progress 2026-12-01 (ClaudeWorkOne): lifetime licence type + HMS saved items (FEATURE, owner 2026-12-01)
+## Shipped 2026-12-01 (ClaudeWorkOne): lifetime licence type + HMS saved items (FEATURE, owner 2026-12-01)
 **Owner asked:** "build a proper lifetime licence type, not just for Rosalyn's, any business. Add more saved items for our
 HMS. For Rosalyn's I am charging MWK4,000,000 for the whole system, so make the item detailed."
 **Owner decisions 2026-12-01:** lifetime = SOFTWARE ONLY (they own the system for life as it is; updates, support and
@@ -366,7 +366,9 @@ owner's OK on the exact SQL before it is applied (live DB); `--db` suites only w
 **Owner decision 2026-12-01 (plan open question 2):** when a business becomes lifetime (lifetime invoice paid in full, or
 Make lifetime by hand), its licence-fee recurring schedules are PAUSED automatically (audited, shown on the business
 page); End lifetime does not resume them. Support / hosting schedules carry on.
-**Plan:** `.claude/LIFETIME_PLAN.md` (planner; spec-checked, revised). **Migration 016 APPLIED 2026-12-01 with the owner OK** (export before: `database/cp-export-20261201-155715.sql`): 4 columns + 10 saved items (item 1 lifetime MWK 4,000,000 on; 2-10 off at 0). Build tasks 3-10 next. Flow: planner -> spec-check -> builder-critical -> reviewer-critical.
+**Plan:** `.claude/LIFETIME_PLAN.md` (planner; spec-checked, revised). **Migration 016 APPLIED 2026-12-01 with the owner OK** (export before: `database/cp-export-20261201-155715.sql`): 4 columns + 10 saved items (item 1 lifetime MWK 4,000,000 on; 2-10 off at 0). Build DONE: commit `e62f525` (tasks 3-9, 18 files): reviewer-critical PASS, final-review (strongest model) PASS, all 20 pure suites 0 failed, sample PDF `storage/tmp/sample-quote-lifetime.pdf` checked (tall row splits onto page 2).
+**Pushed 2026-12-01** after the owner ran the rolled-back `--db` suites: billing 137, trials 300, clients 114, hms 107, ai 144, deploy 187, maintenance 190, all 0 failed.
+LATER (final review): a second lifetime invoice for an already-lifetime business takes money and grants nothing, with no warning words; no `(tenant_id, is_active)` index on cp_recurring (FOR UPDATE at app/recurring.php:301 locks broadly, can deadlock with cron, rolls back cleanly); paid_until can be hand-set to 2100-12-31 without lifetime, then a month payment pushes it past 2100 (cap hand edits below BILLING_LIFETIME_UNTIL). Reviewer LATER: status_override hides lifetime info on the status card; void/refund text on the business page has no lifetime wording; tenant.php lifetime branch reads (string)$_POST["once"] (use the $str pattern). Flow: planner -> spec-check -> builder-critical -> reviewer-critical.
 
 ## Checked 2026-12-01 (ClaudeWorkOne): quotation + invoice logic before Rosalyn's quotes
 - Code review of totals, tax, discount, numbering, quote statuses, quote -> invoice, zero-total invoices, send path and the
