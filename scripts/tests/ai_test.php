@@ -155,7 +155,7 @@ ai_set_transport(static function ($method, $url, $headers, $body) use (&$calls) 
     return ['http' => 200, 'body' => '{"content":[{"text":"OK"}],"stop_reason":"end_turn"}'];
 });
 $r = ai_run_test('anthropic', $key, ['primary' => '', 'fast' => '', 'fallback' => '']);
-t_eq('every role Automatic: the cheapest that do the job are picked and tested', ['primary' => 'claude-sonnet-5-5', 'fast' => 'claude-haiku-5-5', 'fallback' => ''], $r['models']);
+t_eq('every role Automatic: the best of the affordable models are picked and tested', ['primary' => 'claude-sonnet-5-5', 'fast' => 'claude-haiku-5-5', 'fallback' => ''], $r['models']);
 t_ok('a picked model out of credit: not passed, said in plain words', !$r['ok'] && count($r['listed']) === 2 && strpos($r['checks'][1]['message'], 'limit or credit') !== false);
 $calls = [];
 $r = ai_run_test('anthropic', $key, ['primary' => 'claude-sonnet-5-5', 'fast' => 'claude-haiku-5-5', 'fallback' => 'claude-gone-1'], []);
@@ -174,7 +174,8 @@ $r = ai_run_test('anthropic', $key, ['primary' => 'claude-sonnet-5-5']);
 t_ok('a refused key: not passed, and the key is scrubbed from the message', !$r['ok'] && strpos($r['message'], 'refused') !== false && strpos($r['message'], $key) === false);
 ai_set_transport(null);
 
-// --- Automatic models: the cheapest that does the job (owner 2026-12-02), on messy lists like the providers really send
+// --- Automatic models: the best of the affordable models (owner 2026-12-02: "Not just the cheapest but the best of the
+// cheapest. So prioritise functionality then price."), on messy lists like the providers really send
 t_eq('version from the id', [5.5, 4.5, 2.5, 4.1, 5.1, 0.0], array_map('ai_model_version', ['claude-sonnet-5-5', 'claude-haiku-4-5-20251001', 'gemini-2.5-flash', 'gpt-4.1', 'gpt-5.1', 'deepseek-chat']));
 t_eq('family without versions or dates', ['claude-sonnet', 'claude-sonnet', 'gemini-flash-lite', 'gpt-mini', 'grok-fast-non-reasoning'],
     array_map('ai_model_family', ['claude-sonnet-5-5', 'claude-3-7-sonnet-20250219', 'gemini-3.5-flash-lite', 'gpt-5-mini-2025-08-07', 'grok-4-1-fast-non-reasoning']));
@@ -233,15 +234,19 @@ ai_set_transport(static function ($method, $url, $headers, $body) use (&$lists, 
 });
 $none = ['primary' => '', 'fast' => '', 'fallback' => ''];
 $want = [
+    // strongest first: sonnet-5-5 (90), haiku-5-5 (85, light), sonnet-5 (75); Opus/Fable big, unpriced ones never
     'anthropic' => ['primary' => 'claude-sonnet-5-5', 'fast' => 'claude-haiku-5-5', 'fallback' => 'claude-sonnet-5'],
-    'openai' => ['primary' => 'gpt-5', 'fast' => 'gpt-5-nano', 'fallback' => 'gpt-5-mini'],
-    'google' => ['primary' => 'gemini-3.6-flash', 'fast' => 'gemini-3.1-flash-lite', 'fallback' => 'gemini-3.5-flash-lite'],
-    'xai' => ['primary' => 'grok-3-mini', 'fast' => '', 'fallback' => ''],             // the only priced model that is not big (the hotel's rule)
+    // gpt-5 (90), gpt-5-mini (80, the best light one), gpt-5-nano (70); gpt-5-pro big, gpt-5.1 unpriced
+    'openai' => ['primary' => 'gpt-5', 'fast' => 'gpt-5-mini', 'fallback' => 'gpt-5-nano'],
+    // 3.8-flash (92), 3.6-flash (90), 3.5-flash-lite (86, the best light one, not the cheaper 3.1-flash-lite at 84)
+    'google' => ['primary' => 'gemini-3.8-flash', 'fast' => 'gemini-3.5-flash-lite', 'fallback' => 'gemini-3.6-flash'],
+    'xai' => ['primary' => 'grok-3-mini', 'fast' => '', 'fallback' => ''],             // the only priced model that is not big: Primary only
+    // no light model, same price: Primary the stronger reasoner, Fast the other (never the strongest while Primary needs it)
     'deepseek' => ['primary' => 'deepseek-reasoner', 'fast' => 'deepseek-chat', 'fallback' => ''],
 ];
 foreach ($want as $prov => $w) {
     $r = ai_run_test($prov, $key, $none);
-    t_eq($prov . ': Automatic picks the cheapest models that still do the job (the hotel\'s rule)', $w, $r['models']);
+    t_eq($prov . ': Automatic picks the best of the affordable models (strongest first, then the lower price)', $w, $r['models']);
     t_ok($prov . ': and they pass their test, every role still Automatic', $r['ok'] && count($r['changes']) === count(array_filter($w)) && $r['auto'] === ['primary', 'fast', 'fallback']);
 }
 $r = ai_run_test('google', $key, $none);
@@ -249,10 +254,10 @@ t_ok('google: Gemini 4 is not even listed', !array_filter(array_column($r['liste
 t_eq('the list comes newest first', ['gemini-3.8-flash', 'gemini-3.8-flash-preview-09-2026'], array_slice(array_column($r['listed'], 'model_id'), 0, 2));
 t_eq('anthropic: the dated date is kept from the list', '2026-09-01', array_column(ai_run_test('anthropic', $key, $none)['listed'], 'created', 'model_id')['claude-sonnet-5-5']);
 
-// (a) Gemini: the cheapest that does the job is Fast, and pick -> save -> test again keeps it
-t_eq('google: Automatic Fast is gemini-3.1-flash-lite (US$0.25 / US$1.50), not the newer, dearer 3.5-flash-lite', 'gemini-3.1-flash-lite', $r['models']['fast']);
-t_ok('and the page says what was picked, why and its price', strpos(implode(' ', ai_latest_notes($r)), 'Picked automatically, the cheapest models that still do the job') === 0
-    && strpos(implode(' ', ai_latest_notes($r)), 'Fast gemini-3.1-flash-lite (US$0.25 in / US$1.50 out a million tokens)') !== false);
+// (a) Gemini: Fast is the best light model, and pick -> save -> test again keeps it
+t_eq('google: Automatic Fast is the stronger gemini-3.5-flash-lite (rank 86, US$0.30 / US$2.50), not the cheaper, weaker 3.1-flash-lite (84)', 'gemini-3.5-flash-lite', $r['models']['fast']);
+t_ok('and the page says what was picked, why and its price', strpos(implode(' ', ai_latest_notes($r)), 'Picked automatically, the best of the affordable models') === 0
+    && strpos(implode(' ', ai_latest_notes($r)), 'Fast gemini-3.5-flash-lite (US$0.30 in / US$2.50 out a million tokens)') !== false);
 $cfgG = ['provider' => 'google', 'models_json' => json_encode(['provider' => 'google', 'models' => $r['listed'], 'auto' => $r['auto']]),
     'model_primary' => $r['models']['primary'], 'model_fast' => $r['models']['fast'], 'model_fallback' => $r['models']['fallback']];
 [$err, $posted, $autoPosted] = ai_clean_models(['primary' => AI_AUTO_CHOICE, 'fast' => AI_AUTO_CHOICE, 'fallback' => AI_AUTO_CHOICE], array_column(ai_listed_models($cfgG), 'model_id'));
@@ -261,13 +266,14 @@ $r2 = ai_run_test('google', $key, $r['models'], ai_auto_roles($cfgG));
 t_ok('google: saved as Automatic and tested again: the same picks, nothing changes', $err === '' && $r2['ok'] && $r2['models'] === $r['models'] && $r2['changes'] === []);
 [$err, $posted, $autoPosted] = ai_clean_models(['primary' => AI_AUTO_CHOICE, 'fast' => 'gemini-3.1-flash-lite', 'fallback' => AI_AUTO_CHOICE], array_column(ai_listed_models($cfgG), 'model_id'));
 $r2 = ai_run_test('google', $key, ['fast' => 'gemini-3.1-flash-lite'] + $r['models'], $autoPosted);
-t_eq('google: Fast chosen by hand stays; Primary and Fallback are picked from the cheapest models still free',
+t_eq('google: Fast chosen by hand stays; Primary and Fallback are the strongest models still free',
     ['primary' => 'gemini-3.8-flash', 'fast' => 'gemini-3.1-flash-lite', 'fallback' => 'gemini-3.6-flash'], $r2['models']);
 t_ok('and Fast stays by hand', $r2['ok'] && $r2['auto'] === ['primary', 'fallback']);
-$closed = ['gemini-3.6-flash'];
+$closed = ['gemini-3.8-flash'];
 $r2 = ai_run_test('google', $key, $none);
-t_eq('google: the Primary pick refused (404): the next pick takes it and the other roles keep theirs', ['primary' => 'gemini-3.8-flash', 'fast' => 'gemini-3.1-flash-lite', 'fallback' => 'gemini-3.5-flash-lite'], $r2['models']);
-t_ok('and the page says why', $r2['ok'] && in_array('Primary: gemini-3.6-flash could not be used with this key, so the next pick was taken.', ai_latest_notes($r2), true));
+t_eq('google: the Primary pick refused (404): the next strongest takes it, Fast keeps the best light one, Fallback the next',
+    ['primary' => 'gemini-3.6-flash', 'fast' => 'gemini-3.5-flash-lite', 'fallback' => 'gemini-3.1-flash-lite'], $r2['models']);
+t_ok('and the page says why', $r2['ok'] && in_array('Primary: gemini-3.8-flash could not be used with this key, so the next pick was taken.', ai_latest_notes($r2), true));
 $closed = [];
 
 // (b) a model with no price is never picked automatically while priced ones exist (never counted as US$0)
@@ -275,7 +281,7 @@ $r = ai_run_test('openai', $key, $none);
 t_ok('openai: the newest gpt-5.1 has no price, so it is not picked; nothing unpriced is picked', !in_array('gpt-5.1', $r['models'], true) && $r['unpriced'] === []);
 $lists['google']['models'][] = ['name' => 'models/gemini-3.9-flash-lite', 'supportedGenerationMethods' => ['generateContent']];
 $r = ai_run_test('google', $key, $none);
-t_ok('google: a newer unpriced flash-lite is not picked either', $r['models']['fast'] === 'gemini-3.1-flash-lite' && !in_array('gemini-3.9-flash-lite', $r['models'], true));
+t_ok('google: a newer unpriced flash-lite is not picked either', $r['models']['fast'] === 'gemini-3.5-flash-lite' && !in_array('gemini-3.9-flash-lite', $r['models'], true));
 array_pop($lists['google']['models']);
 
 // (c) big models: never picked automatically, but a hand-picked one stays
@@ -290,7 +296,8 @@ t_ok('older models chosen by hand stay exactly as chosen (no move to a newer one
 t_eq('a hand pick the hotels have no price for is named', ['claude-sonnet-4-5-20250929', 'claude-3-5-haiku-20241022'], $r['unpriced']);
 t_ok('with a plain warning about the monthly aim', strpos(implode(' ', ai_latest_notes($r)), 'count the cost as US$0') !== false);
 $r = ai_run_test('openai', $key, ['primary' => 'gpt-5.1-chat-latest', 'fast' => '', 'fallback' => ''], ['fast', 'fallback']);
-t_eq('a special model chosen by hand stays; the Automatic roles are picked', ['primary' => 'gpt-5.1-chat-latest', 'fast' => 'gpt-5-nano', 'fallback' => 'gpt-5'], $r['models']);
+t_eq('a special model chosen by hand stays; the Automatic roles are picked (Primary not needed: Fast the best light model, Fallback the strongest)',
+    ['primary' => 'gpt-5.1-chat-latest', 'fast' => 'gpt-5-mini', 'fallback' => 'gpt-5'], $r['models']);
 
 // (d) a hand-picked model the provider dropped: that role goes Automatic, with a note
 $r = ai_run_test('anthropic', $key, ['primary' => 'claude-sonnet-5-5', 'fast' => 'claude-haiku-5-5', 'fallback' => 'claude-sonnet-3-gone'], []);
@@ -327,13 +334,13 @@ t_eq('a list from another provider does not count', ['primary', 'fast', 'fallbac
 // picks the provider refuses
 $closed = ['gpt-5'];
 $r = ai_run_test('openai', $key, $none);
-t_eq('a picked model the provider refuses (404): the next pick takes the role', ['primary' => 'gpt-5-mini', 'fast' => 'gpt-5-nano', 'fallback' => 'gpt-4.1'], $r['models']);
+t_eq('a picked model the provider refuses (404): the next strongest takes Primary (Fast never takes it from Primary)',['primary' => 'gpt-5-mini', 'fast' => 'gpt-5-nano', 'fallback' => 'gpt-4.1'], $r['models']);
 t_ok('and the test passes', $r['ok']);
 $closed = ['gpt-5', 'gpt-5-mini', 'gpt-4.1', 'gpt-5-nano', 'gpt-4o-mini'];
 $pinged = [];
 $r = ai_run_test('openai', $key, $none);
-t_eq('at most ' . AI_TRIES_PER_ROLE . ' test replies per role, then the next role', ['gpt-5', 'gpt-5-mini', 'gpt-4.1', 'gpt-5-nano'], array_slice($pinged, 0, 4));
-t_ok('Primary not found within the tries: not passed, the last one tried is shown', !$r['ok'] && $r['models']['primary'] === 'gpt-4.1');
+t_eq('at most ' . AI_TRIES_PER_ROLE . ' test replies per role, then the next role', ['gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-4o-mini'], array_slice($pinged, 0, 4));
+t_ok('Primary not found within the tries: not passed, the last one tried is shown', !$r['ok'] && $r['models']['primary'] === 'gpt-5-nano');
 $closed = [];
 t_ok('"closed" means the model is not there for this key', ai_ping_closed(['http' => 404, 'message' => '']) && ai_ping_closed(['http' => 400, 'message' => 'The model gpt-9 does not exist'])
     && ai_ping_closed(['http' => 403, 'message' => 'You do not have access to this model']));
@@ -490,4 +497,29 @@ t_eq('big: newer grok-5 counts as big', true, ai_model_is_big('xai', 'grok-5'));
 t_eq('big: priced grok-4 is big', true, ai_model_is_big('xai', 'grok-4'));
 $gx = ai_auto_assign('xai', ai_ranked_models('xai', [['model_id' => 'grok-4', 'created' => ''], ['model_id' => 'grok-3', 'created' => '']]), [], array_keys(AI_ROLES));
 t_ok('auto: grok-4 (big) not picked when grok-3 is offered', !in_array('grok-4', $gx, true) && $gx['primary'] === 'grok-3');
+
+// Owner 2026-12-02: "Not just the cheapest but the best of the cheapest. So prioritise functionality then price."
+// Hand-made priced rows under a provider with no price list (so only the family words make a model big or light).
+$zz = static fn(string $id, float $rank, float $in, float $out): array => ['model_id' => $id, 'rank' => $rank, 'price_in' => $in, 'price_out' => $out, 'created' => ''];
+$all = array_keys(AI_ROLES);
+t_eq('light models are whole words of the family ("gemini" is not "mini")', [false, true, true, true, false, false],
+    array_map('ai_model_is_light', ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'claude-haiku-5-5', 'gpt-4o-mini', 'claude-sonnet-5-5', 'deepseek-chat']));
+t_eq('a stronger model that costs more beats a weaker cheaper one for Primary', ['primary' => 'zz-able', 'fast' => 'zz-bold', 'fallback' => ''],
+    ai_auto_assign('zz', [$zz('zz-bold', 80, 0.1, 0.4), $zz('zz-able', 90, 3.0, 12.0)], [], $all));
+t_eq('equal strength: the cheaper wins, even when the dearer one is listed first (newer)', ['primary' => 'zz-calm', 'fast' => 'zz-dark', 'fallback' => 'zz-able'],
+    ai_auto_assign('zz', [$zz('zz-able', 90, 2.0, 10.0), $zz('zz-calm', 90, 1.0, 5.0), $zz('zz-dark', 70, 0.1, 0.2)], [], $all));
+t_eq('equal strength and price: the newest (first listed) wins', 'zz-able',
+    ai_auto_assign('zz', [$zz('zz-able', 90, 1.0, 5.0), $zz('zz-calm', 90, 1.0, 5.0)], [], ['primary'])['primary']);
+t_eq('Fast: the best light model beats a cheaper, weaker light one', ['primary' => 'zz-able', 'fast' => 'zz-mini', 'fallback' => 'zz-nano'],
+    ai_auto_assign('zz', [$zz('zz-able', 95, 2.0, 10.0), $zz('zz-nano', 70, 0.05, 0.4), $zz('zz-mini', 85, 0.25, 2.0)], [], $all));
+t_eq('no light model: Fast the cheapest (on a price tie the stronger), Primary still the strongest, Fallback the next', ['primary' => 'zz-able', 'fast' => 'zz-calm', 'fallback' => 'zz-echo'],
+    ai_auto_assign('zz', [$zz('zz-able', 95, 2.0, 10.0), $zz('zz-dark', 60, 0.5, 1.0), $zz('zz-calm', 80, 0.5, 1.0), $zz('zz-echo', 70, 1.0, 2.0)], [], $all));
+t_eq('Fast never takes the strongest from Primary, even when the strongest is light', ['primary' => 'zz-mini', 'fast' => 'zz-nano', 'fallback' => ''],
+    ai_auto_assign('zz', [$zz('zz-mini', 90, 0.25, 2.0), $zz('zz-nano', 80, 0.05, 0.4)], [], $all));
+t_eq('Primary chosen by hand: Fast may take the strongest light model', ['primary' => '', 'fast' => 'zz-mini', 'fallback' => 'zz-nano'],
+    ai_auto_assign('zz', [$zz('zz-mini', 90, 0.25, 2.0), $zz('zz-nano', 80, 0.05, 0.4)], [], ['fast', 'fallback']));
+t_eq('one candidate and Primary needed: Primary only, Fast is never filled at its cost', ['primary' => 'zz-able', 'fast' => '', 'fallback' => ''],
+    ai_auto_assign('zz', [$zz('zz-able', 90, 1.0, 5.0)], [], $all));
+t_eq('a big family (Opus/Pro) is never picked while another priced model is on offer', ['primary' => 'zz-able', 'fast' => '', 'fallback' => ''],
+    ai_auto_assign('zz', [$zz('zz-opus-9', 99, 1.0, 5.0), $zz('zz-able', 90, 1.0, 5.0)], [], $all));
 t_done('ai_test');

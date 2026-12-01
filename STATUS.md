@@ -251,9 +251,28 @@ monthly aim and (if asked) switches the Assistant on. No hotel schema change.
 against a real provider or a live hotel: the first real send is that test.
 
 **First real use (owner):** on the live panel open a business > Manage the Assistant, paste the key, Save and test (the
-cheapest models that do the job are picked and tested), Send. Watch "Sent" turn Done and "At the hotel now" fill in.
+best of the affordable models are picked and tested), Send. Watch "Sent" turn Done and "At the hotel now" fill in.
 
-## Shipped 2026-12-02: automatic cheapest-that-does-the-job models (owner 2026-12-02)
+## Shipped 2026-12-02: automatic models, the best of the affordable ones (owner 2026-12-02)
+**Owner refined the rule 2026-12-02 (verbatim):** "Not just the cheapest but the best of the cheapest. So prioritise
+functionality then price." Built (uncommitted until the main session ships it; `app/ai.php` `ai_auto_assign` priced
+branch + new `ai_model_is_light`, wording in `public/ai.php`, guide 16b, README, ai_test):
+- Candidates = the same pool: priced, not big, not banned/special/excluded. The "within 15 of the bar" and "3 cheapest"
+  steps are gone. Order = rank (the hotels' catalog) high first, then cost (price in + out) low first, then the newest.
+- Fast = the best in that order among LIGHT models (family has the word haiku/mini/nano/lite/fast/small/tiny; "gemini"
+  is not "mini"), else the cheapest (on a price tie the stronger). Fast is only filled with 2+ candidates or when
+  Primary is not needed. Reading of the brief (reviewer to confirm): while Primary is needed, Fast never takes the
+  strongest candidate (so a refused gpt-5 gives Primary gpt-5-mini, not gpt-5-nano; DeepSeek keeps the reasoner as
+  Primary). Primary, then Fallback = the next in the order, skipping Fast's model. Partial roles and return shape kept.
+- Picks on today's catalog: Anthropic P claude-sonnet-5-5 / F claude-haiku-5-5 / Fb claude-sonnet-5 (unchanged);
+  OpenAI P gpt-5 / F gpt-5-mini / Fb gpt-5-nano (was F nano, Fb mini); Google P gemini-3.8-flash /
+  F gemini-3.5-flash-lite / Fb gemini-3.6-flash (was P 3.6, F 3.1-flash-lite, Fb 3.5-flash-lite); xAI P grok-3-mini
+  only; DeepSeek P deepseek-reasoner / F deepseek-chat (unchanged).
+- This now DIFFERS from the hotel's own suggestion (`rh_ai_suggest_roles` is cheapest-first); the hotel still applies
+  what the panel sends, so no hotel change. Page option renamed "Automatic (best value)".
+- Tests: ai 155 pure (0 failed); billing, email, pwreset, totp, send_preview, key_mail pass. `--db` not run.
+
+The first version of this rule (same day, replaced by the refinement above):
 **Owner asked (verbatim):** "The AI settings should be able to automatically get the cheapest and fast model available
 from the AI provider at the time the key is being tested and should align the primary, fallback etc accordingly. Avoid
 heavy unnecessary models even though they should be available to pick." Panel only (`app/ai.php`, `public/ai.php`,
@@ -264,8 +283,8 @@ heavy unnecessary models even though they should be available to pick." Panel on
   Automatic is stored in `cp_ai_config.models_json` (key `auto`), no DDL. No flag (set-ups saved before this) = every
   role Automatic. A Save with the same provider keeps the flags (`ai_setup_models_json`); another provider resets
   models_json to NULL = every role Automatic. The test writes the flags back with the model list.
-- Automatic roles are picked again at EVERY test with the hotel's own rule (port of `rh_ai_suggest_roles`, so panel and
-  hotel agree): bar = best rank of any priced listed model; of the priced, non-big models ranked within 15 of it, the
+- (REPLACED by the refinement above; the rest of this list still holds.) Automatic roles are picked again at EVERY test
+  with the hotel's own rule (port of `rh_ai_suggest_roles`, so panel and hotel agree): bar = best rank of any priced listed model; of the priced, non-big models ranked within 15 of it, the
   3 cheapest (price in + out; topped up with the next best); cheapest = Fast, strongest of the rest = Primary, next =
   Fallback. Unpriced models are never picked while any model has a price (a missing price is never US$0); with no
   prices at all, the hotel's rank-order fallback. Panel rules kept on top: Gemini 4 never listed, previews/aliases/special
@@ -281,9 +300,8 @@ heavy unnecessary models even though they should be available to pick." Panel on
 - Existing set-ups: at their next Save and test every role is Automatic, so their models may change (owner's rule).
 - Known differences from the hotel: the hotel no longer bans Gemini 4 (`rh_ai_model_banned` returns false), so its own
   Google suggestion counts gemini-4-argon (rank 100) in the bar; the panel never lists Gemini 4. Rank estimates for
-  ids the catalog lacks use the panel's family rule (gpt-4o counts as the gpt family). Faithful hotel-rule outcomes on
-  today's catalog: Google Primary gemini-3.6-flash (ties 3.8 on price, the tie goes to the lower rank), xAI only
-  grok-3-mini (Primary; Fast/Fallback empty), DeepSeek Primary deepseek-reasoner.
+  ids the catalog lacks use the panel's family rule (gpt-4o counts as the gpt family). (Before the refinement the
+  hotel-rule outcomes were Google Primary gemini-3.6-flash, xAI only grok-3-mini, DeepSeek Primary deepseek-reasoner.)
 - Tests: ai 145 pure (0 failed); the `--db` part has new flag assertions, NOT run (live DB). Other pure suites pass.
 - Review: reviewer-critical FAIL once (an OLDER unpriced member of a big-by-price family, grok-3 beside grok-4, counted
   as big, so grok-4 could be Primary); fixed (only a NEWER member counts) + tests; re-review PASS (14,692 random lists

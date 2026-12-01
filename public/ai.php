@@ -171,7 +171,7 @@ $autoRoles = ai_auto_roles($cfg);
 $opts = static function (string $role) use ($listed, $cfg, $autoRoles, $provider): string {
     $isAuto = in_array($role, $autoRoles, true);
     $sel = $isAuto ? '' : (string)($cfg['model_' . $role] ?? '');
-    $h = '<option value="' . e(AI_AUTO_CHOICE) . '"' . ($isAuto ? ' selected' : '') . '>Automatic (cheapest that does the job)</option>';
+    $h = '<option value="' . e(AI_AUTO_CHOICE) . '"' . ($isAuto ? ' selected' : '') . '>Automatic (best value)</option>';
     if ($role !== 'primary') {
         $h .= '<option value=""' . (!$isAuto && $sel === '' ? ' selected' : '') . '>None</option>';
     }
@@ -203,12 +203,13 @@ if ($listed !== null) {
             . '<small>' . e($roleNow($r)) . '</small></label>';
     }
 } else {
-    echo '<p class="muted span-all">Save and test the key: the cheapest models that still do the job are then picked and tested for you.</p>';
+    echo '<p class="muted span-all">Save and test the key: the best of the affordable models (strongest first, then the lower price; heavy models never) are then picked and tested for you.</p>';
 }
 echo '</div><p class="muted">Save and test lists the provider\'s chat models with this key (newest first), picks the models for every Automatic role again, '
     . 'then sends each chosen model one short message ("Reply OK", at most 5 words back; a fraction of a cent). Nothing reaches the hotel until you send it below.</p>'
-    . '<p class="muted">Automatic (the hotels\' own rule): at every test, of the models that are within reach of the best one on offer, the three cheapest are taken; '
-    . 'the cheapest becomes Fast, the strongest of the other two Primary, the next Fallback. Prices come from the hotels\' price list (US$ per million tokens in / out); '
+    . '<p class="muted">Automatic (best value): at every test the best of the affordable models are taken, the strongest first, then the lower price; heavy models never. '
+    . 'Primary gets the strongest, Fallback the next; Fast gets the best light model (Haiku, Mini, Nano, Lite and the like), or the cheapest if there is none. '
+    . 'Strength comes from the hotels\' model ranks, prices from the hotels\' price list (US$ per million tokens in / out); '
     . 'a model with no price there is not picked automatically. Big models (Opus, Fable, Pro, Ultra, or US$15 or more out) are marked "large, costly" and never picked automatically, '
     . 'Gemini 4 is never used, and previews or special models are only used when chosen by hand. '
     . 'A model you choose by hand stays as chosen; only if the provider stops offering it does that role go back to Automatic, and the page says so.</p>'

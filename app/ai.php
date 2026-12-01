@@ -16,8 +16,8 @@
 //   - the sealed copy is wiped from the command as soon as the command is finished (done, refused, cancelled or lapsed);
 //   - it is never logged, audited, shown or sent anywhere else. Provider error texts are scrubbed of anything key-shaped.
 //
-// Automatic models (owner 2026-12-02): each role is Automatic (re-picked at every Save and test: the cheapest model that
-// still does the job, the hotel's own rule) or chosen by hand (kept as chosen). See "pure: automatic models" below.
+// Automatic models (owner 2026-12-02): each role is Automatic (re-picked at every Save and test: the best of the affordable
+// models, strongest first, then the lower price; heavy models never) or chosen by hand (kept as chosen). See "pure: automatic models" below.
 //
 // Provider calls are ported from the hotel's includes/ai/ai-providers.php (same five providers, same headers, same test).
 // The HTTP layer is injectable (ai_set_transport) so the tests never touch the network.
@@ -548,11 +548,13 @@ function ai_model_created($v): string
 // provider at the time the key is being tested and should align the primary, fallback etc accordingly. Avoid heavy
 // unnecessary models even though they should be available to pick." (This replaces the 2026-11-11 "always the newest" rule
 // for Automatic roles.) Every Save and test lists the provider's models with the key, then:
-//   - an Automatic role is picked again with the hotel's own rule (includes/ai/ai-catalog.php rh_ai_suggest_roles), so the
-//     panel and the hotel agree: the bar is the best rank of any priced model on offer; of the priced models that are not
-//     big and rank within 15 of that bar, the 3 cheapest (price in + price out; topped up with the next best if fewer clear
-//     it) are taken: the cheapest is Fast, the best ranked of the rest Primary, the next Fallback. A model with no price is
-//     never picked while any model has one (a missing price is never counted as US$0);
+//   - an Automatic role is picked again from the best of the affordable models (owner 2026-12-02, refined: "Not just the
+//     cheapest but the best of the cheapest. So prioritise functionality then price."): the priced models that are not big,
+//     strongest first (the hotels' rank), then the lower price (in + out), then the newest. Fast is the best light model
+//     (haiku, mini, nano, lite, fast, small, tiny), else the cheapest; Fast never takes the strongest from Primary.
+//     Primary is the strongest, Fallback the next. This differs from the hotel's own suggestion (rh_ai_suggest_roles is
+//     cheapest-first); the hotel applies what the panel sends. A model with no price is never picked while any model has
+//     one (a missing price is never counted as US$0); heavy models never;
 //   - a role chosen by hand keeps its model exactly (big ones too, no move to a newer one). Only if the provider no longer
 //     offers it (or refuses it to this key) does the role become Automatic again, and the page says so.
 // The test then pings each role's model (a picked model the provider refuses is replaced by the next pick, at most
@@ -670,6 +672,12 @@ function ai_model_is_big(string $provider, string $id): bool
     return false;
 }
 
+/** A light model, preferred for Fast: its family has haiku, mini, nano, lite, fast, small or tiny as a word ("gemini" is not). */
+function ai_model_is_light(string $id): bool
+{
+    return (bool)preg_match('/\b(haiku|mini|nano|lite|fast|small|tiny)\b/i', ai_model_family($id));
+}
+
 /** Estimated rank for an id the hotels' catalog does not know (the hotel's rh_ai_estimate_rank). */
 function ai_estimate_rank(string $provider, string $id, ?string $created = null): float
 {
@@ -721,11 +729,11 @@ function ai_ranked_models(string $provider, array $listed): array
 }
 
 /**
- * The Automatic pick for the roles in $need (the hotel's rh_ai_suggest_roles, see the top of this section). $ranked is the
- * whole list (ai_ranked_models): the bar comes from every priced model on offer. $exclude are models that may not be
- * picked (chosen by hand for another role, or refused to this key); a dated snapshot counts as its plain name.
- * With every role needed this is exactly the hotel's choice; with fewer, the picks go to the roles that need one (Fast
- * still the cheapest). @return array<string,string> role => model id ('' = nothing to pick)
+ * The Automatic pick for the roles in $need: the best of the affordable models (strongest first, then the lower price;
+ * heavy models never), see the top of this section. $ranked is the whole list (ai_ranked_models). $exclude are models that
+ * may not be picked (chosen by hand for another role, or refused to this key); a dated snapshot counts as its plain name.
+ * With fewer roles needed, the picks go to the roles that need one (Fast still the best light model).
+ * @return array<string,string> role => model id ('' = nothing to pick)
  */
 function ai_auto_assign(string $provider, array $ranked, array $exclude, array $need): array
 {
@@ -799,29 +807,30 @@ function ai_auto_assign(string $provider, array $ranked, array $exclude, array $
         }
         return $roles;
     }
-    $bar = max(array_map(static fn($m) => (float)$m['rank'], array_filter($ranked, $isPriced)));
-    $perform = array_values(array_filter($small, static fn($m) => (float)$m['rank'] + 0.0001 >= $bar - 15));
-    // Cheapest first; on a tie the lower rank counts as the cheaper pick (the hotel's rule).
-    $byCost = static fn($a, $b) => ($cost($a) <=> $cost($b)) ?: ((float)$a['rank'] <=> (float)$b['rank']);
-    usort($perform, $byCost);
-    $pick = array_slice($perform, 0, 3);
-    foreach ($small as $m) { // fewer than 3 clear the bar: the next best (already best first)
-        if (count($pick) >= 3) {
-            break;
-        }
-        if (!in_array($m['model_id'], array_column($pick, 'model_id'), true)) {
-            $pick[] = $m;
-        }
+    // Owner 2026-12-02: "Not just the cheapest but the best of the cheapest. So prioritise functionality then price."
+    // Strongest first, then the lower price (in + out), then the list's own order (newest first); explicit, no stable sort.
+    $order = [];
+    foreach ($small as $i => $m) {
+        $order[] = ['k' => [-(float)$m['rank'], $cost($m), $i], 'm' => $m];
     }
-    usort($pick, $byCost);
-    $rest = $pick;
-    if (in_array('fast', $need, true) && (count($pick) >= 2 || !in_array('primary', $need, true))) {
-        $roles['fast'] = (string)array_shift($rest)['model_id'];
+    usort($order, static fn($a, $b) => $a['k'] <=> $b['k']);
+    $wantPrimary = in_array('primary', $need, true);
+    $fastId = '';
+    if (in_array('fast', $need, true) && (count($order) >= 2 || !$wantPrimary)) {
+        // The strongest model stays for Primary when Primary is needed: Fast never takes it from Primary.
+        $from = $wantPrimary ? array_slice($order, 1) : $order;
+        $light = array_values(array_filter($from, static fn($x) => ai_model_is_light((string)$x['m']['model_id'])));
+        if (!$light) {
+            // No light model: the cheapest of them (on a tie the stronger, then the newest).
+            usort($from, static fn($a, $b) => [$a['k'][1], $a['k'][0], $a['k'][2]] <=> [$b['k'][1], $b['k'][0], $b['k'][2]]);
+        }
+        $fastId = (string)($light ? $light[0] : $from[0])['m']['model_id'];
+        $roles['fast'] = $fastId;
     }
-    usort($rest, static fn($a, $b) => (float)$b['rank'] <=> (float)$a['rank']);
+    $rest = array_values(array_filter($order, static fn($x) => (string)$x['m']['model_id'] !== $fastId));
     foreach (array_values(array_intersect(['primary', 'fallback'], $need)) as $r) {
         if ($rest) {
-            $roles[$r] = (string)array_shift($rest)['model_id'];
+            $roles[$r] = (string)array_shift($rest)['m']['model_id'];
         }
     }
     return $roles;
@@ -882,7 +891,7 @@ function ai_latest_notes(array $r): array
         $noPrices = (bool)array_filter((array)($r['changes'] ?? []), static fn($c) => ($c['why'] ?? '') === 'picked' && strpos((string)($c['price'] ?? ''), 'no price') === 0);
         array_unshift($lines, ($noPrices
             ? 'Picked automatically by strength, because no model on offer has a price in the hotels\' list (big models only if nothing else): '
-            : 'Picked automatically, the cheapest models that still do the job (Fast the cheapest, Primary the strongest of them; big models are never picked): ')
+            : 'Picked automatically, the best of the affordable models (strongest first, then the lower price; Fast the best light model; heavy models never): ')
             . implode(', ', $picked) . '.');
     }
     if (!empty($r['unpriced'])) {
