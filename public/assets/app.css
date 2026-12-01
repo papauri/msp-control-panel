@@ -289,6 +289,10 @@ table.rep-table tfoot td { border-top: 2px solid var(--line); font-weight: 600; 
 dl.au-preview { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .9rem; margin: 0 0 .5rem; }
 dl.au-preview dt { font-weight: 600; color: var(--muted); }
 dl.au-preview dd { margin: 0; overflow-wrap: anywhere; }
+/* Preview before sending (app/send_preview.php): the email and its PDFs in frames. */
+iframe.preview-mail, iframe.preview-pdf { display: block; width: 100%; border: 1px solid var(--line); border-radius: var(--radius-s); background: #fff; }
+iframe.preview-mail { height: 640px; }
+iframe.preview-pdf { height: 75vh; min-height: 480px; margin: 0 0 var(--s-2); }
 pre.au-text { max-height: 12rem; overflow-y: auto; font-family: inherit; font-size: .875rem; border-left: 3px solid var(--line); }
 form.au-decide textarea { max-width: 640px; }
 .au-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }

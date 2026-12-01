@@ -3,6 +3,7 @@
 // them, running balance, what is still open, in one currency at a time. Download as PDF, email it, or email a payment
 // request for what is owed. ?client= (or ?tenant= for a hosted business: its client). Contract: BILLING.md.
 require_once __DIR__ . '/../app/bootstrap.php';
+require_once __DIR__ . '/../app/send_preview.php';
 web_boot();
 $pdo = db();
 $admin = auth_require($pdo);
@@ -25,6 +26,11 @@ if (!$client) {
     echo '<p>Client not found. <a href="invoices.php?tab=owing">Back to billing</a></p>';
     view_foot();
     exit;
+}
+// The page's filter as form fields: a POST reads only $_POST (line above), so every form on this page posts them.
+function statement_form_fields(int $clientId, ?string $from, ?string $until, ?string $curSel): array
+{
+    return ['client' => (string)$clientId] + ($from ? ['from' => $from] : []) + ($until ? ['to' => $until] : []) + ($curSel ? ['currency' => $curSel] : []);
 }
 $self = 'statement.php?client=' . $clientId . ($from ? '&from=' . $from : '') . ($until ? '&to=' . $until : '') . ($curSel ? '&currency=' . $curSel : '');
 
@@ -60,10 +66,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $opts['from'] = $from;
             $opts['until'] = $until;
             $opts['currency'] = $curSel;
-            $r = billing_send($pdo, 'statement', $clientId, $opts, $adminId);
-        } else {
-            $r = billing_send($pdo, 'payment_request', $clientId, $opts, $adminId);
         }
+        $kind = $action === 'send_statement' ? 'statement' : 'payment_request';
+        // Preview first (app/send_preview.php): "Send now" posts these same fields with confirm=1 and a one-time token.
+        $step = send_preview_step('send_' . $kind . '_' . $clientId, $g('confirm'), $g('once'));
+        if ($step === 'repeat') {
+            flash_set('info', 'Not sent again: this preview was already used (the form was sent twice). See the client\'s email history.');
+            $back();
+        }
+        if ($step === 'preview') {
+            send_preview_show($pdo, ['kind' => $kind, 'id' => $clientId, 'opts' => $opts, 'scope' => 'send_' . $kind . '_' . $clientId,
+                'url' => $self, 'anchor' => '#email', 'page' => 'statement',
+                'title' => ($kind === 'statement' ? 'Statement for ' : 'Payment request for ') . (string)$client['name'],
+                'fields' => ['action' => $action] + statement_form_fields($clientId, $from, $until, $curSel)
+                    + ['to_emails' => $g('to_emails'), 'cc' => $g('cc'), 'message' => $g('message')]], $adminId);
+        }
+        $r = billing_send($pdo, $kind, $clientId, $opts, $adminId);
         flash_set(!empty($r['ok']) ? 'ok' : 'error', !empty($r['ok'])
             ? ($action === 'send_statement' ? 'Statement sent to ' : 'Payment request sent to ') . implode(', ', (array)($r['to'] ?? $to)) . '.'
             : 'Not sent: ' . (string)($r['error'] ?? 'unknown error'));
@@ -145,13 +163,16 @@ echo '</section>';
 
 [$toList, $ccList] = client_recipients($client, null, billing_always_cc()); // + Settings "Always copy to"
 $owedCurrencies = array_filter($sum['totals'], static fn($t) => (float)$t['owed'] > BILLING_TOLERANCE);
-echo '<section class="card"><h2>Email</h2>'
-    . '<p class="muted">Send the statement (PDF attached), or a payment request listing what is owed and how to pay.</p>'
-    . '<form method="post" action="' . e($self) . '">' . csrf_field()
-    . '<label>To<small class="hint">Separate several with commas</small><input type="text" name="to_emails" required maxlength="500" value="' . e(implode(', ', $toList)) . '"></label>'
-    . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e(implode(', ', $ccList)) . '"></label>'
-    . '<label>Personal note<small class="hint">Shown at the top of the email</small><textarea name="message" rows="3" maxlength="2000"></textarea></label>'
-    . '<button type="submit" name="action" value="send_statement">Send statement</button>'
-    . ((float)$curTotals['owed'] > BILLING_TOLERANCE && count($owedCurrencies) <= 1 ? ' <button type="submit" name="action" value="send_request" class="secondary">Send payment request</button>' : '')
+// "Back to edit" from the preview: the fields as they were typed (app/send_preview.php).
+$draft = isset($_GET['draft']) && is_string($_GET['draft']) ? send_preview_draft($_GET['draft'], $adminId, 'statement') : [];
+$dSend = ($draft['client'] ?? '') === (string)$clientId;
+echo '<section class="card" id="email"><h2>Email</h2>'
+    . '<p class="muted">Preview the statement (PDF attached), or a payment request listing what is owed and how to pay; nothing is sent until you click Send now there.</p>'
+    . '<form method="post" action="' . e($self) . '">' . csrf_field() . send_preview_hidden(statement_form_fields($clientId, $from, $until, $curSel))
+    . '<label>To<small class="hint">Separate several with commas</small><input type="text" name="to_emails" required maxlength="500" value="' . e($dSend ? (string)($draft['to_emails'] ?? '') : implode(', ', $toList)) . '"></label>'
+    . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($dSend ? (string)($draft['cc'] ?? '') : implode(', ', $ccList)) . '"></label>'
+    . '<label>Personal note<small class="hint">Shown at the top of the email</small><textarea name="message" rows="3" maxlength="2000">' . e($dSend ? (string)($draft['message'] ?? '') : '') . '</textarea></label>'
+    . '<button type="submit" name="action" value="send_statement">Preview statement</button>'
+    . ((float)$curTotals['owed'] > BILLING_TOLERANCE && count($owedCurrencies) <= 1 ? ' <button type="submit" name="action" value="send_request" class="secondary">Preview payment request</button>' : '')
     . '</form></section>';
 view_foot();

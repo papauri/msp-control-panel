@@ -3,6 +3,7 @@
 // quotations, payments (with receipts), recurring schedules and email history. ?id= opens one; ?new=1 adds one.
 // A hosted business's client keeps its name and billing contact in step with the business (client_save).
 require_once __DIR__ . '/../app/bootstrap.php';
+require_once __DIR__ . '/../app/send_preview.php';
 web_boot();
 $pdo = db();
 $admin = auth_require($pdo);
@@ -147,7 +148,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash_set('error', $bad ? 'Not a valid email address: ' . implode(', ', $bad) : 'Enter at least one email address to send the receipt to.');
                 client_back($postId, '#payments');
             }
-            $r = billing_send($pdo, 'receipt', (int)$pay['id'], ['to' => $to, 'cc' => billing_parse_emails($s('cc')), 'message' => ''], $adminId);
+            $opts = ['to' => $to, 'cc' => billing_parse_emails($s('cc')), 'message' => ''];
+            // Preview first (app/send_preview.php): "Send now" posts these same fields with confirm=1 and a one-time token.
+            $step = send_preview_step('send_receipt_' . (int)$pay['id'], $s('confirm'), $s('once'));
+            if ($step === 'repeat') {
+                flash_set('info', 'Not sent again: this preview was already used (the form was sent twice). See Email history below.');
+                client_back($postId, '#payments');
+            }
+            if ($step === 'preview') {
+                send_preview_show($pdo, ['kind' => 'receipt', 'id' => (int)$pay['id'], 'opts' => $opts, 'scope' => 'send_receipt_' . (int)$pay['id'],
+                    'url' => 'client.php?id=' . $postId, 'anchor' => '#payments', 'page' => 'client',
+                    'title' => 'Receipt for ' . (string)$client['name'],
+                    'fields' => ['action' => 'receipt_send', 'id' => (string)$postId, 'payment_id' => (string)(int)$pay['id'], 'to' => $s('to'), 'cc' => $s('cc')]], $adminId);
+            }
+            $r = billing_send($pdo, 'receipt', (int)$pay['id'], $opts, $adminId);
             flash_set(!empty($r['ok']) ? 'ok' : 'error', !empty($r['ok']) ? 'Receipt sent to ' . implode(', ', (array)($r['to'] ?? $to)) . '.'
                 : 'Not sent: ' . (string)($r['error'] ?? 'unknown error'));
             client_back($postId, '#payments');
@@ -249,6 +263,9 @@ $payments = client_payments($pdo, $cid);
 $schedules = recurring_list($pdo, $cid);
 [$toList, $ccList] = client_recipients($client, null, billing_always_cc()); // + Settings "Always copy to"
 $defTo = implode(', ', $toList);
+// "Back to edit" from a receipt preview: that payment's form reopens with the fields as typed (app/send_preview.php).
+$draft = isset($_GET['draft']) && is_string($_GET['draft']) ? send_preview_draft($_GET['draft'], $adminId, 'client') : [];
+$dPay = ($draft['action'] ?? '') === 'receipt_send' && (int)($draft['id'] ?? 0) === $cid ? (int)($draft['payment_id'] ?? 0) : 0;
 $defCc = implode(', ', $ccList);
 $methods = billing_payment_methods();
 $pillClass = ['draft' => 'grace', 'sent' => 'read_only', 'paid' => 'active', 'void' => 'suspended', 'accepted' => 'active',
@@ -389,11 +406,11 @@ if (!$payments) {
         echo '<td data-label="Receipt"><form method="post" action="client.php?id=' . $cid . '" class="inline">' . $hidden
             . '<input type="hidden" name="action" value="receipt_pdf"><input type="hidden" name="payment_id" value="' . (int)$p['id'] . '">'
             . '<button type="submit" class="secondary">Download receipt</button></form> '
-            . '<details><summary>Send receipt</summary><form method="post" action="client.php?id=' . $cid . '" class="spaced">' . $hidden
+            . '<details' . ($dPay === (int)$p['id'] ? ' open' : '') . '><summary>Send receipt</summary><form method="post" action="client.php?id=' . $cid . '" class="spaced">' . $hidden
             . '<input type="hidden" name="action" value="receipt_send"><input type="hidden" name="payment_id" value="' . (int)$p['id'] . '">'
-            . '<label>To<input type="text" name="to" required maxlength="500" value="' . e($defTo) . '"></label>'
-            . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($defCc) . '"></label>'
-            . '<button type="submit">Send receipt</button></form></details></td></tr>';
+            . '<label>To<input type="text" name="to" required maxlength="500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['to'] ?? '') : $defTo) . '"></label>'
+            . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['cc'] ?? '') : $defCc) . '"></label>'
+            . '<button type="submit">Preview receipt</button></form></details></td></tr>';
     }
     echo '</tbody></table></div>';
 }

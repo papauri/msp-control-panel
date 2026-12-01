@@ -4,6 +4,7 @@
 // (its number is given on first save). Rules live in app/billing.php; this page only collects input and shows results.
 // Contract: BILLING.md (Part 2: documents belong to a client; cost prices give the owner the profit).
 require_once __DIR__ . '/../app/bootstrap.php';
+require_once __DIR__ . '/../app/send_preview.php';
 web_boot();
 $pdo = db();
 $admin = auth_require($pdo);
@@ -68,6 +69,17 @@ function doc_posted_new_client(): array
     return ['kind' => $g('nc_kind'), 'name' => $g('nc_name'), 'contact_name' => $g('nc_contact'), 'email' => $g('nc_email'),
         'cc_emails' => $g('nc_cc'), 'phone' => $g('nc_phone'), 'address' => $g('nc_address'), 'currency' => $g('currency'),
         'source' => 'document', 'is_active' => '1'];
+}
+
+// "View PDF": the same PDF as "Download PDF", shown in the browser (GET, read only).
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['view'] ?? '') === 'pdf' && $id > 0) {
+    $vd = billing_doc($pdo, $id);
+    if (!$vd || !billing_has_pdf()) {
+        http_response_code(404);
+        echo $vd ? 'PDF is not available yet.' : 'Document not found.';
+        exit;
+    }
+    send_preview_stream_pdf(pdf_document($vd, billing_company()), pdf_filename(billing_kind_label($vd['kind']), (string)$vd['number']));
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -164,7 +176,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 doc_back($postId);
             }
             $kind = $action === 'reminder' ? 'reminder' : $cur['kind'];
-            $r = billing_send($pdo, $kind, $postId, ['to' => $to, 'cc' => $cc, 'message' => mb_substr(trim($s('message')), 0, 2000)], $adminId);
+            $opts = ['to' => $to, 'cc' => $cc, 'message' => mb_substr(trim($s('message')), 0, 2000)];
+            // Preview first (app/send_preview.php): "Send now" posts these same fields with confirm=1 and a one-time token.
+            $step = send_preview_step('send_doc_' . $postId, $s('confirm'), $s('once'));
+            if ($step === 'repeat') {
+                flash_set('info', 'Not sent again: this preview was already used (the form was sent twice). See Email history below.');
+                doc_back($postId);
+            }
+            if ($step === 'preview') {
+                send_preview_show($pdo, ['kind' => $kind, 'id' => $postId, 'opts' => $opts, 'scope' => 'send_doc_' . $postId,
+                    'url' => 'document.php?id=' . $postId, 'anchor' => '#email', 'page' => 'document',
+                    'title' => ($action === 'reminder' ? 'Reminder for invoice ' : billing_kind_label($cur['kind']) . ' ') . (string)$cur['number'],
+                    'fields' => ['action' => $action, 'id' => (string)$postId, 'to' => $s('to'), 'cc' => $s('cc'), 'message' => $s('message')]], $adminId);
+            }
+            $r = billing_send($pdo, $kind, $postId, $opts, $adminId);
             if (!empty($r['ok']) && $cur['kind'] === 'invoice') {
                 billing_settle_zero($pdo, $postId, $adminId); // a zero-total invoice that is now sent is paid
             }
@@ -252,7 +277,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash_set('error', $bad ? 'Not a valid email address: ' . implode(', ', $bad) : 'Enter at least one email address to send the receipt to.');
                 doc_back($postId);
             }
-            $r = billing_send($pdo, 'receipt', (int)$pay['id'], ['to' => $to, 'cc' => billing_parse_emails($s('cc')), 'message' => ''], $adminId);
+            $opts = ['to' => $to, 'cc' => billing_parse_emails($s('cc')), 'message' => ''];
+            $step = send_preview_step('send_receipt_' . (int)$pay['id'], $s('confirm'), $s('once'));
+            if ($step === 'repeat') {
+                flash_set('info', 'Not sent again: this preview was already used (the form was sent twice). See Email history below.');
+                doc_back($postId);
+            }
+            if ($step === 'preview') {
+                send_preview_show($pdo, ['kind' => 'receipt', 'id' => (int)$pay['id'], 'opts' => $opts, 'scope' => 'send_receipt_' . (int)$pay['id'],
+                    'url' => 'document.php?id=' . $postId, 'anchor' => '#payments', 'page' => 'document',
+                    'title' => 'Receipt for invoice ' . (string)$cur['number'],
+                    'fields' => ['action' => 'receipt_send', 'id' => (string)$postId, 'payment_id' => (string)(int)$pay['id'], 'to' => $s('to'), 'cc' => $s('cc')]], $adminId);
+            }
+            $r = billing_send($pdo, 'receipt', (int)$pay['id'], $opts, $adminId);
             flash_set(!empty($r['ok']) ? 'ok' : 'error', !empty($r['ok']) ? 'Receipt sent to ' . implode(', ', (array)($r['to'] ?? $to)) . '.' : 'Not sent: ' . (string)($r['error'] ?? 'unknown error'));
             doc_back($postId);
         } elseif ($cur && $action === 'void') {
@@ -429,7 +466,8 @@ if (!$isNew) {
     $hidden = csrf_field() . '<input type="hidden" name="id" value="' . (int)$doc['id'] . '">';
     echo '<div class="bill-actions">'
         . '<form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="inline">' . $hidden
-        . '<input type="hidden" name="action" value="pdf"><button type="submit">Download PDF</button></form>';
+        . '<input type="hidden" name="action" value="pdf"><button type="submit">Download PDF</button></form>'
+        . '<a class="button secondary" href="document.php?id=' . (int)$doc['id'] . '&amp;view=pdf" target="_blank" rel="noopener">View PDF</a>';
     if ($doc['status'] === 'draft') {
         echo '<form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="inline" data-confirm="Mark as sent without emailing it (for example, handed over by hand)?">' . $hidden
             . '<input type="hidden" name="action" value="status"><input type="hidden" name="status" value="sent"><button type="submit" class="secondary">Mark as sent</button></form>';
@@ -635,15 +673,19 @@ if (!$isNew) {
     $defCc = implode(', ', $ccList);
     $canSend = !in_array($doc['status'], ['void', 'converted'], true);
     $canRemind = $isInvoice && $doc['status'] === 'sent' && $doc['balance'] > BILLING_TOLERANCE;
+    // "Back to edit" from the preview: the fields as they were typed (app/send_preview.php).
+    $draft = isset($_GET['draft']) && is_string($_GET['draft']) ? send_preview_draft($_GET['draft'], $adminId, 'document') : [];
+    $dSend = in_array($draft['action'] ?? '', ['send', 'reminder'], true) && (int)($draft['id'] ?? 0) === (int)$doc['id'];
+    $dPay = ($draft['action'] ?? '') === 'receipt_send' && (int)($draft['id'] ?? 0) === (int)$doc['id'] ? (int)($draft['payment_id'] ?? 0) : 0;
     if ($canSend) {
-        echo '<section class="card"><h2>Email</h2>'
-            . '<p class="muted">Sends a branded email with the ' . e(strtolower($label)) . ' attached as a PDF. Sending a draft marks it as sent.</p>'
+        echo '<section class="card" id="email"><h2>Email</h2>'
+            . '<p class="muted">Shows a preview of the branded email with the ' . e(strtolower($label)) . ' attached as a PDF; nothing is sent until you click Send now there. Sending a draft marks it as sent.</p>'
             . '<form method="post" action="document.php?id=' . (int)$doc['id'] . '">' . $hidden
-            . '<label>To<small class="hint">Separate several with commas</small><input type="text" name="to" required maxlength="500" value="' . e($defTo) . '"></label>'
-            . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($defCc) . '"></label>'
-            . '<label>Personal note<small class="hint">Shown at the top of the email</small><textarea name="message" rows="3" maxlength="2000"></textarea></label>'
-            . '<button type="submit" name="action" value="send">Send ' . e(strtolower($label)) . '</button>'
-            . ($canRemind ? ' <button type="submit" name="action" value="reminder" class="secondary">Send reminder</button>' : '')
+            . '<label>To<small class="hint">Separate several with commas</small><input type="text" name="to" required maxlength="500" value="' . e($dSend ? (string)($draft['to'] ?? '') : $defTo) . '"></label>'
+            . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($dSend ? (string)($draft['cc'] ?? '') : $defCc) . '"></label>'
+            . '<label>Personal note<small class="hint">Shown at the top of the email</small><textarea name="message" rows="3" maxlength="2000">' . e($dSend ? (string)($draft['message'] ?? '') : '') . '</textarea></label>'
+            . '<button type="submit" name="action" value="send">Preview ' . e(strtolower($label)) . ' email</button>'
+            . ($canRemind ? ' <button type="submit" name="action" value="reminder" class="secondary">Preview reminder</button>' : '')
             . '</form></section>';
     }
 
@@ -666,7 +708,7 @@ if (!$isNew) {
         $payments = billing_doc_payments($pdo, (int)$doc['id']);
         if ($payments) {
             $methods = billing_payment_methods();
-            echo '<section class="card"><h2>Payments</h2><div class="scroll"><table><thead><tr>'
+            echo '<section class="card" id="payments"><h2>Payments</h2><div class="scroll"><table><thead><tr>'
                 . view_th('Recorded', 'When the payment was entered.') . view_th('Amount', 'Money received (a refund, money given back, is a minus amount).')
                 . view_th('Paid by', 'How it was paid.') . view_th('Reference', 'Receipt, transfer or cheque number.')
                 . view_th('Receipt', 'Download the receipt, or email it. Void or refund a payment here too.') . '</tr></thead><tbody>';
@@ -713,11 +755,11 @@ if (!$isNew) {
                 echo '<td data-label="Receipt"><form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="inline">' . $hidden
                     . '<input type="hidden" name="action" value="receipt_pdf"><input type="hidden" name="payment_id" value="' . (int)$p['id'] . '">'
                     . '<button type="submit" class="secondary">Download receipt</button></form> '
-                    . '<details><summary>Send receipt</summary><form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="spaced">' . $hidden
+                    . '<details' . ($dPay === (int)$p['id'] ? ' open' : '') . '><summary>Send receipt</summary><form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="spaced">' . $hidden
                     . '<input type="hidden" name="action" value="receipt_send"><input type="hidden" name="payment_id" value="' . (int)$p['id'] . '">'
-                    . '<label>To<input type="text" name="to" required maxlength="500" value="' . e($defTo) . '"></label>'
-                    . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($defCc) . '"></label>'
-                    . '<button type="submit">Send receipt</button></form></details>' . $fix . '</td></tr>';
+                    . '<label>To<input type="text" name="to" required maxlength="500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['to'] ?? '') : $defTo) . '"></label>'
+                    . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['cc'] ?? '') : $defCc) . '"></label>'
+                    . '<button type="submit">Preview receipt</button></form></details>' . $fix . '</td></tr>';
             }
             echo '</tbody></table></div></section>';
         }
