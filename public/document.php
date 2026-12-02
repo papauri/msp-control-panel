@@ -687,6 +687,9 @@ if (!$isNew) {
     [$toList, $ccList] = client_recipients($client, $doc, billing_always_cc()); // + Settings "Always copy to"
     $defTo = implode(', ', $toList);
     $defCc = implode(', ', $ccList);
+    // Copy-to picker (owner 2026-12-03): the plain "Copy to" box becomes chips; it still posts the same comma list.
+    echo '<link rel="stylesheet" href="assets/cc-picker.css"><script src="assets/cc-picker.js" defer></script><script type="application/json" id="cc-candidates">'
+        . json_encode(client_cc_candidates($pdo, $client, $toList), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) . '</script>';
     $canRemind = $isInvoice && $doc['status'] === 'sent' && $doc['balance'] > BILLING_TOLERANCE;
     // "Back to edit" from the preview: the fields as they were typed (app/send_preview.php).
     $draft = isset($_GET['draft']) && is_string($_GET['draft']) ? send_preview_draft($_GET['draft'], $adminId, 'document') : [];

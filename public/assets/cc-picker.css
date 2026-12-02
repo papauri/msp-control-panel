@@ -1,0 +1,29 @@
+/* Copy-to picker (owner 2026-12-03), used by assets/cc-picker.js on the send forms. To be merged into app.css later. */
+input[name="cc"][hidden], .ccp [hidden] { display: none !important; }
+.ccp-field > label { margin-bottom: var(--s-1, 4px); }
+.ccp { max-width: var(--field-max, 30rem); margin: 0 0 var(--s-3, 12px); font-size: .875rem; }
+.ccp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
+.ccp-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 2px 2px 2px 8px; background: var(--surface-2, #fafbfc); border: 1px solid var(--field-line, #cdd3dc); border-radius: var(--radius-s, 6px); color: var(--ink, #1b2330); line-height: 1.4; }
+.ccp-chip-text { overflow-wrap: anywhere; }
+.ccp-chip-other { border-color: #d4a83c; background: #fdf8ec; }
+.ccp-chip-bad { border-color: var(--danger-line, #efc3c3); background: var(--danger-soft, #fdecec); color: var(--danger, #b42323); }
+.ccp .ccp-x { display: inline-flex; align-items: center; justify-content: center; width: 24px; min-width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted, #5d6877); font-size: 1rem; font-weight: 400; line-height: 1; cursor: pointer; }
+.ccp .ccp-x:hover { background: var(--line-soft, #eceff3); color: var(--ink, #1b2330); border: 0; }
+.ccp .ccp-x:focus-visible { outline: 2px solid var(--accent, #2b5cd6); outline-offset: 0; }
+.ccp .ccp-add, .ccp .ccp-search { display: block; width: 100%; max-width: 100%; min-height: var(--control-h, 36px); margin: 0; padding: .3rem .65rem; font: inherit; color: var(--ink, #1b2330); border: 1px solid var(--field-line, #cdd3dc); border-radius: var(--radius-s, 6px); background: var(--surface, #fff); box-sizing: border-box; }
+.ccp .ccp-add:focus, .ccp .ccp-search:focus { outline: 2px solid var(--accent, #2b5cd6); outline-offset: -1px; border-color: var(--accent, #2b5cd6); }
+.ccp-msg { min-height: 1.2em; margin: 4px 0 0; color: var(--danger, #b42323); font-size: .8125rem; }
+.ccp-msg:empty { min-height: 0; margin: 0; }
+.ccp-pick { margin-top: 6px; }
+.ccp-pick > summary { cursor: pointer; color: var(--accent, #2b5cd6); font-weight: 500; }
+.ccp .ccp-group { display: block; margin: 8px 0 0; padding: 6px 10px 8px; border: 1px solid var(--line, #e2e6ec); border-radius: var(--radius-s, 6px); max-width: 100%; }
+.ccp .ccp-group > legend { padding: 0 4px; font-weight: 600; font-size: .8125rem; }
+.ccp .ccp-opt { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-weight: 400; overflow-wrap: anywhere; cursor: pointer; }
+.ccp .ccp-opt input[type=checkbox] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent, #2b5cd6); }
+.ccp-hint { margin: 0 0 6px; color: var(--muted, #5d6877); font-size: .8125rem; }
+.ccp-results { margin: 6px 0 0; padding: 0; list-style: none; }
+.ccp-result { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--line-soft, #eceff3); }
+.ccp-result:first-child { border-top: 0; }
+.ccp-result-text { overflow-wrap: anywhere; }
+.ccp .ccp-result-add { flex: none; min-height: 28px; padding: 0 .6rem; font-size: .8125rem; }
+.ccp-none { padding: 4px 0; color: var(--muted, #5d6877); }

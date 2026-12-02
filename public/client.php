@@ -273,6 +273,9 @@ $pillClass = ['draft' => 'grace', 'sent' => 'read_only', 'paid' => 'active', 'vo
 
 view_head($client['name']);
 echo '<script src="assets/billing.js" defer></script>';
+// Copy-to picker (owner 2026-12-03): the plain "Copy to" box becomes chips; it still posts the same comma list.
+echo '<link rel="stylesheet" href="assets/cc-picker.css"><script src="assets/cc-picker.js" defer></script><script type="application/json" id="cc-candidates">'
+    . json_encode(client_cc_candidates($pdo, $client, $toList), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) . '</script>';
 echo '<p class="muted"><a href="clients.php">Clients</a></p>';
 $today = status_today();
 $trialWords = $tenant ? trial_words($tenant, $today) : '';

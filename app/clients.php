@@ -441,3 +441,49 @@ function client_recipients(?array $client, ?array $doc = null, array $alwaysCc =
     $cc = billing_cc_merge(array_values(billing_parse_emails((string)($client['cc_emails'] ?? ''))), array_values($to), $alwaysCc);
     return [$to, $cc];
 }
+
+/**
+ * The "Copy to" picker's choices on a send form (owner 2026-12-03, public/assets/cc-picker.js): this client's copies,
+ * the Settings "Always copy to" list, panel admins who finished set-up, and other active clients' addresses.
+ * Two thin reads; the shaping is client_cc_candidates_shape(). $to: the form's default To addresses.
+ */
+function client_cc_candidates(PDO $pdo, ?array $client, array $to): array
+{
+    $admins = $pdo->query("SELECT email FROM cp_admins WHERE totp_secret <> '' ORDER BY email")->fetchAll(PDO::FETCH_COLUMN);
+    return client_cc_candidates_shape($client, $to, billing_always_cc(), $admins, client_options($pdo));
+}
+
+/**
+ * Pure. Picker rows ['group' => client|always|admins|others, 'email', 'label'] in that group order. Valid addresses
+ * only; each address once (case-insensitive, the first group wins); never an address in $to. $others are cp_clients
+ * rows: the current client (same id) and inactive rows are skipped, and the label is the client's name. Only these
+ * three fields reach the page.
+ */
+function client_cc_candidates_shape(?array $client, array $to, array $alwaysCc, array $adminEmails, array $others): array
+{
+    $seen = [];
+    foreach ($to as $a) {
+        $seen[strtolower(trim((string)$a))] = true;
+    }
+    $out = [];
+    $add = static function (string $group, string $text, string $label) use (&$seen, &$out): void {
+        foreach (billing_parse_emails($text) as $a) {
+            $k = strtolower($a);
+            if (!isset($seen[$k])) {
+                $seen[$k] = true;
+                $out[] = ['group' => $group, 'email' => $a, 'label' => $label];
+            }
+        }
+    };
+    $add('client', (string)($client['cc_emails'] ?? ''), '');
+    $add('always', implode(' ', array_map('strval', $alwaysCc)), '');
+    $add('admins', implode(' ', array_map('strval', $adminEmails)), '');
+    $selfId = (int)($client['id'] ?? 0);
+    foreach ($others as $o) {
+        if (($selfId > 0 && (int)($o['id'] ?? 0) === $selfId) || (int)($o['is_active'] ?? 1) !== 1) {
+            continue;
+        }
+        $add('others', (string)($o['email'] ?? '') . ' ' . (string)($o['cc_emails'] ?? ''), mb_substr(trim((string)($o['name'] ?? '')), 0, 190));
+    }
+    return $out;
+}

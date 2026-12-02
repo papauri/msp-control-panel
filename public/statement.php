@@ -167,6 +167,9 @@ $owedCurrencies = array_filter($sum['totals'], static fn($t) => (float)$t['owed'
 // "Back to edit" from the preview: the fields as they were typed (app/send_preview.php).
 $draft = isset($_GET['draft']) && is_string($_GET['draft']) ? send_preview_draft($_GET['draft'], $adminId, 'statement') : [];
 $dSend = ($draft['client'] ?? '') === (string)$clientId;
+// Copy-to picker (owner 2026-12-03): the plain "Copy to" box becomes chips; it still posts the same comma list.
+echo '<link rel="stylesheet" href="assets/cc-picker.css"><script src="assets/cc-picker.js" defer></script><script type="application/json" id="cc-candidates">'
+    . json_encode(client_cc_candidates($pdo, $client, $toList), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) . '</script>';
 echo '<section class="card" id="email"><h2>Email</h2>'
     . '<p class="muted">Preview the statement (PDF attached), or a payment request listing what is owed and how to pay; nothing is sent until you click Send now there.</p>'
     . '<form method="post" action="' . e($self) . '">' . csrf_field() . send_preview_hidden(statement_form_fields($clientId, $from, $until, $curSel))

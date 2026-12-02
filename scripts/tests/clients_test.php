@@ -37,6 +37,35 @@ t_eq('client email preferred', [['ap@acme.mw'], ['b@acme.mw']],
 t_eq('fallback to customer email', [['old@acme.mw'], []], client_recipients(['email' => '', 'cc_emails' => ''], ['customer_email' => 'old@acme.mw']));
 t_eq('no client, no doc', [[], []], client_recipients(null, null));
 
+// --- Copy-to picker choices (owner 2026-12-03) ---
+$me = ['id' => 7, 'name' => 'Acme', 'email' => 'ap@acme.mw', 'cc_emails' => 'b@acme.mw, bad-one, B@ACME.mw', 'is_active' => 1];
+$others = [
+    $me,
+    ['id' => 8, 'name' => ' Beta Lodge ', 'email' => 'Ops@beta.mw', 'cc_emails' => 'b@acme.mw; fin@beta.mw; ap@acme.mw', 'is_active' => 1],
+    ['id' => 9, 'name' => 'Gone Ltd', 'email' => 'old@gone.mw', 'cc_emails' => '', 'is_active' => 0],
+    ['id' => 10, 'name' => 'Owner Too', 'email' => 'ADMIN@pm.mw', 'cc_emails' => null, 'is_active' => 1],
+];
+$cand = client_cc_candidates_shape($me, ['ap@acme.mw'], ['Always@pm.mw', 'b@acme.mw'], ['admin@pm.mw', 'always@PM.mw', ''], $others);
+t_eq('picker: groups in order, deduplicated across groups, To and invalid left out', [
+    ['group' => 'client', 'email' => 'b@acme.mw', 'label' => ''],
+    ['group' => 'always', 'email' => 'Always@pm.mw', 'label' => ''],
+    ['group' => 'admins', 'email' => 'admin@pm.mw', 'label' => ''],
+    ['group' => 'others', 'email' => 'Ops@beta.mw', 'label' => 'Beta Lodge'],
+    ['group' => 'others', 'email' => 'fin@beta.mw', 'label' => 'Beta Lodge'],
+], $cand);
+t_ok('picker: current client never listed as an other client', !in_array('Acme', array_column(array_filter($cand, static fn($r) => $r['group'] === 'others'), 'label'), true));
+t_ok('picker: inactive clients left out', !in_array('old@gone.mw', array_column($cand, 'email'), true));
+t_ok('picker: To address never offered (any case)', !in_array('ap@acme.mw', array_map('strtolower', array_column(client_cc_candidates_shape($me, ['AP@Acme.mw'], [], [], $others), 'email')), true));
+t_eq('picker: rows carry only group, email, label', [['email', 'group', 'label']], array_values(array_unique(array_map(static function ($r) {
+    $k = array_keys($r);
+    sort($k);
+    return $k;
+}, $cand), SORT_REGULAR)));
+$noClient = client_cc_candidates_shape(null, [], [], [], $others);
+t_eq('picker: no client (document without one) lists every active client as other', ['ap@acme.mw', 'b@acme.mw', 'Ops@beta.mw', 'fin@beta.mw', 'ADMIN@pm.mw'], array_column($noClient, 'email'));
+t_eq('picker: no client, nothing pre-selected groups', ['others'], array_values(array_unique(array_column($noClient, 'group'))));
+t_eq('picker: nothing at all', [], client_cc_candidates_shape(null, [], [], [], []));
+
 // --- Calendar-safe months ---
 t_eq('31 Jan + 1 = 28 Feb', '2026-02-28', recurring_add_months('2026-01-31', 1));
 t_eq('31 Jan + 1 = 29 Feb in a leap year', '2028-02-29', recurring_add_months('2028-01-31', 1));
