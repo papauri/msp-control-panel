@@ -73,7 +73,7 @@ Everything up to commit `5022fe1` is live:
 
 - Live screenshots (owner 2026-12-03 "full access to look at any screenshots / redesigns"): `node .claude/tools/panel-shot.mjs
   --width=1280 --out=DIR page.php ...` signs in as panel admin claude-preview@promanaged-it.com (id 2; password + code secret
-  ONLY in %LOCALAPPDATA%\msp-panel-previewccount.json) inside headless Edge and blocks every non-GET request. Run it with
+  ONLY in %LOCALAPPDATA%\msp-panel-preview\account.json) inside headless Edge and blocks every non-GET request. Run it with
   the shell sandbox off (Edge needs the web). Revoke: delete that user on Users. No auth bypass was added (refused: live panel).
 - Polish 206640f pushed (chevron disclosures, wider table text, nav "What's new", no gap above Draft/Publish). NOT live at
   10:02: the panel host had not pulled it; the owner updates the panel's live copy (pushing alone did not deploy it).
