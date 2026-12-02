@@ -64,6 +64,13 @@ Everything up to commit `5022fe1` is live:
   pdf 82. Not browser-checked logged in: LATER owner eyeball settings, business, client, recurring, terms, whatsnew,
   problems, maintenance pages; a long label next to a hint tag could run under the tag on a very narrow column.
 
+- Owner 2026-12-03 "font and look and layout is old school": full visual redesign (self-hosted Inter in
+  public/assets/fonts, modern page headers with one primary action + "More" menu, facts grids via view_fact, soft
+  pills, tab counts, topbar aligned, businesses list fits 1280 with version under Last check-in, sidebar scrolls with
+  Sign out pinned). reviewer-critical PASS; billing 168, pdf 82, security 50. Committed; PUSH WAITS for the owner's
+  OK on the screenshots (scratchpad preview, made from copied markup: the live pages were not seen signed in).
+  LATER: summary.button.small in the 36px phone tap-height rule (app.css ~547).
+
 ### Was in progress (kept for the record)
 - Owner 2026-12-03: "Do all these 3 in 1 session" (overrides one-feature-per-session). Owner answers: apply migration 018
   on the live panel DB (export before/after); Rosalyn's terms acceptance recorded automatically for the FIRST published

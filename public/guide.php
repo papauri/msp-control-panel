@@ -61,8 +61,7 @@ view_head('Guide');
     <li><strong>Plan</strong>: the plan the business pays for.</li>
     <li><strong>Paid until</strong>: the date the current payment runs to.</li>
     <li><strong>Status</strong>: Active, Grace, Read only or Suspended. The label "override" shows when a status was set by hand.</li>
-    <li><strong>Last check-in</strong>: the last time the business's system checked in.</li>
-    <li><strong>PMS version</strong>: the version of the hotel system the business is running.</li>
+    <li><strong>Last check-in</strong>: the last time the business's system checked in, with the version of the hotel system it is running in grey underneath.</li>
 </ul>
 
 </section>

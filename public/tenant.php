@@ -494,12 +494,13 @@ if ($tenant) {
     $sched = status_schedule($tenant['paid_until'], (int)$tenant['grace_days'], (int)$tenant['readonly_days'], $today);
     $trialWords = trial_words($tenant, $today);
     $tClient = client_for_tenant($pdo, (int)$tenant['id']);
-    echo view_page_head(e($tenant['name']) . ' ' . view_pill($computed, !empty($tenant['status_override'])) . ($trialWords !== '' ? ' ' . view_trial_tag($trialWords) : ''),
+    echo view_page_head(e($tenant['name']),
         e(trim((string)$tenant['domain'] . ((string)$tenant['plan'] !== '' ? ' · ' . $tenant['plan'] . ' plan' : ''))),
         '<a class="button" href="document.php?new=invoice&amp;tenant=' . (int)$tenant['id'] . '">' . view_icon('plus') . 'New invoice</a>'
         . '<a class="button secondary" href="statement.php?tenant=' . (int)$tenant['id'] . '">' . view_icon('billing') . 'Statement</a>'
         . ($tClient ? '<a class="button secondary" href="client.php?id=' . (int)$tClient['id'] . '">' . view_icon('clients') . 'Client page</a>' : ''),
-        '<a href="index.php">Businesses</a>');
+        '<a href="index.php">' . view_icon('back') . 'Businesses</a>',
+        view_pill($computed, !empty($tenant['status_override'])) . ($trialWords !== '' ? view_trial_tag($trialWords) : ''));
     if ($shownKey !== null) {
         // Shown once, so it sits above the tabs where no tab can hide it.
         echo '<section class="card key"><h2>Licence key (API key), shown once</h2>'

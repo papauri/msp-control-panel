@@ -67,7 +67,7 @@ if ($rows) {
     echo '<nav class="tabs">';
     foreach ($tabs as $k => $w) {
         echo '<a href="' . e($link(['status' => $k])) . '"' . ($tab === $k ? ' class="active" aria-current="page"' : '') . '>'
-            . e($w) . ' (' . (int)$counts[$k] . ')</a>';
+            . e($w) . ' <span class="count">' . (int)$counts[$k] . '</span></a>';
     }
     echo '</nav>'
         . '<form method="get" action="index.php" class="inline">'
@@ -94,8 +94,7 @@ if (!$rows) {
         . view_th('Plan', 'The package the business pays for.', 'Package paid for')
         . view_th('Paid until', 'The last day covered by payments. After this date the step-down begins. "Lifetime licence" = paid once, never runs out (the hotel is sent 31/12/2100).', 'Last day covered')
         . view_th('Status', 'What the customer system is told today: active, grace (warning banner), read only, or suspended (admin locked). "override" means set by hand. A free trial shows the days left, or "Trial ended".', 'Told to customer today')
-        . view_th('Last check-in', 'When the customer system last contacted this panel. A dash means it never has, or only failed attempts.', 'Last contact')
-        . view_th('PMS version', 'The software version the business reported at its last check-in.', 'Reported at check-in')
+        . view_th('Last check-in', 'When the customer system last contacted this panel. The grey line under it is the software (PMS) version it reported at that check-in. A dash means it never has, or only failed attempts.', 'Last contact')
         . '</tr></thead><tbody>';
     foreach ($pageRows as $r) {
         $st = $r['_st'];
@@ -112,9 +111,9 @@ if (!$rows) {
             . '<td data-label="Domain" class="col-domain">' . ($r['domain'] !== null && $r['domain'] !== '' ? view_trunc($r['domain']) : view_empty()) . '</td>'
             . '<td data-label="Plan" class="col-plan">' . ($r['plan'] !== null && $r['plan'] !== '' ? view_trunc($r['plan']) : view_empty()) . '</td>'
             . '<td data-label="Paid until" class="nw">' . ($r['paid_until'] ? e(billing_paid_until_words($r)) : view_empty()) . '</td>'
-            . '<td data-label="Status" class="nw">' . view_pill($st, $hasOverride) . (trial_words($r, $today) !== '' ? ' ' . view_trial_tag(trial_words($r, $today)) : '') . '</td>'
-            . '<td data-label="Last check-in" class="nw">' . ($r['last_check'] ? e($r['last_check']) : view_empty()) . '</td>'
-            . '<td data-label="PMS version" class="nw">' . ($r['last_version'] !== null && $r['last_version'] !== '' ? e($r['last_version']) : view_empty()) . '</td></tr>';
+            . '<td data-label="Status" class="col-status">' . view_pill($st, $hasOverride) . (trial_words($r, $today) !== '' ? ' ' . view_trial_tag(trial_words($r, $today)) : '') . '</td>'
+            . '<td data-label="Last check-in" class="nw">' . ($r['last_check'] ? e($r['last_check']) : view_empty())
+            . ($r['last_check'] && $r['last_version'] !== null && $r['last_version'] !== '' ? '<span class="sub" title="PMS version reported at this check-in">' . e($r['last_version']) . '</span>' : '') . '</td></tr>';
     }
     echo '</tbody></table></div>';
     if ($pages > 1) {

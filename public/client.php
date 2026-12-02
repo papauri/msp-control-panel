@@ -279,15 +279,16 @@ echo '<link rel="stylesheet" href="assets/cc-picker.css"><script src="assets/cc-
     . json_encode(client_cc_candidates($pdo, $client, $toList), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) . '</script>';
 $today = status_today();
 $trialWords = $tenant ? trial_words($tenant, $today) : '';
-echo view_page_head(e($client['name']) . ' <span class="tag">' . e(client_kinds()[$client['kind']] ?? $client['kind']) . '</span>'
-    . ($tenant ? ' <span class="tag">hosted</span>' : '') . ((int)$client['is_active'] !== 1 ? ' <span class="pill pill-suspended">Inactive</span>' : '')
-    . ($trialWords !== '' ? ' ' . view_trial_tag($trialWords) : ''), '',
+$metaPills = '<span class="tag">' . e(client_kinds()[$client['kind']] ?? $client['kind']) . '</span>'
+    . ($tenant ? '<span class="tag">Hosted</span>' : '') . ((int)$client['is_active'] !== 1 ? '<span class="pill pill-suspended">Inactive</span>' : '')
+    . ($trialWords !== '' ? view_trial_tag($trialWords) : '');
+echo view_page_head(e($client['name']), '',
     '<a class="button" href="document.php?new=invoice&amp;client=' . $cid . '">' . view_icon('plus') . 'New invoice</a>'
-    . '<a class="button secondary" href="document.php?new=quote&amp;client=' . $cid . '">' . view_icon('plus') . 'New quote</a>'
-    . '<a class="button secondary" href="statement.php?client=' . $cid . '">' . view_icon('billing') . 'Statement</a>'
     . '<a class="button secondary" href="#pay">' . view_icon('check') . 'Record payment</a>'
-    . '<a class="button ghost" href="recurring.php?new=1&amp;client=' . $cid . '">' . view_icon('automations') . 'New recurring invoice</a>',
-    '<a href="clients.php">Clients</a>');
+    . view_menu('More', '<a href="document.php?new=quote&amp;client=' . $cid . '">' . view_icon('plus') . 'New quote</a>'
+        . '<a href="statement.php?client=' . $cid . '">' . view_icon('billing') . 'Statement</a>'
+        . '<a href="recurring.php?new=1&amp;client=' . $cid . '">' . view_icon('automations') . 'New recurring invoice</a>'),
+    '<a href="clients.php">' . view_icon('back') . 'Clients</a>', $metaPills);
 view_flash();
 if ($tenant && trial_ending_within($tenant, $today, 7)) {
     echo '<p class="flash flash-info">The free trial of ' . e($tenant['name']) . ' ends on ' . e(billing_date((string)$tenant['trial_until']))
@@ -299,7 +300,7 @@ foreach ($errors as $m) {
 
 // Email history is read here so its count can sit on the tab.
 $log = billing_email_log($pdo, null, null, 50, $cid);
-$cnt = static fn(int $n): string => $n > 0 ? ' <span class="muted">(' . $n . ')</span>' : '';
+$cnt = static fn(int $n): string => $n > 0 ? ' <span class="count">' . $n . '</span>' : '';
 echo '<div data-tabs><div class="tabs" role="tablist" aria-label="This client">'
     . '<button type="button" role="tab" data-tab="overview">Overview</button>'
     . '<button type="button" role="tab" data-tab="invoices">Invoices and quotations' . $cnt(count($docs)) . '</button>'
@@ -309,18 +310,20 @@ echo '<div data-tabs><div class="tabs" role="tablist" aria-label="This client">'
 // A failed save reopens Overview (where the edit form is); a receipt sent back for editing reopens Payments.
 echo '<section class="tab-panel" data-tab-panel="overview"' . ($form !== null ? ' data-tab-open' : '') . '>';
 // Contact card
-echo '<section class="card bill-contact"><h2>Contact</h2><div class="bill-stats">'
-    . '<p><span class="muted">Contact person</span><strong>' . ($client['contact_name'] ? e($client['contact_name']) : view_empty()) . '</strong></p>'
-    . '<p><span class="muted">Email</span><strong>' . ($client['email'] ? e($client['email']) : view_empty()) . '</strong></p>'
-    . '<p><span class="muted">Copy to</span><strong>' . ($client['cc_emails'] ? e($client['cc_emails']) : view_empty()) . '</strong></p>'
-    . '<p><span class="muted">Phone</span><strong>' . ($client['phone'] ? e($client['phone']) : view_empty()) . '</strong></p>'
-    . '<p><span class="muted">Tax number</span><strong>' . ($client['tax_number'] ? e($client['tax_number']) : view_empty()) . '</strong></p>'
-    . '<p><span class="muted">Currency</span><strong>' . e($client['currency']) . '</strong></p>'
-    . '<p><span class="muted">Hosted business</span><strong>' . ($tenant ? '<a href="tenant.php?id=' . (int)$tenant['id'] . '">' . e($tenant['name']) . '</a>' : 'No') . '</strong></p>'
-    . '</div>' . ($client['address'] ? '<p class="pre">' . e($client['address']) . '</p>' : '')
-    . ($client['notes'] ? '<p class="muted pre">' . e($client['notes']) . '</p>' : '')
+$dash = static fn(string $v): string => $v !== '' ? e($v) : view_empty();
+echo '<section class="card bill-contact card-edit"><h2>Contact</h2><dl class="facts">'
+    . view_fact('Contact person', $dash((string)$client['contact_name']))
+    . view_fact('Email', $dash((string)$client['email']))
+    . view_fact('Copy to', (string)$client['cc_emails'] !== '' ? implode('<br>', array_map('e', preg_split('/\s*,\s*/',trim((string)$client['cc_emails'])))) : view_empty(), 'Other addresses that get a copy of every email to this client.')
+    . view_fact('Phone', $dash((string)$client['phone']))
+    . view_fact('Tax number', $dash((string)$client['tax_number']))
+    . view_fact('Currency', e($client['currency']), 'The currency new invoices for this client start in.')
+    . view_fact('Hosted business', $tenant ? '<a href="tenant.php?id=' . (int)$tenant['id'] . '">' . e($tenant['name']) . '</a>' : 'No')
+    . view_fact('Address', $dash((string)$client['address']), '', 'wide')
+    . ($client['notes'] ? view_fact('Notes', e($client['notes']), 'Only you see these.', 'wide') : '')
+    . '</dl>'
     . (!$client['email'] ? '<p class="muted">No email yet: add one so invoices, receipts and reminders can be emailed.</p>' : '')
-    . '<details' . ($form !== null ? ' open' : '') . '><summary>Edit details</summary>' . $detailsForm() . '</details></section>';
+    . '<details' . ($form !== null ? ' open' : '') . '><summary class="button secondary small">' . view_icon('edit') . 'Edit details</summary>' . $detailsForm() . '</details></section>';
 
 // Summary per currency (never added together)
 echo '<section class="card"><h2>Account</h2>';

@@ -48,6 +48,7 @@ function view_icon(string $name): string
         'menu' => '<path d="M4 7h16M4 12h16M4 17h16"/>',
         'logout' => '<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
         'chevron' => '<path d="M9 6l6 6-6 6"/>',
+        'chevron_down' => '<path d="M6 9l6 6 6-6"/>',
         // For Phase B (buttons with an icon and a label).
         'save' => '<path d="M5 3h11l4 4v14H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>',
         'edit' => '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
@@ -94,6 +95,7 @@ function view_head(string $title, bool $nav = true): void
         . '<meta name="viewport" content="width=device-width, initial-scale=1">'
         . '<meta name="robots" content="noindex,nofollow">'
         . '<title>' . e($title) . ' - Licence panel</title>'
+        . '<link rel="preload" href="assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>'
         . '<link rel="stylesheet" href="assets/app.css"><script src="assets/app.js" defer></script></head><body>';
     view_shell_state($nav);
     if ($nav) {
@@ -191,12 +193,22 @@ function view_foot(): void
 
 // Page header: the title and one line of description on the left, the page's main action on the right.
 // All arguments are HTML that is already escaped (use e() for anything user-derived). $eyebrowHtml is an optional small
-// line above the title (a section name or breadcrumb).
-function view_page_head(string $titleHtml, string $descHtml = '', string $actionsHtml = '', string $eyebrowHtml = ''): string
+// line above the title (a section name or breadcrumb). $metaHtml is an optional row of soft pills under the title (kind,
+// hosted, trial words): put the page's labels there instead of inside the title. Put ONE primary action first in
+// $actionsHtml and the rest as secondary / ghost buttons (or inside view_menu).
+function view_page_head(string $titleHtml, string $descHtml = '', string $actionsHtml = '', string $eyebrowHtml = '', string $metaHtml = ''): string
 {
     return '<div class="page-head"><div>' . ($eyebrowHtml !== '' ? '<p class="eyebrow">' . $eyebrowHtml . '</p>' : '') . '<h1>' . $titleHtml . '</h1>'
+        . ($metaHtml !== '' ? '<div class="page-meta">' . $metaHtml . '</div>' : '')
         . ($descHtml !== '' ? '<p class="page-desc">' . $descHtml . '</p>' : '') . '</div>'
         . ($actionsHtml !== '' ? '<div class="page-actions">' . $actionsHtml . '</div>' : '') . '</div>';
+}
+
+// A "More" button that opens a short list of links ($itemsHtml: <a> tags, already escaped). app.js closes it on an outside click.
+function view_menu(string $label, string $itemsHtml): string
+{
+    return '<details class="menu"><summary class="button secondary">' . e($label) . view_icon('chevron_down') . '</summary>'
+        . '<div class="menu-list">' . $itemsHtml . '</div></details>';
 }
 
 function view_flash(): void
@@ -238,10 +250,11 @@ function view_q(string $help): string
 }
 
 // One muted dash for any empty value, on every table.
-// One fact in a <dl class="facts"> strip: a small grey name over its value ($html is already escaped).
-function view_fact(string $name, string $html, string $help = ''): string
+// One fact in a <dl class="facts"> grid: a small grey name over its value ($html is already escaped). $class 'wide' makes
+// it span the whole row (an address, notes).
+function view_fact(string $name, string $html, string $help = '', string $class = ''): string
 {
-    return '<div><dt>' . e($name) . ($help !== '' ? view_q($help) : '') . '</dt><dd>' . $html . '</dd></div>';
+    return '<div' . ($class !== '' ? ' class="' . e($class) . '"' : '') . '><dt>' . e($name) . ($help !== '' ? view_q($help) : '') . '</dt><dd>' . $html . '</dd></div>';
 }
 
 function view_empty(): string

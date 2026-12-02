@@ -361,3 +361,41 @@
     })(groups[g], g);
   }
 })();
+
+// "More" menus (<details class="menu">): a click anywhere else, or Escape, closes the open one. Display only.
+(function () {
+  var menus = document.querySelectorAll('details.menu');
+  if (!menus.length) { return; }
+  document.addEventListener('click', function (ev) {
+    for (var i = 0; i < menus.length; i++) {
+      if (menus[i].open && !menus[i].contains(ev.target)) { menus[i].open = false; }
+    }
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') { return; }
+    for (var i = 0; i < menus.length; i++) {
+      if (menus[i].open) { menus[i].open = false; var s = menus[i].querySelector('summary'); if (s) { s.focus(); } }
+    }
+  });
+})();
+
+// Table headers over figures: a column whose every cell is a number (td.num) gets its header right-aligned too, so the name sits
+// over its figures. Display only.
+(function () {
+  var tables = document.querySelectorAll('table');
+  for (var t = 0; t < tables.length; t++) {
+    var head = tables[t].tHead, body = tables[t].tBodies[0];
+    if (!head || !head.rows.length || !body || !body.rows.length) { continue; }
+    var ths = head.rows[head.rows.length - 1].cells;
+    for (var i = 0; i < ths.length; i++) {
+      var all = true, seen = 0;
+      for (var r = 0; r < body.rows.length; r++) {
+        var cell = body.rows[r].cells[i];
+        if (!cell || cell.colSpan > 1) { continue; }
+        seen++;
+        if (!cell.classList.contains('num')) { all = false; break; }
+      }
+      if (all && seen) { ths[i].classList.add('num'); }
+    }
+  }
+})();
