@@ -448,7 +448,8 @@ foreach ($errors as $m) {
 }
 echo view_page_head($isNew ? 'New ' . e(strtolower($label)) : e($label . ' ' . $doc['number']) . ' <span class="pill pill-' . e($pillClass[$doc['status']] ?? 'grace') . '">'
     . e($statuses[$doc['status']] ?? $doc['status']) . '</span>' . ($doc['is_overdue'] ? ' <span class="pill pill-suspended">Overdue</span>' : ''),
-    '', '', '<a href="invoices.php' . ($isInvoice ? '' : '?tab=quotes') . '">Billing</a>');
+    '', '', '<a href="invoices.php' . ($isInvoice ? '' : '?tab=quotes') . '">Billing</a>'
+    . ($client ? ' &rsaquo; <a href="client.php?id=' . (int)$client['id'] . '">' . e($client['name']) . '</a>' : ''));
 
 $canSend = !$isNew && !in_array($doc['status'], ['void', 'converted'], true);
 $lockHead = $mode === 'lines';
@@ -700,15 +701,13 @@ if (!$isNew) {
     [$toList, $ccList] = client_recipients($client, $doc, billing_always_cc()); // + Settings "Always copy to"
     $defTo = implode(', ', $toList);
     $defCc = implode(', ', $ccList);
-    // Copy-to picker (owner 2026-12-03): the plain "Copy to" box becomes chips; it still posts the same comma list.
-    echo '<link rel="stylesheet" href="assets/cc-picker.css"><script src="assets/cc-picker.js" defer></script><script type="application/json" id="cc-candidates">'
-        . json_encode(client_cc_candidates($pdo, $client, $toList), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) . '</script>';
     $canRemind = $isInvoice && $doc['status'] === 'sent' && $doc['balance'] > BILLING_TOLERANCE;
     // "Back to edit" from the preview: the fields as they were typed (app/send_preview.php).
     $draft = isset($_GET['draft']) && is_string($_GET['draft']) ? send_preview_draft($_GET['draft'], $adminId, 'document') : [];
     $dSend = in_array($draft['action'] ?? '', ['send', 'reminder'], true) && (int)($draft['id'] ?? 0) === (int)$doc['id'];
     $dPay = ($draft['action'] ?? '') === 'receipt_send' && (int)($draft['id'] ?? 0) === (int)$doc['id'] ? (int)($draft['payment_id'] ?? 0) : 0;
     $panelSend = $panelPay = '';
+    $receiptForm = false;   // a "Send receipt" form (with a Copy to box) is on the page
     if ($canSend) {
         ob_start();
         echo '<section class="card" id="email"><h2>Send by email</h2>'
@@ -793,6 +792,7 @@ if (!$isNew) {
                     echo '<td data-label="Receipt">' . view_empty() . '</td></tr>';
                     continue;
                 }
+                $receiptForm = true;
                 echo '<td data-label="Receipt"><form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="inline">' . $hidden
                     . '<input type="hidden" name="action" value="receipt_pdf"><input type="hidden" name="payment_id" value="' . (int)$p['id'] . '">'
                     . '<button type="submit" class="secondary">' . view_icon('download') . 'Download receipt</button></form> '
@@ -834,6 +834,12 @@ if (!$isNew) {
     $panelHist = ob_get_clean();
 
     // Send / Payments / Email history: one tab each (the anchors #email, #pay, #payments and #history open the right one).
+    // Copy-to picker (owner 2026-12-03): the plain "Copy to" box becomes chips; it still posts the same comma list.
+    // The choices are only looked up when a send form is on the page.
+    if ($panelSend !== '' || $receiptForm) {
+        echo '<link rel="stylesheet" href="assets/cc-picker.css"><script src="assets/cc-picker.js" defer></script><script type="application/json" id="cc-candidates">'
+            . json_encode(client_cc_candidates($pdo, $client, $toList), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) . '</script>';
+    }
     $panels = [];
     if ($panelSend !== '') {
         $panels['send'] = ['Send by email', $panelSend, $dSend];

@@ -301,5 +301,5 @@ echo '<label class="inline-label">Months<input type="number" id="sub-months" min
     . '<label class="span-all">Notes<small class="hint">Printed on each invoice</small><textarea name="notes" rows="3" maxlength="2000">' . e($fv('notes')) . '</textarea></label>'
     . '<label class="check"><input type="checkbox" name="is_active" value="1"' . ($activeChecked ? ' checked' : '') . '> Active (untick to pause)</label>'
     . '</div></section><div class="actionbar"><button type="submit">' . view_icon($rid ? 'save' : 'plus') . ($rid ? 'Save schedule' : 'Add recurring invoice') . '</button>'
-    . '<a class="button ghost" href="' . ($rid ? 'recurring.php' : 'recurring.php') . '">Cancel</a></div></form>';
+    . '<a class="button ghost" href="' . (!$rid && $preClient > 0 && $client && (int)$client['id'] === $preClient ? 'client.php?id=' . $preClient : 'recurring.php') . '">Cancel</a></div></form>';   // opened from a client's page: back there
 view_foot();

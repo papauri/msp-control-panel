@@ -307,7 +307,7 @@ if ($state === null) {
         echo '<p class="muted">Why it is off: ' . e($state['off_reason']) . '</p>';
     }
     if (!$state['cloud_on']) {
-        echo '<p class="flash flash-error">The hotel has switched cloud providers off in its Assistant Settings, so no set-up sent from here can be tested or used there until it switches them back on.</p>';
+        echo '<p class="flash flash-error" data-tab-ignore>The hotel has switched cloud providers off in its Assistant Settings, so no set-up sent from here can be tested or used there until it switches them back on.</p>';
     }
     if ($state['last_test_message'] !== '') {
         echo '<p class="muted">The hotel\'s own last key test' . ($state['last_test_at'] !== '' ? ' (' . e($state['last_test_at']) . ')' : '') . ': ' . e($state['last_test_message']) . '</p>';

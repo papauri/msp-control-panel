@@ -264,8 +264,9 @@
 })();
 
 // Tabs on one page. Markup: <div data-tabs> with <button data-tab="NAME"> tabs and <section data-tab-panel="NAME"> panels.
-// Opens the tab that holds, in this order: the element the URL #hash points at; a .flash (not an info note), .error or [aria-invalid] element;
-// an element marked data-tab-open; otherwise the last tab used on this page (sessionStorage); otherwise the first.
+// Opens the tab that holds, in this order: the element the URL #hash points at; a .flash (not an info note, not a standing note
+// marked data-tab-ignore), .error or [aria-invalid] element; an element marked data-tab-open; otherwise the last tab used on
+// this page and query (sessionStorage, so each business remembers its own); otherwise the first.
 // Without script every panel stays visible. Display only: no field, form or link is changed.
 (function () {
   var groups = document.querySelectorAll('[data-tabs]');
@@ -277,7 +278,7 @@
       var tabs = [].slice.call(group.querySelectorAll('[data-tab]'));
       var panels = [].slice.call(group.querySelectorAll('[data-tab-panel]'));
       if (!tabs.length || !panels.length) { return; }
-      var key = 'msp-tab:' + window.location.pathname + ':' + index;
+      var key = 'msp-tab:' + window.location.pathname + window.location.search + ':' + index;
       function panelOf(name) {
         for (var p = 0; p < panels.length; p++) { if (panels[p].getAttribute('data-tab-panel') === name) { return panels[p]; } }
         return null;
@@ -308,7 +309,8 @@
         for (var p = 0; p < panels.length; p++) { panels[p].hidden = panels[p].getAttribute('data-tab-panel') !== name; }
       }
       function fromHash() {
-        var id = window.location.hash ? decodeURIComponent(window.location.hash.slice(1)) : '';
+        var id = '';
+        try { id = window.location.hash ? decodeURIComponent(window.location.hash.slice(1)) : ''; } catch (e) { return null; }   // a malformed % in the hash
         if (!id) { return null; }
         var target = document.getElementById(id);
         var panel = target ? holding(target) : null;
@@ -318,7 +320,7 @@
       var hash = fromHash();
       var chosen = hash ? hash.name : null;
       for (var p = 0; p < panels.length && !chosen; p++) {
-        if (panels[p].querySelector('.flash:not(.flash-info), .error, [aria-invalid]:not([aria-invalid="false"])')) { chosen = panels[p].getAttribute('data-tab-panel'); }
+        if (panels[p].querySelector('.flash:not(.flash-info):not([data-tab-ignore]), .error, [aria-invalid]:not([aria-invalid="false"])')) { chosen = panels[p].getAttribute('data-tab-panel'); }
       }
       for (var q = 0; q < panels.length && !chosen; q++) {
         if (panels[q].hasAttribute('data-tab-open') || panels[q].querySelector('[data-tab-open]')) { chosen = panels[q].getAttribute('data-tab-panel'); }

@@ -46,6 +46,26 @@ Everything up to commit `5022fe1` is live:
 - HMS staff and permissions from the panel, and modules enforced in the hotels (commit `df258c0` plus the follow-up).
 - The database has migrations up to **010** applied (009: the HMS staff tables; 010: the HMS staff-step error).
 
+## Hotel handover 2026-12-03 (.claude/HANDOVER_2026-12-03_hotel-about-version.md): item 1 SHIPPED, items 2-4 NEXT
+- Owner 2026-12-03: "all these are controlled from the msp control panel db including the version".
+- Item 1 SHIPPED 0449d86: supplier details + version in the signed licence answer (app/vendor.php, appended to the
+  payload in public/api/licence.php; values the hotel would drop are never sent; phone always ""). Settings > Supplier
+  and version (global, default 2026.12.1 / 2026-12-03); business page > Details and key: per-business override.
+  Migration 017 (cp_tenants.system_version/system_released) APPLIED 2026-12-03 with owner OK; exports before/after
+  cp-export-20261202-200105/-200107. --db suites not run (LIVE_TARGETS). reviewer-critical PASS; vendor_test 84;
+  hotel cross-check (rh_system_info) 109/0.
+- OWNER: at each hotel release, update Settings > Supplier and version: the panel value now overrides the hotels' own
+  version constant. LATER: a version with no valid date shows the hotel's built-in date; 017 comment about semicolons
+  is inaccurate; tenant.php sticky value shows "Array" for a posted array.
+- NEXT, one per session in this order (owner chose all three 2026-12-03): (2) Report a problem, (3) Licence terms
+  acceptance: OWNER: "automatically accept terms for Rosalyn's because they are live already", (4) What's new after
+  an update. Each needs panel + hotel work; hotel repos have other live sessions: coordinate.
+- Follow-ups SHIPPED same day (owner asked "do the small follow up"): every LATER of the four 2026-12-03 entries below
+  fixed (tabs/breadcrumb/notes, cc-picker keys and click, quote delete counts only sent emails + pending/sent/held
+  outbox, PDF Acceptance/closed-quote/statement currency, one-page invoice test, em_value no auto-link, BILLING.md).
+  reviewer-critical PASS; billing 168, pdf 82, email 277. LATER: pdf.php:1006 details box measured before paddings
+  reset (spare space at worst); cc-picker accepts "a@b" (server refuses at preview).
+
 ## In progress 2026-11-23 (ClaudeWorkTwo): maintenance windows, Deployments page, backup review
 **Owner asked (2026-11-23):** (1) put the HMS offline for maintenance (admin, guest site or both) on a scheduled window,
 with a banner announcing it ahead of time, a default generic message to revert to, and back online automatically after

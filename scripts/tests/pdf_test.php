@@ -198,6 +198,68 @@ $longTerms = $company;
 $longTerms['quote_terms'] = trim(str_repeat('Everything listed is delivered as described and agreed. ', 70));
 t_ok('very long terms: still a PDF', strncmp(pdf_document($lifeQuote, $longTerms), '%PDF', 4) === 0);
 
+// Follow-ups 2026-12-03. The printed text of a PDF (page streams inflated, shown strings joined by spaces), lower case.
+function pdf_text(string $pdf): string
+{
+    preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $m);
+    $out = [];
+    foreach ($m[1] as $s) {
+        $u = @gzuncompress($s);
+        if ($u !== false && preg_match_all('/\((.*?)(?<!\\\\)\)/s', $u, $t)) {
+            $out = array_merge($out, $t[1]);
+        }
+    }
+    return strtolower(preg_replace('/\s+/', ' ', implode(' ', $out)));
+}
+// The 170133-style invoice with VAT, a note, a part payment and the default Terms stays one page.
+$partPaid = $vat;
+$partPaid['amount_paid'] = 300000.00;
+$partPaid['balance'] = round($vat['total'] - 300000, 2);
+t_eq('170133 with VAT, note, part-paid and default terms is one page', 1, pages(pdf_document($partPaid, $company)));
+// An open quote asks to be accepted; one already answered prints where it stands, never "To accept".
+t_ok('sent quote: has the acceptance call', str_contains(pdf_text(pdf_document($quote, $company)), 'to accept this quotation'));
+t_ok('sent quote with terms: confirms the terms above', str_contains(pdf_text(pdf_document($quote, $company)), 'and the terms above'));
+$noQuoteTerms = $company;
+$noQuoteTerms['quote_terms'] = '';
+$tq = pdf_text(pdf_document($quote, $noQuoteTerms));
+t_ok('quote without terms: no "terms above"', str_contains($tq, 'to accept this quotation') && !str_contains($tq, 'terms above'));
+foreach (['accepted' => 'has been accepted', 'converted' => 'accepted and invoiced', 'declined' => 'was declined', 'expired' => 'has expired'] as $qs => $words) {
+    $tq = pdf_text(pdf_document(['status' => $qs] + $quote, $company));
+    t_ok("$qs quote: no acceptance call, plain status line", !str_contains($tq, 'to accept') && !str_contains($tq, 'acceptance') && str_contains($tq, $words));
+}
+t_ok('draft quote: still has the acceptance call', str_contains(pdf_text(pdf_document(['status' => 'draft'] + $quote, $company)), 'to accept this quotation'));
+// The statement names its currency once (the summary card), not twice.
+t_eq('statement: Currency shown once', 1, substr_count(pdf_text(pdf_statement($statement, $company)), 'currency'));
+// A long quote never ends on a page holding only the payment details: the Acceptance block goes over with them.
+// The quote with the five HMS saved items + training (before the fix its 3rd page held only the payment details).
+function pdf_page_text(string $pdf, int $page): string   // the text of the page whose footer says "Page N of M"
+{
+    preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $m);
+    foreach ($m[1] as $s) {
+        $u = @gzuncompress($s);
+        if ($u !== false && preg_match_all('/\((.*?)(?<!\\\\)\)/s', $u, $t)) {
+            $txt = strtolower(preg_replace('/\s+/', ' ', implode(' ', $t[1])));
+            if (preg_match('/page ' . $page . ' of \d+/', $txt)) {
+                return $txt;
+            }
+        }
+    }
+    return '';
+}
+preg_match_all("/SELECT '[a-z_]+', '([^']*)',\s*'([^']*)'/", str_replace("\r\n", "\n", $sql016), $m016all, PREG_SET_ORDER);
+$lq = $quote;
+$lq['number'] = 'Q-1042';
+$lq['items'] = [];
+foreach (array_slice($m016all, 0, 5) as $i => $x) {
+    $lq['items'][] = item($i + 1, 1, $x[1], $x[2], [4000000, 350000, 250000, 180000, 120000][$i]);
+}
+$lq['items'][] = item(6, 3, 'On-site training day', "Front office\nHousekeeping\nRestaurant and bar", 85000);
+$lqBytes = pdf_document($lq, $company);
+$lqLast = pdf_page_text($lqBytes, pages($lqBytes));
+t_ok('long quote: fixture is 3+ pages', count($lq['items']) === 6 && pages($lqBytes) >= 3);
+t_ok('long quote: the last page has the payment details and the acceptance block, not the details alone',
+    str_contains($lqLast, 'payment details') && str_contains($lqLast, 'acceptance'));
+
 $files = [
     'sample-quote-lifetime.pdf' => [$lifeBytes, 2],
     'sample-quote-lifetime-3x.pdf' => [pdf_document($hugeQuote, $company), 3], // 2026-12-03 layout: description over 2+ pages, then totals, terms, acceptance

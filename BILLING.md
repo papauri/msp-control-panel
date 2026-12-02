@@ -137,10 +137,12 @@ billing_send(PDO $pdo, string $kind, int $id, array $opts, int $adminId): array
      // $opts: to (override list), cc, message (personal note shown at the top); builds PDF + email, sends, logs cp_email_log,
      // sets sent_at / status draft→sent / reminder counters, audits. Returns ['ok','error','to']
 ```
-Email design: the same brand as the PDF — white card on a light grey page, logo top (embedded inline as CID image), red
-(#D40000) title bar like the PDF's "Invoice" box, a summary table (number, date, due, amount, balance), the personal note,
-payment details block, signature, footer with company emails + website. Table-based HTML, inline CSS (email clients),
-max-width 640px, readable on phones, plain-text alternative.
+Email design (2026-12-03 layout): table-based HTML with inline CSS (Outlook-safe, 640px wide in an MSO table, readable on
+phones) plus a plain-text copy. Logo and company on top, the personal note, the greeting and short paragraphs, then a summary
+card: the key figure (the row marked bold, e.g. Balance Due) large at the top with a red left edge, the other rows as label /
+value lines. A value is a link only where the template asks (`em_summary` row `[label, value, bold, link]`, e.g. the go-live
+Website / Staff area); a typed value that looks like an address stays text. Payment details, signature, footer with company
+emails + website. No gradients or emoji.
 
 ## Pages (owner: agent DATA)
 - `public/invoices.php` — tabs Invoices | Quotations | Owing; filters (status, business), totals (owed, overdue); "New invoice", "New quotation".
@@ -156,17 +158,20 @@ max-width 640px, readable on phones, plain-text alternative.
 - Nav (app/view.php): add "Billing" (invoices.php) and "Settings" (settings.php).
 - `scripts/billing-reminders.php` (owner: agent EMAIL) — cron: sends due reminders (billing_due_reminders) when auto_reminders=1.
 
-## Template (the owner's PDF "ProManaged IT Invoice 170133.pdf")
-A4 portrait, Helvetica. Top-left: the title ("Invoice") in bold red (#D40000) ~22pt inside a red-outlined box. Top-right: logo
-(public/assets/logo.png, ~22mm wide). Left block with a grey vertical bar at its left edge: company name bold, then address
-lines, then emails. Right block, two columns: "Date:", "Invoice No.:", "Due Date:", "Salesperson:" (quote: "Quotation No.:",
-"Valid Until:"). Below-left: customer contact name, then business name (then address lines if any). Items table: header row
-red (#D40000) with white bold text: Qty (right) | Item | Description | Unit Price (right) | Total (right); thin black borders; rows
-alternate white / light grey (#E6E6E6); minimum table height so a short invoice still looks full. Under the table, right
-aligned bold: "Total  MWK602,000.00", "Balance Due  MWK602,000.00" (plus Subtotal / Discount / VAT lines only when non-zero,
-"Amount Paid" when > 0). Then bold "Thank you for your business." and the payment_details block in bold small text. Then a full-
-width red bar, "REMITTANCE" centred bold, and a 2-column list: Invoice No., Customer Name, Date, Amount Enclosed (= balance
-due); a red rule at the bottom. Money format "MWK602,000.00". Dates dd/mm/YYYY.
+## Template (2026-12-03 layout; the owner's invoice 170133 still fits one page)
+A4 portrait, Helvetica. Header: logo and company (address, emails, website) left; the title (Invoice / Quotation / Receipt /
+Statement) in red with the number under it, right; a red rule. Then "Bill to" / "Prepared for" / "Account" left and the
+dates (issue, due or valid until, salesperson / prepared by) right. A grey summary strip: quote = Total investment, Valid until,
+Currency; invoice = Amount due, Due date (or Paid in full / Void), Invoice total, Paid to date; statement = Amount owed,
+Period, Currency (shown once). Items table with a red header: # | Item ("What's included" on quotes: the description prints
+as text and bullets under the item name) | Qty | Unit price | Amount; long descriptions flow over pages with a "(continued)"
+label. Under it: Notes, the bold line (valid until / lifetime) and the thank-you on the left, totals right (Subtotal /
+Discount / VAT only when non-zero, Total, Amount Paid, Balance Due). Then, quote: Terms, Acceptance (name / signature / date;
+"the terms above" only when Terms print; a quote already accepted, declined, expired or converted prints a plain status
+line instead and no Acceptance block), Payment details (kept on a page with the Acceptance block when both fit). Invoice:
+How to pay (with the payment reference while open), Terms, a dashed REMITTANCE slip while a balance is due. Footer:
+company, website, email and "<Title> <number> · Page x of y". Money "MWK602,000.00", dates dd/mm/YYYY. Terms texts:
+Settings > Terms (`quote_terms`, `invoice_terms`).
 
 ---
 

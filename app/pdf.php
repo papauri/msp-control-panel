@@ -964,7 +964,8 @@ function pdf__closing(TCPDF $pdf, array $company, float $y, array $c, string $co
         }
     }
 
-    foreach ((array)($c['order'] ?? []) as $block) {
+    $order = array_values((array)($c['order'] ?? []));
+    foreach ($order as $bi => $block) {
         if ($block === 'terms' && trim((string)($c['terms'] ?? '')) !== '') {
             $y = pdf__room($pdf, $y, 20.0, $contLabel);
             $y = pdf__heading($pdf, $y, 'Terms');
@@ -990,11 +991,23 @@ function pdf__closing(TCPDF $pdf, array $company, float $y, array $c, string $co
         } elseif ($block === 'acceptance' && is_array($c['acceptance'] ?? null)) {
             [$total, $party] = $c['acceptance'];
             $text = 'To accept this quotation, please sign below and return a copy to us, or simply reply to the email it came with. '
-                . 'Signing confirms the items listed, the total of ' . $total . ' and the terms above.';
+                . (trim((string)($c['terms'] ?? '')) !== '' && in_array('terms', array_slice($order, 0, $bi), true)
+                    ? 'Signing confirms the items listed, the total of ' . $total . ' and the terms above.'
+                    : 'Signing confirms the items listed and the total of ' . $total . '.');
             $pdf->SetFont('helvetica', '', 8.5);
             $th = $pdf->getStringHeight(PDF_W, $text);
             $need = 6.8 + $th + 3.0 + ($party !== '' ? 6.0 : 0.0) + 16.0;
-            $y = pdf__room($pdf, $y, $need, $contLabel);
+            // The payment-details box right after it moves over with it rather than sit alone on the last page,
+            // when the two fit on one page together.
+            $keep = $need;
+            if (($order[$bi + 1] ?? '') === 'details' && trim((string)($c['details'] ?? '')) !== '') {
+                [$dbh, $ddraw] = pdf__details_box($pdf, (string)$c['details']);
+                $both = $need + 4.0 + 6.8 + $dbh;
+                if ($ddraw !== null && $both <= PDF_LIMIT - PDF_TOP - 7.0) {
+                    $keep = $both;
+                }
+            }
+            $y = pdf__room($pdf, $y, $keep, $contLabel);
             $y = pdf__heading($pdf, $y, 'Acceptance');
             $pdf->SetFont('helvetica', '', 8.5);
             $pdf->SetTextColor(60, 60, 60);
@@ -1246,16 +1259,19 @@ function pdf_document(array $doc, array $company): string
     $contact = trim((string)($doc['customer_contact'] ?? ''));
     $remitName = $contact !== '' ? $contact : (string)($customer[0] ?? '');
     $party = trim((string)($doc['customer_name'] ?? '')) !== '' ? trim((string)$doc['customer_name']) : (string)($customer[0] ?? '');
+    // A quotation already answered prints where it stands instead of the "To accept..." block.
+    $quoteDone = $isQuote ? (['accepted' => 'This quotation has been accepted.', 'converted' => 'This quotation has been accepted and invoiced.',
+        'declined' => 'This quotation was declined.', 'expired' => 'This quotation has expired.'][$status] ?? '') : '';
     $closing = [
         'totals' => $totals,
         'notes' => (string)($doc['notes'] ?? ''),
-        'line' => trim(($isQuote && $due !== '' ? 'This quotation is valid until ' . $due . '.' : '') . ' ' . pdf_lifetime_line($doc)),
+        'line' => trim(($isQuote ? ($quoteDone !== '' ? $quoteDone : ($due !== '' ? 'This quotation is valid until ' . $due . '.' : '')) : '') . ' ' . pdf_lifetime_line($doc)),
         'terms' => (string)($company[$isQuote ? 'quote_terms' : 'invoice_terms'] ?? ''),
         'thank_you' => (string)($company['thank_you'] ?? 'Thank you for your business.'),
         'details' => (string)($company['payment_details'] ?? ''),
         'details_title' => $isQuote ? 'Payment details' : 'How to pay',
         'details_lead' => $open && $number !== '' ? 'Please use invoice number ' . $number . ' as your payment reference.' : '',
-        'acceptance' => $isQuote ? [pdf_money($total, $cur), $party] : null,
+        'acceptance' => $isQuote && $quoteDone === '' ? [pdf_money($total, $cur), $party] : null,
         'remittance' => ($isQuote || $balance <= PDF_TOL) ? [] : [ // nothing to send back once it is paid
             ['Invoice No.:', $number],
             ['Customer Name:', $remitName],
@@ -1301,7 +1317,6 @@ function pdf_statement(array $statement, array $company): string
         $meta[] = ['From', pdf_date($from)];
         $meta[] = ['To', $toDisp];
     }
-    $meta[] = ['Currency', strtoupper($cur)];
     $customer = [];
     if (trim((string)($t['contact_name'] ?? '')) !== '') {
         $customer[] = trim((string)$t['contact_name']);

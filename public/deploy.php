@@ -225,7 +225,7 @@ view_flash();
 </div>
 
 <?php if (!$v['gh']['ok']): ?>
-    <p class="flash flash-error"><?= e($v['gh']['error']) ?></p>
+    <p class="flash flash-error" data-tab-ignore><?= e($v['gh']['error']) ?></p>
 <?php elseif (!$commits): ?>
     <p class="empty">No commits on this branch.</p>
 <?php else: ?>

@@ -124,7 +124,9 @@ function view_head(string $title, bool $nav = true): void
             foreach ($links as [$href, $label]) {
                 $menu .= view_nav_link($href, $label, $cur, $href === 'outbox.php' ? $badge : '', $icons[$href] ?? '');
                 if ($href === $cur) {
-                    $crumb = '<span>' . e($heading) . '</span><span class="sep" aria-hidden="true">/</span><strong>' . e($label) . '</strong>';
+                    // A page named like its section (Billing) shows the name once, not "Billing / Billing".
+                    $crumb = $label === $heading ? '<strong>' . e($label) . '</strong>'
+                        : '<span>' . e($heading) . '</span><span class="sep" aria-hidden="true">/</span><strong>' . e($label) . '</strong>';
                 }
             }
             $menu .= '</div>';

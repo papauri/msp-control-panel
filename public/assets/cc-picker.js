@@ -43,9 +43,10 @@
   function key(a) {
     return String(a).trim().toLowerCase();
   }
-  // A light check only; the server validates every address again (billing_parse_emails).
+  // A light check only: something@something, no space or separator. It lets through everything the server accepts
+  // (billing_parse_emails, PHP FILTER_VALIDATE_EMAIL); the server stays the judge and refuses the rest at the preview.
   function valid(a) {
-    return a.length <= 190 && /^[^\s@,;<>()"\[\]\\]+@[^\s@,;<>()"\[\]\\]+\.[^\s@,;<>()"\[\]\\]+$/.test(a);
+    return a.length <= 190 && /^[^\s,;]+@[^\s,;@]+$/.test(a);
   }
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -270,6 +271,11 @@
         var x = el('button', 'ccp-x', '×');
         x.type = 'button';
         x.setAttribute('aria-label', 'Remove ' + c.email);
+        // Keep the focus in the typing box on a mouse press: otherwise its blur adds the typed text and redraws the
+        // chips before this click lands, and the click is lost.
+        x.addEventListener('mousedown', function (ev) {
+          ev.preventDefault();
+        });
         x.addEventListener('click', function () {
           removeAt(i);
           add.focus();
@@ -329,7 +335,7 @@
       if (ev.key === 'Enter' || ev.key === ',' || ev.key === ';') {
         ev.preventDefault();
         commitTyped();
-      } else if (ev.key === 'Backspace' && add.value === '' && chips.length) {
+      } else if (ev.key === 'Backspace' && !ev.repeat && add.value === '' && chips.length) {
         ev.preventDefault();
         removeAt(chips.length - 1);
       }

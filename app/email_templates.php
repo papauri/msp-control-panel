@@ -230,18 +230,21 @@ function em_p(string $html, string $extra = ''): string
     return '<p style="margin:0 0 14px 0;' . EM_FONT . 'font-size:15px;line-height:1.6;color:#222222;' . $extra . '">' . $html . '</p>';
 }
 
-/** A value as HTML: an http(s) address becomes a link (escaped), anything else is escaped text. */
-function em_value(string $v, array $c): string
+/**
+ * A value as HTML, escaped. Only when the template asks for a link ($link) and the value is a whole http(s) address does
+ * it become a link; a typed value that happens to be an address (a payment reference, a name) stays plain text.
+ */
+function em_value(string $v, array $c, bool $link = false): string
 {
     $v = trim($v);
-    if (preg_match('#^https?://[^\s"<>]+$#i', $v)) {
+    if ($link && preg_match('#^https?://[^\s"<>]+$#i', $v)) {
         return '<a href="' . em_e($v) . '" style="color:' . $c['brand_navy'] . ';text-decoration:underline;">' . em_e($v) . '</a>';
     }
     return em_e($v);
 }
 
 /**
- * The summary card. $rows: [[label, value, bold?]]. The first bold row is the key figure: shown large at the top of the
+ * The summary card. $rows: [[label, value, bold?, link?]] (link: the value is an address to make clickable). The first bold row is the key figure: shown large at the top of the
  * card; the other rows follow in order as label / value lines. Without a bold row every row is a plain line.
  */
 function em_summary(array $rows, array $c): string
@@ -257,7 +260,7 @@ function em_summary(array $rows, array $c): string
     if ($key !== null) {
         $h .= '<tr><td style="border-left:4px solid ' . $c['brand_color'] . ';padding:16px 20px 14px 18px;' . EM_FONT . '">'
             . '<div style="font-size:11px;line-height:1.4;font-weight:bold;letter-spacing:0.6px;text-transform:uppercase;color:#6B6F76;">' . em_e($rows[$key][0]) . '</div>'
-            . '<div style="font-size:26px;line-height:1.25;font-weight:bold;color:#111111;padding-top:2px;">' . em_value((string)$rows[$key][1], $c) . '</div>'
+            . '<div style="font-size:26px;line-height:1.25;font-weight:bold;color:#111111;padding-top:2px;">' . em_value((string)$rows[$key][1], $c, !empty($rows[$key][3])) . '</div>'
             . '</td></tr>';
     }
     $rest = [];
@@ -271,7 +274,7 @@ function em_summary(array $rows, array $c): string
         foreach ($rest as $n => $r) {
             $top = ($n > 0 || $key !== null) ? 'border-top:1px solid #E3E5E8;' : '';
             $h .= '<tr><td style="' . EM_FONT . 'font-size:14px;line-height:1.45;color:#6B6F76;padding:9px 12px 9px 0;' . $top . 'width:45%;vertical-align:top;">' . em_e($r[0]) . '</td>'
-                . '<td style="' . EM_FONT . 'font-size:14px;line-height:1.45;color:#111111;font-weight:bold;padding:9px 0;' . $top . 'text-align:right;vertical-align:top;">' . em_value((string)$r[1], $c) . '</td></tr>';
+                . '<td style="' . EM_FONT . 'font-size:14px;line-height:1.45;color:#111111;font-weight:bold;padding:9px 0;' . $top . 'text-align:right;vertical-align:top;">' . em_value((string)$r[1], $c, !empty($r[3])) . '</td></tr>';
         }
         $h .= '</table></td></tr>';
     }
@@ -855,10 +858,10 @@ function email_render(string $kind, array $data, array $company): array
             ];
             $rows = [['Business', $bn]];
             if ($siteUrl !== '') {
-                $rows[] = ['Website', $siteUrl];
+                $rows[] = ['Website', $siteUrl, false, true];
             }
             if ($staffUrl !== '') {
-                $rows[] = ['Staff area', $staffUrl, true];
+                $rows[] = ['Staff area', $staffUrl, true, true];
             }
             if (trim((string)($data['type'] ?? '')) !== '') {
                 $rows[] = ['Package', (string)$data['type']];

@@ -1804,7 +1804,7 @@ function billing_quote_delete_error(?array $doc, array $refs): string
     if (($doc['status'] ?? '') !== 'draft' || !empty($doc['sent_at'])) {
         return 'Only a draft quotation that was never sent can be deleted. Mark it declined instead.';
     }
-    $why = ['emails' => 'it has been emailed', 'outbox' => 'an email for it is in the Outbox', 'payments' => 'a payment is recorded against it',
+    $why = ['emails' => 'it has been emailed', 'outbox' => 'an email for it is waiting in the Outbox or was sent from there', 'payments' => 'a payment is recorded against it',
         'invoices' => 'an invoice was made from it'];
     foreach ($why as $k => $words) {
         if ((int)($refs[$k] ?? 0) > 0) {
@@ -1826,14 +1826,18 @@ function billing_quote_delete(PDO $pdo, int $docId, int $adminId): string
         $doc = billing_doc_row($pdo, $docId, true);
         $refs = [];
         if ($doc) {
-            $count = static function (string $sql) use ($pdo, $docId): int {
+            $count = static function (string $sql, array $more = []) use ($pdo, $docId): int {
                 $st = $pdo->prepare($sql);
-                $st->execute([$docId]);
+                $st->execute(array_merge([$docId], $more));
                 return (int)$st->fetchColumn();
             };
+            // Only what really reached someone (or may have) blocks it: a failed or test-address email does not, nor a
+            // failed or skipped Outbox row, except one held mid-send (it may have gone out). Sending a skipped/failed row
+            // later finds no quotation and sends nothing (billing_mail.php "Quotation not found.").
+            $sendingNote = defined('OUTBOX_SENDING_NOTE') ? OUTBOX_SENDING_NOTE : '';
             $refs = [
-                'emails' => $count('SELECT COUNT(*) FROM cp_email_log WHERE document_id = ?'),
-                'outbox' => $count('SELECT COUNT(*) FROM cp_outbox WHERE document_id = ?'),
+                'emails' => $count("SELECT COUNT(*) FROM cp_email_log WHERE document_id = ? AND status = 'sent'"),
+                'outbox' => $count("SELECT COUNT(*) FROM cp_outbox WHERE document_id = ? AND (status IN ('pending', 'sent') OR (status = 'failed' AND error = ?))", [$sendingNote]),
                 'payments' => $count('SELECT COUNT(*) FROM cp_payments WHERE document_id = ?'),
                 'invoices' => $count('SELECT COUNT(*) FROM cp_documents WHERE source_id = ?'),
             ];

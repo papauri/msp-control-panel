@@ -261,5 +261,16 @@ t_ok('quote delete: delete is guarded in SQL too', str_contains($fn, "WHERE id =
     && str_contains($fn, 'rowCount() !== 1') && strpos($fn, 'DELETE FROM cp_documents') < strpos($fn, 'DELETE FROM cp_document_items'));
 t_ok('quote delete: audited with lines', str_contains($fn, "'quote_deleted'") && str_contains($fn, "\$before['items']"));
 t_ok('quote delete: every DELETE has a WHERE', preg_match_all('/DELETE FROM \w+ WHERE/', $fn) === preg_match_all('/DELETE FROM/', $fn));
+// Follow-up 2026-12-03: only emails that really went out, and Outbox rows waiting, sent or held mid-send, block it;
+// the refusal names the real reason.
+t_ok('quote delete: email log counts sent rows only', str_contains($fn, "FROM cp_email_log WHERE document_id = ? AND status = 'sent'"));
+t_ok('quote delete: outbox counts pending, sent and mid-send rows only',
+    str_contains($fn, "FROM cp_outbox WHERE document_id = ? AND (status IN ('pending', 'sent') OR (status = 'failed' AND error = ?))")
+    && str_contains($fn, 'OUTBOX_SENDING_NOTE'));
+t_ok('quote delete: emailed reason names the email', str_contains(billing_quote_delete_error($dq, ['emails' => 1] + $none), 'it has been emailed'));
+t_ok('quote delete: outbox reason names the Outbox, not "emailed"',
+    str_contains(billing_quote_delete_error($dq, ['outbox' => 1] + $none), 'waiting in the Outbox or was sent from there')
+    && !str_contains(billing_quote_delete_error($dq, ['outbox' => 1] + $none), 'emailed'));
+t_eq('quote delete: zero counts (failed/test emails, skipped outbox) may go', '', billing_quote_delete_error($dq, ['emails' => 0, 'outbox' => 0] + $none));
 
 t_done('billing_test');
