@@ -161,7 +161,7 @@ function view_head(string $title, bool $nav = true): void
             . '<label for="nav-toggle" class="nav-btn">' . view_icon('menu') . 'Menu</label></header>'
             . '<aside class="sidebar" aria-label="Main menu"><a class="side-brand" href="index.php"><span class="brand-mark">L</span>Licence panel</a>'
             . '<nav class="side-nav">' . $menu . '</nav>'
-            . '<div class="side-foot">' . ($who !== '' ? '<p class="side-user" title="' . e($who) . '"><span class="muted">Signed in as</span>' . e($who) . '</p>' : '')
+            . '<div class="side-foot">' . ($who !== '' ? '<p class="side-user" title="' . e($who) . '"><span class="muted">Signed in as</span><span class="side-user-email">' . e($who) . '</span></p>' : '')
             . '<form method="post" action="logout.php" class="inline">' . csrf_field()
             . '<button type="submit" class="link">' . view_icon('logout') . 'Sign out</button></form></div></aside>'
             . '<div class="content"><div class="topbar"><div class="crumb">' . $crumb . '</div>'
