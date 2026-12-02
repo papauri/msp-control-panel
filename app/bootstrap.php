@@ -45,6 +45,7 @@ require_once __DIR__ . '/maintenance.php';
 require_once __DIR__ . '/maint_mail.php';
 require_once __DIR__ . '/deploy.php';
 require_once __DIR__ . '/vendor.php';
+require_once __DIR__ . '/report_terms.php';
 require_once __DIR__ . '/view.php';
 
 function is_https(): bool

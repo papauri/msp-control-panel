@@ -60,6 +60,9 @@ function view_icon(string $name): string
         'copy' => '<rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
         'back' => '<path d="M19 12H5M11 6l-6 6 6 6"/>',
         'print' => '<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3"/><rect x="7" y="14" width="10" height="7"/>',
+        'flag' => '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+        'bell' => '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+        'terms' => '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h7M9 15h4"/><path d="M12.5 18l1.5 1.5 3-3"/>',
     ];
     if (!isset($paths[$name])) {
         return '';
@@ -101,6 +104,11 @@ function view_head(string $title, bool $nav = true): void
         } catch (Throwable $ex) {
             $waiting = 0;
         }
+        // Problem reports still open (0 before migration 018; never stops the nav).
+        $openReports = rt_open_count(db());
+        $repBadge = $openReports > 0
+            ? '<span class="side-badge" title="' . $openReports . ' open problem report' . ($openReports === 1 ? '' : 's') . '">' . $openReports . '</span>'
+            : '';
         $cur = view_nav_current();
         $badge = $waiting > 0
             ? '<span class="side-badge" title="' . $waiting . ' waiting for approval">' . $waiting . '</span>'
@@ -108,21 +116,22 @@ function view_head(string $title, bool $nav = true): void
         $groups = [
             'Businesses' => [['index.php', 'Businesses'], ['tenant.php', 'Add business'], ['clients.php', 'Clients']],
             'Billing' => [['invoices.php', 'Billing'], ['reports.php', 'Reports'], ['outbox.php', 'Outbox'], ['automations.php', 'Automations']],
-            'Operations' => [['maintenance.php', 'Maintenance'], ['deploy.php', 'Deployments'], ['backups.php', 'Backups'], ['audit.php', 'Audit log']],
+            'Operations' => [['problems.php', 'Problem reports'], ['maintenance.php', 'Maintenance'], ['whatsnew.php', 'What\'s new and banners'],
+                ['terms.php', 'Licence terms'], ['deploy.php', 'Deployments'], ['backups.php', 'Backups'], ['audit.php', 'Audit log']],
             'Settings' => [['users.php', 'Users'], ['settings.php', 'Settings'], ['keys.php', 'Signing key'], ['account.php', 'My account']],
             'Help' => [['guide.php', 'Guide'], ['guide-sales.php', 'Sales guide']],
         ];
         // One icon per link (see view_icon).
         $icons = ['index.php' => 'business', 'tenant.php' => 'plus', 'clients.php' => 'clients', 'invoices.php' => 'billing', 'reports.php' => 'reports',
             'outbox.php' => 'outbox', 'automations.php' => 'automations', 'maintenance.php' => 'maintenance', 'deploy.php' => 'deploy',
-            'backups.php' => 'backups', 'audit.php' => 'audit', 'users.php' => 'users', 'settings.php' => 'settings', 'keys.php' => 'key',
+            'problems.php' => 'flag', 'whatsnew.php' => 'bell', 'terms.php' => 'terms', 'backups.php' => 'backups', 'audit.php' => 'audit', 'users.php' => 'users', 'settings.php' => 'settings', 'keys.php' => 'key',
             'account.php' => 'account', 'guide.php' => 'guide', 'guide-sales.php' => 'briefcase'];
         $menu = '';
         $crumb = '';
         foreach ($groups as $heading => $links) {
             $menu .= '<div class="side-group"><p class="side-h">' . e($heading) . '</p>';
             foreach ($links as [$href, $label]) {
-                $menu .= view_nav_link($href, $label, $cur, $href === 'outbox.php' ? $badge : '', $icons[$href] ?? '');
+                $menu .= view_nav_link($href, $label, $cur, $href === 'outbox.php' ? $badge : ($href === 'problems.php' ? $repBadge : ''), $icons[$href] ?? '');
                 if ($href === $cur) {
                     // A page named like its section (Billing) shows the name once, not "Billing / Billing".
                     $crumb = $label === $heading ? '<strong>' . e($label) . '</strong>'

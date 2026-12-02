@@ -46,6 +46,29 @@ Everything up to commit `5022fe1` is live:
 - HMS staff and permissions from the panel, and modules enforced in the hotels (commit `df258c0` plus the follow-up).
 - The database has migrations up to **010** applied (009: the HMS staff tables; 010: the HMS staff-step error).
 
+## SHIPPED 2026-12-03: handover items 2-4 together (Report a problem, Licence terms, What's new + banners)
+- Panel: app/report_terms.php, public/api/report.php (hotel -> panel, key+domain, 30/h IP, 20/h client, 16 KB), pages
+  public/problems.php, public/terms.php, public/whatsnew.php, business page (report on/off + who, terms status,
+  auto-accept), licence answer fields report_problem / terms / whats_new / notices + request field terms_accepted.
+  Migration 018 APPLIED (exports cp-export-20261202-221900 / -221911). Starter terms seeded as an UNPUBLISHED draft:
+  OWNER: read and edit it on Licence terms, then Publish. Rosalyn's (slug rosalyns) has terms_auto_accept=1: the first
+  published version is recorded as accepted for them, then the flag clears.
+- Report emails go to Settings > Supplier and version > support email after the reply is finished (fastcgi/litespeed
+  finish); if the host can't, the report shows "Not sent yet" and has a Send button.
+- reviewer-critical PASS (panel and hotel). Tests: report_terms 88, vendor 84, security 50, signing 24, email 277, hms 80.
+- LATER: a cron to send "Not sent yet" reports; terms_auto_accept stays 1 if that version was already accepted; wrap
+  rt_fit_answer in try/catch; version match is case-insensitive; the Send email action is not audit-logged.
+- NEXT (owner 2026-12-03): panel-wide UI tidy (smaller, aligned fields and buttons; screenshot of the quotation form)
+  and a clear Bank details place in Settings (today: Settings > Billing settings > Payment details).
+
+### Was in progress (kept for the record)
+- Owner 2026-12-03: "Do all these 3 in 1 session" (overrides one-feature-per-session). Owner answers: apply migration 018
+  on the live panel DB (export before/after); Rosalyn's terms acceptance recorded automatically for the FIRST published
+  version only; Report a problem default = all signed-in staff; starter terms text drafted UNPUBLISHED; What's-new card
+  and banners dismissed per browser.
+- Contract: `.claude/SPEC_2026-12-03_report-terms-whatsnew.md`. Panel built first and pushed before the hotels; then
+  Liwonde, then port to Rosalyn's. Check `git status` here and in both hotel repos for uncommitted work if this session died.
+
 ## Hotel handover 2026-12-03 (.claude/HANDOVER_2026-12-03_hotel-about-version.md): item 1 SHIPPED, items 2-4 NEXT
 - Owner 2026-12-03: "all these are controlled from the msp control panel db including the version".
 - Item 1 SHIPPED 0449d86: supplier details + version in the signed licence answer (app/vendor.php, appended to the

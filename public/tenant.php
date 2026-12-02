@@ -392,6 +392,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $errors[] = $r['error'];
             }
+        } elseif ($action === 'hotel_extras' && $postId > 0) {
+            // Report a problem on/off + who, and the automatic terms acceptance (2026-12-03, app/report_terms.php).
+            $who = isset($_POST['report_who']) && $_POST['report_who'] === 'managers' ? 'managers' : 'all';
+            $xErr = rt_tenant_settings_save($pdo, $postId, ($_POST['report_enabled'] ?? '') === '1', $who, ($_POST['terms_auto_accept'] ?? '') === '1', $adminId);
+            if ($xErr === '') {
+                flash_set('ok', 'Saved. The business picks it up at its next check-in.');
+                back_to($postId); // nudges the business after a change
+            }
+            $errors[] = $xErr;
         } elseif ($action === 'regen_key' && $postId > 0) {
             $pdo->beginTransaction();
             $before = tenant_find($pdo, $postId, true);
@@ -471,7 +480,8 @@ foreach ($errors as $m) {
 $openTab = '';
 if (isset($action) && $errors) {
     $tabOf = ['save' => 'details', 'regen_key' => 'details', 'version_override' => 'details','payment' => 'pay', 'lifetime_set' => 'pay', 'lifetime_end' => 'pay',
-        'override_set' => 'pay', 'override_clear' => 'pay', 'payment_void' => 'history', 'payment_refund' => 'history', 'go_live_send' => 'system'];
+        'override_set' => 'pay', 'override_clear' => 'pay', 'payment_void' => 'history', 'payment_refund' => 'history', 'go_live_send' => 'system',
+        'hotel_extras' => 'system'];
     $openTab = $tabOf[$action] ?? (strpos((string)$action, 'trial_') === 0 ? 'licence' : '');
 }
 $tOpen = static fn(string $tab): string => $openTab === $tab ? ' data-tab-open' : '';
@@ -665,6 +675,39 @@ if ($tenant) {
         . ($aiCfg && !empty($aiCfg['key_last4']) ? ' &middot; ' . e(ai_provider_label((string)$aiCfg['provider'])) . ' key ' . e("\u{2022}\u{2022}\u{2022}\u{2022}" . $aiCfg['key_last4']) : '')
         . ($aiState !== null ? ' &middot; at the hotel: ' . ($aiState['enabled'] ? 'on' : 'off') : '') . '</p>'
         . '<p><a class="button secondary" href="ai.php?id=' . $tid0 . '">' . view_icon('settings') . 'Manage the Assistant</a></p></section>';
+
+    // Report a problem and licence terms (2026-12-03, app/report_terms.php). Before migration 018 the card says so.
+    $xOk = array_key_exists('report_enabled', $tenant) && array_key_exists('terms_auto_accept', $tenant);
+    $xTerms = 'Nothing published yet: the business shows "No licence terms published yet".';
+    if ($xOk) {
+        try {
+            $xCur = rt_terms_current($pdo);
+            if ($xCur !== null) {
+                $xAcc = rt_terms_acceptance($pdo, $tid0, (int)$xCur['version']);
+                $xTerms = 'Version ' . (int)$xCur['version'] . ': ' . ($xAcc !== null
+                    ? 'accepted by ' . $xAcc['accepted_by'] . ' on ' . date('D j M Y, H:i', (int)strtotime((string)$xAcc['accepted_at'])) . ' (' . rt_source_words((string)$xAcc['source']) . ').'
+                    : 'not accepted yet. Its administrators are asked to accept it in their system.');
+            }
+        } catch (Throwable $e) {
+            error_log('tenant terms card: ' . $e->getMessage());
+        }
+    }
+    $xSticky = ($action ?? '') === 'hotel_extras' && $errors;
+    $xOn = $xSticky ? ($_POST['report_enabled'] ?? '') === '1' : ($xOk && (int)$tenant['report_enabled'] === 1);
+    $xWho = $xSticky ? (($_POST['report_who'] ?? '') === 'managers' ? 'managers' : 'all') : ($xOk && $tenant['report_who'] === 'managers' ? 'managers' : 'all');
+    $xAuto = $xSticky ? ($_POST['terms_auto_accept'] ?? '') === '1' : ($xOk && (int)$tenant['terms_auto_accept'] === 1);
+    echo '<section class="card" id="terms"><h2>Report a problem and licence terms</h2>'
+        . ($xOk ? '' : '<p class="flash flash-info" data-tab-ignore>These settings need a database update (migration 018) first.</p>')
+        . '<p><strong>Licence terms ' . view_q('Whether this business has accepted the published licence terms (Licence terms page), who accepted and when.') . ':</strong> ' . e($xTerms) . '</p>'
+        . '<form method="post" action="tenant.php?id=' . $tid0 . '#terms">' . $tHidden . '<input type="hidden" name="action" value="hotel_extras">'
+        . '<fieldset' . ($xOk ? '' : ' disabled') . '>'
+        . '<label class="check"><input type="checkbox" name="report_enabled" value="1"' . ($xOn ? ' checked' : '') . '> Report a problem '
+        . view_q('On: staff see a Report a problem link in their system. Their report arrives on Problem reports here and by email to the support address.') . '</label>'
+        . '<label>Who may report<select name="report_who"><option value="all"' . ($xWho === 'all' ? ' selected' : '') . '>All signed-in staff</option>'
+        . '<option value="managers"' . ($xWho === 'managers' ? ' selected' : '') . '>Managers and administrators</option></select></label>'
+        . '<label class="check"><input type="checkbox" name="terms_auto_accept" value="1"' . ($xAuto ? ' checked' : '') . '> Record acceptance of the next published terms automatically '
+        . view_q('For a business that was live before the terms were published: at its next check-in after a version is published (or now, if that version is not yet accepted), an acceptance is recorded as "Recorded automatically" and this box clears itself. Only once.') . '</label>'
+        . '<div class="actionbar"><button type="submit">' . view_icon('save') . 'Save</button></div></fieldset></form></section>';
 
     // Go-live introduction email (owner 2026-11-09): sent by hand when the business is ready to go live.
     echo '<section class="card" id="golive"><h2>Introduction email</h2>'

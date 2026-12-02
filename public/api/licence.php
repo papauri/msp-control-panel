@@ -10,6 +10,8 @@
 // It also carries maintenance (2026-11-23, app/maintenance.php): null or {id, scope, announce_from, starts_at, ends_at, message}.
 // It also carries system_version, system_released and vendor {name, website, support_email, sales_email, phone, support_hours}
 // (2026-12-03, app/vendor.php), read by the hotel's includes/system-info.php.
+// It also carries report_problem, terms, whats_new and notices (2026-12-03, app/report_terms.php); the request may carry
+// terms_accepted {version, by, at} (.claude/SPEC_2026-12-03_report-terms-whatsnew.md).
 // Response: {"payload": base64url(JSON), "sig": base64url(DER ECDSA P-256/SHA-256 over the JSON bytes)}
 
 require_once __DIR__ . '/../../app/bootstrap.php';
@@ -188,6 +190,42 @@ try {
 } catch (Throwable $e) {
     error_log('licence vendor: ' . $e->getMessage());
 }
+// Report a problem, licence terms, What's new and banners (2026-12-03, app/report_terms.php, migration 018). Each block in its
+// own try/catch, added with += (never changes a field above); on a fault the field is left out, which the hotel reads as
+// "nothing to show". The hotel's optional terms_accepted is recorded first so this same answer says accepted: true.
+try {
+    $rp = rt_report_problem_field($tenant);
+    if ($rp !== null) {
+        $payload += ['report_problem' => $rp];
+    }
+} catch (Throwable $e) {
+    error_log('licence report_problem: ' . $e->getMessage());
+}
+try {
+    $acc = rt_clean_terms_accepted($in['terms_accepted'] ?? null, $now);
+    if ($acc !== null) {
+        rt_terms_record_hotel($pdo, $tenant, $acc, $now);
+    }
+} catch (Throwable $e) {
+    error_log('licence terms_accepted: ' . $e->getMessage());
+}
+try {
+    $payload += ['terms' => rt_terms_answer($pdo, $tenant, $now)];
+} catch (Throwable $e) {
+    error_log('licence terms: ' . $e->getMessage());
+}
+try {
+    $payload += ['whats_new' => rt_whats_new_answer($pdo, $tenant)];
+} catch (Throwable $e) {
+    error_log('licence whats_new: ' . $e->getMessage());
+}
+try {
+    $payload += ['notices' => rt_notices_answer($pdo, (int)$tenant['id'], status_today())];
+} catch (Throwable $e) {
+    error_log('licence notices: ' . $e->getMessage());
+}
+// Keeps the answer under the hotel's 65536-byte cap: drops whats_new, then the terms text block, then notices if ever needed.
+$payload = rt_fit_answer($payload);
 $token =signing_make_token($payload, $privateKey);
 if ($token === null) {
     error_log('licence: signing failed');
