@@ -291,4 +291,15 @@ t_ok('lifetime quote email: the quote sentence', strpos(email_render('quote', ['
 t_ok('normal invoice email: no lifetime sentence', strpos($inv['html'] . $inv['text'], 'lifetime') === false);
 t_ok('normal quote email: no lifetime sentence', strpos(email_render('quote', ['doc' => ['lifetime' => 0] + $quote], $company)['text'], 'lifetime') === false);
 
+// 2026-12-03 layout: the summary card shows the key figure (the bold row) once, large; only http(s) values become links.
+$cardC = em_company($company);
+$card = em_summary([['Invoice No.', '170134'], ['Balance Due', 'MWK602,000.00', true], ['Total', 'MWK602,000.00']], $cardC);
+t_ok('card: key figure first', strpos($card, 'Balance Due') < strpos($card, 'Invoice No.') && substr_count($card, 'Balance Due') === 1);
+t_ok('card: no bold row = plain rows', strpos(em_summary([['Sent', 'x']], $cardC), 'font-size:26px') === false);
+t_ok('card: https value linked', strpos(em_summary([['Staff area', 'https://demo.example/admin/login.php', true]], $cardC), '<a href="https://demo.example/admin/login.php"') !== false);
+t_ok('card: javascript value not linked', strpos(em_summary([['X', 'javascript:alert(1)']], $cardC), '<a ') === false);
+t_ok('card: quote in url escaped', strpos(em_value('https://x.test/"><script>', $cardC), '<script>') === false);
+t_ok('layout: Outlook width table', strpos($inv['html'], '<!--[if mso]><table role="presentation" width="640"') !== false);
+t_ok('layout: invoice keeps balance due figure', strpos($inv['html'], 'MWK602,000.00') !== false && strpos($inv['text'], 'Balance Due:') !== false);
+t_ok('layout: no gradient or emoji', stripos($inv['html'], 'gradient') === false && !preg_match('/[\x{1F300}-\x{1FAFF}]/u', $inv['html']));
 t_done('email');

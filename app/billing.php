@@ -145,6 +145,19 @@ function billing_setting_defaults(): array
             . "Account Numbers: 9100006400512\n----------------------------------\n"
             . 'Please contact us for more information about payment options.',
         'email_signature' => "John Paul\nProManaged IT\ninfo@promanaged-it.com",
+        // Owner 2026-12-03: the Terms printed on every quotation / invoice PDF (plain text; empty = no Terms section).
+        'quote_terms' => "Validity: this quotation is valid until the date shown above. After that date the prices and availability may change.\n"
+            . "What the price covers: exactly the items, quantities and descriptions listed above. Anything not listed, such as extra work, "
+            . "hardware, travel or third-party fees, is quoted separately before any work on it starts.\n"
+            . "Payment: when you accept this quotation we send an invoice for the total shown. Payment is due by the due date on that invoice "
+            . "unless we agree otherwise in writing.\n"
+            . "Delivery: we agree the start date and timetable with you once the quotation is accepted.\n"
+            . "Support and updates: included only where they are listed above. Any other support is available at our usual rates.\n"
+            . "Ownership: goods become yours, and licences are granted in full, once the invoice for them is paid in full.\n"
+            . "Prices are in the currency shown. Tax is included only where a tax line is shown.",
+        'invoice_terms' => "Payment is due by the due date shown above. Please use the invoice number as your payment reference.\n"
+            . "Goods on this invoice become yours, and licences on it are granted in full, once it is paid in full.\n"
+            . "If anything on this invoice does not match what was agreed, please tell us before the due date and we will put it right.",
         // Owner 2026-12-01: addresses copied (CC) on every email the panel sends to a client (billing_always_cc).
         'always_cc' => '',
         'reminder_days' => '3,0,7,14',
@@ -207,7 +220,7 @@ function billing_settings_validate(array $in): array
     $clean = [];
     $defaults = billing_setting_defaults();
     $limits = ['payment_details' => 4000, 'company_address' => 1000, 'company_emails' => 1000, 'email_signature' => 1000, 'thank_you' => 500,
-        'always_cc' => 1000];
+        'always_cc' => 1000, 'quote_terms' => 4000, 'invoice_terms' => 4000];
     foreach ($defaults as $k => $d) {
         if (!array_key_exists($k, $in)) {
             continue;
@@ -410,6 +423,8 @@ function billing_company(): array
         // Extra keys (not in the contract list, harmless to ignore):
         'tax_label' => $s['tax_label'],
         'email_signature' => $s['email_signature'],
+        'quote_terms' => $s['quote_terms'],
+        'invoice_terms' => $s['invoice_terms'],
     ];
 }
 

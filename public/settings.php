@@ -83,7 +83,7 @@ view_flash();
 foreach (array_merge($errors, $itemErrors) as $m) {
     echo '<p class="flash flash-error">' . e($m) . '</p>';
 }
-echo '<nav class="jump" aria-label="On this page"><a href="#company">Company</a><a href="#payment">Payment details</a><a href="#numbering">Numbering and tax</a>'
+echo '<nav class="jump" aria-label="On this page"><a href="#company">Company</a><a href="#payment">Payment details</a><a href="#terms">Terms</a><a href="#numbering">Numbering and tax</a>'
     . '<a href="#reminders">Reminders</a><a href="#trials">Trials and plans</a><a href="#always-cc">Email copies</a><a href="#signature">Signature</a>'
     . '<a href="#items">Saved items</a><a href="#email">Email</a></nav>';
 
@@ -102,6 +102,12 @@ echo '<form method="post" action="settings.php">' . csrf_field() . '<input type=
     . '<p class="muted">Printed in bold under the totals of every invoice and in emails. Lines of dashes are kept as separators.</p><div class="bill-grid">'
     . $area('payment_details', 'Payment details', 14, 4000, 'span-all')
     . $text('thank_you', 'Thank-you line', 500, 'text', 'span-all')
+    . '</div></section>'
+    . '<section class="card" id="terms"><h2>Terms</h2>'
+    . '<p class="muted">Printed under "Terms" on every quotation and invoice PDF. One point per line; a short heading before a colon '
+    . '(for example <code>Validity: ...</code>) is printed in bold. Leave a box empty to print no Terms.</p><div class="bill-grid">'
+    . $area('quote_terms', 'Quotation terms', 10, 4000, 'span-all')
+    . $area('invoice_terms', 'Invoice terms', 5, 4000, 'span-all')
     . '</div></section>'
     . '<section class="card" id="numbering"><h2>Numbering, dates and tax</h2><div class="bill-grid">'
     . $text('invoice_next_number', 'Next invoice number', 40)

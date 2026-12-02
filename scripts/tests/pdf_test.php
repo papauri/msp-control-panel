@@ -3,6 +3,11 @@
 // Run: php scripts/tests/pdf_test.php
 require __DIR__ . '/_harness.php';
 require __DIR__ . '/../../app/pdf.php';
+require_once __DIR__ . '/../../app/domain.php';
+require_once __DIR__ . '/../../app/status.php';
+require_once __DIR__ . '/../../app/catalog.php';
+require_once __DIR__ . '/../../app/tenants.php';
+require_once __DIR__ . '/../../app/billing.php'; // billing_setting_defaults() only (pure): the default Terms texts
 
 $root = dirname(__DIR__, 2);
 $out = $root . '/storage/tmp';
@@ -27,6 +32,9 @@ $company = [
     'brand_color' => '#D40000',
     'brand_navy' => '#1B3A5C',
     'logo_path' => $root . '/public/assets/logo.png',
+    // Owner 2026-12-03: the default Terms, so the page counts below include them.
+    'quote_terms' => billing_setting_defaults()['quote_terms'],
+    'invoice_terms' => billing_setting_defaults()['invoice_terms'],
 ];
 
 function item(int $sort, $qty, string $item, string $desc, float $price): array
@@ -159,13 +167,44 @@ $hugeQuote = $lifeQuote;
 $hugeQuote['number'] = 'Q-1003';
 $hugeQuote['items'] = [item(1, 1, 'Hotel Management System - Full system, lifetime licence (once-off)', $huge, 4000000)];
 
+// 2026-12-03 layout: an item's description reads as a list under the item; qty and money only on the item's own row.
+$ir = pdf__item_rows(3, '2', 'HMS licence', "Covers the software as sold.
+
+Modules included:
+- Bookings
+* Housekeeping
+
+
+Not included: hosting.", ['MWK10.00', 'MWK20.00']);
+t_eq('item rows: kinds', ['name', 'text', 'gap', 'sub', 'bullet', 'bullet', 'gap', 'text'], array_column($ir, 'kind'));
+t_eq('item rows: name row cells', ['3', 'HMS licence', '2', 'MWK10.00', 'MWK20.00'], $ir[0]['cells']);
+t_ok('item rows: no qty or money on detail rows', !array_filter(array_slice($ir, 1), static fn($r) => $r['cells'][2] . $r['cells'][3] . $r['cells'][4] !== ''));
+t_eq('item rows: bullet marks dropped', 'Housekeeping', $ir[5]['cells'][1]);
+t_ok('item rows: one group, last row closes it', count(array_unique(array_column($ir, 'group'))) === 1 && !empty($ir[count($ir) - 1]['last']));
+t_eq('item rows: plain lines read as a list', ['name', 'bullet', 'bullet'], array_column(pdf__item_rows(1, '1', 'Training', "Front office
+Housekeeping", ['a', 'b']), 'kind'));
+t_eq('item rows: one sentence stays text', ['name', 'text'], array_column(pdf__item_rows(1, '1', 'Fee', '1 Time Service Fee', ['a', 'b']), 'kind'));
+t_eq('item rows: no description = one row', 1, count(pdf__item_rows(1, '1', 'Fee', "  
+", ['a', 'b'])));
+t_eq('item rows: no name = first line heads it', 'Only text', pdf__item_rows(1, '1', '', 'Only text', ['a', 'b'])[0]['cells'][1]);
+t_eq('currency name', 'MWK (Malawian kwacha)', pdf__currency_name('mwk'));
+t_eq('currency name unknown', 'XYZ', pdf__currency_name('XYZ'));
+t_ok('default terms set and within the 4000 limit', strlen($company['quote_terms']) > 200 && mb_strlen($company['quote_terms']) <= 4000 && mb_strlen($company['invoice_terms']) <= 4000);
+$noTerms = $company;
+$noTerms['invoice_terms'] = '';
+t_eq('170133 still one page without terms', 1, pages(pdf_document($vat, $noTerms)));
+// A 4000-character Terms text of one long line flows over the page bottom instead of running off it.
+$longTerms = $company;
+$longTerms['quote_terms'] = trim(str_repeat('Everything listed is delivered as described and agreed. ', 70));
+t_ok('very long terms: still a PDF', strncmp(pdf_document($lifeQuote, $longTerms), '%PDF', 4) === 0);
+
 $files = [
     'sample-quote-lifetime.pdf' => [$lifeBytes, 2],
-    'sample-quote-lifetime-3x.pdf' => [pdf_document($hugeQuote, $company), 4], // 3 pages of description, then the totals and payment details
+    'sample-quote-lifetime-3x.pdf' => [pdf_document($hugeQuote, $company), 3], // 2026-12-03 layout: description over 2+ pages, then totals, terms, acceptance
     'sample-invoice.pdf' => [pdf_document($invoice, $company), 1],
     'sample-invoice-vat.pdf' => [pdf_document($vat, $company), 1],
-    'sample-invoice-long.pdf' => [pdf_document($long, $company), 2],
-    'sample-quote.pdf' => [pdf_document($quote, $company), 1],
+    'sample-invoice-long.pdf' => [pdf_document($long, $company), 3], // 2026-12-03 layout: each line shows its name and description on separate rows
+    'sample-quote.pdf' => [pdf_document($quote, $company), 2], // 2026-12-03 layout: Terms and the Acceptance block follow the totals
     'sample-statement.pdf' => [pdf_statement($statement, $company), 1],
     'sample-receipt.pdf' => [pdf_receipt($payment, $paidDoc, $company), 1],
 ];

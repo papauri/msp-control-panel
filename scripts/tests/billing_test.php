@@ -131,7 +131,13 @@ t_eq('settings errors', 3, count($err));
 t_eq('parse emails', ['a@b.com', 'c@d.org'], billing_parse_emails("a@b.com, c@d.org;A@B.com\n"));
 t_eq('bad emails', ['nope'], billing_parse_emails('a@b.com nope', true));
 t_eq('lines', ['Offaly,', 'Ireland'], billing_lines("Offaly,\r\n\r\nIreland\n"));
-t_eq('defaults complete (Part 3 adds 6 trial and plan keys, 2026-12-01 always_cc)', 27, count(billing_setting_defaults()));
+t_eq('defaults complete (Part 3 adds 6 trial and plan keys, 2026-12-01 always_cc, 2026-12-03 quote_terms + invoice_terms)', 29, count(billing_setting_defaults()));
+// Terms (owner 2026-12-03): plain text, line breaks kept, cut at 4000 characters, empty allowed (no Terms section).
+[$err, $c] = billing_settings_validate(['quote_terms' => "Validity: 30 days.\r\nPayment: on invoice.", 'invoice_terms' => str_repeat('é', 4100)]);
+t_eq('terms: no errors', [], $err);
+t_eq('terms: CRLF becomes LF', "Validity: 30 days.\nPayment: on invoice.", $c['quote_terms']);
+t_eq('terms: cut at 4000 characters (multibyte safe)', 4000, mb_strlen($c['invoice_terms']));
+t_eq('terms: empty allowed', '', billing_settings_validate(['quote_terms' => '  '])[1]['quote_terms']);
 [$err, $c] = billing_settings_validate(['always_cc' => " me@pm.test;Me@PM.test\nboss@pm.test "]);
 t_eq('always cc: valid list tidied', [[], 'me@pm.test, boss@pm.test'], [$err, $c['always_cc']]);
 [$err] = billing_settings_validate(['always_cc' => 'me@pm.test, nope']);

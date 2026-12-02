@@ -440,6 +440,18 @@ everything that said Liwonde, make sure of the connection, remove every trace in
   button needs password + fresh 6-digit code (auth_reconfirm: single-use code, 5 tries / 15 min), reason requested.
 - Test: scripts/tests/key_mail_test.php (pure, 38). All 22 pure suites pass.
 
+## Shipped 2026-12-03 (Claude): professional quote/invoice/receipt/statement PDFs + emails (FEATURE, owner 2026-12-03)
+- Owner: quotations "extremely professional detailing exactly what a user is getting"; quotes, emails, invoices "top notch".
+- app/pdf.php: Prepared for / by, Total investment + Valid until summary, items with "What's included" bullets, totals,
+  Terms, Acceptance (name/signature/date), footer "Quotation N · Page x of y". Invoices/receipts/statements same style;
+  170133-style invoice still one page. app/email_templates.php: table-based layout + summary card (Outlook-safe).
+- Settings > Terms: `quote_terms`, `invoice_terms` (4000, defaults in app/billing.php ~149; no migration). Figures,
+  numbering, recipients, attachments, send flow unchanged. reviewer-critical PASS; pdf 70, email 274, billing 146 pass.
+- OWNER TO CHECK: the default Terms wording now prints on every quote/invoice (Settings > Terms to edit).
+- LATER: Acceptance says "the terms above" when Terms is empty; long quote's last page can hold only payment details;
+  add a one-page test for the part-paid 170133 invoice; em_value links any whole http(s) value; accepted quote still
+  prints "To accept..."; statement shows Currency twice; BILLING.md Template/Email design sections describe the old look.
+
 ## Shipped 2026-12-03 (Claude): Copy-to picker on every send form (FEATURE, owner 2026-12-03)
 - Owner: "send to a few CC clients at once for the one billing"; chose pick-from-a-list chips.
 - public/assets/cc-picker.js/.css on the 4 `name="cc"` forms (document send, document receipt, statement, client.php
