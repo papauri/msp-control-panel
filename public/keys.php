@@ -92,7 +92,7 @@ view_head('Signing key');
         <input type="hidden" name="action" value="backup">
         <label>Your password <input type="password" name="password" required autocomplete="current-password"></label>
         <label>6-digit code <input type="text" name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" required autocomplete="one-time-code"></label>
-        <button type="submit">Download backup</button>
+        <button type="submit" class="secondary"><?= view_icon('download') ?>Download backup</button>
     </form>
 </div>
 <div class="card">
@@ -103,7 +103,7 @@ view_head('Signing key');
         <input type="hidden" name="action" value="email_key">
         <label>Your password <input type="password" name="password" required autocomplete="current-password"></label>
         <label>6-digit code <input type="text" name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" required autocomplete="one-time-code"></label>
-        <button type="submit">Email me the signing key</button>
+        <button type="submit" class="secondary"><?= view_icon('mail') ?>Email me the signing key</button>
     </form>
     <p class="muted">The private key itself stays on the server at <code><?= e(keys_private_path()) ?></code> and is never shown on screen or replaced from this page. It leaves the server only as the email copy to you or the backup download above.</p>
 <?php elseif ($exists): ?>
@@ -114,7 +114,7 @@ view_head('Signing key');
     <form method="post">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="create">
-        <button type="submit">Create signing key</button>
+        <button type="submit"><?= view_icon('key') ?>Create signing key</button>
     </form>
 <?php endif; ?>
 </div>

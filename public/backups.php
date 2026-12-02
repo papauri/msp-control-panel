@@ -117,10 +117,16 @@ view_flash();
     <form method="post" action="backups.php" class="spaced">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="run_all">
-        <button type="submit">Back up everything now</button>
+        <button type="submit"><?= view_icon('backups') ?>Back up everything now</button>
     </form>
 </div>
 
+<div data-tabs>
+<div class="tabs" role="tablist" aria-label="Backups">
+    <button type="button" role="tab" data-tab="businesses">Businesses</button>
+    <button type="button" role="tab" data-tab="panel">This panel's records</button>
+</div>
+<section class="tab-panel" data-tab-panel="businesses">
 <section class="card">
 <h2>Businesses</h2>
 <?php if (!$tenants): ?>
@@ -146,14 +152,16 @@ view_flash();
         <td data-label="Asked" class="nw"><?= $when($v['requested_at']) ?></td>
         <td data-label="Ask now"><form method="post" action="backups.php" class="inline"><?= csrf_field() ?>
             <input type="hidden" name="action" value="run_one"><input type="hidden" name="tenant_id" value="<?= (int)$t['id'] ?>">
-            <button type="submit" class="secondary">Back up now</button></form></td>
+            <button type="submit" class="secondary"><?= view_icon('backups') ?>Back up now</button></form></td>
     </tr>
 <?php endforeach; ?>
 </tbody></table></div>
 <p class="muted">A business that has not checked in since this feature was added shows "Nothing reported yet". Its own system needs the update that reports backups.</p>
 <?php endif; ?>
 </section>
+</section>
 
+<section class="tab-panel" data-tab-panel="panel"<?= $lastRun && empty($lastRun['panel_ok']) ? ' data-tab-open' : '' ?>>
 <section class="card">
     <h2>This panel's own records</h2>
     <?php if ($lastRun && empty($lastRun['panel_ok'])): ?>
@@ -187,8 +195,10 @@ view_flash();
             </select></label>
         <label>Your password <input type="password" name="my_password" required maxlength="1024" autocomplete="current-password"></label>
         <label>6-digit code <input type="text" name="my_code" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code"></label>
-        <button type="submit">Download</button>
+        <button type="submit" class="secondary"><?= view_icon('download') ?>Download</button>
     </form>
 </section>
+</section>
+</div>
 <?php
 view_foot();

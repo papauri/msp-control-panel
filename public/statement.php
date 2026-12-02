@@ -98,8 +98,9 @@ $cur = $stmt['currency'];
 $curTotals = $sum['totals'][$cur] ?? ['owed' => 0.0, 'overdue' => 0.0];
 
 view_head('Statement - ' . $client['name']);
-echo '<p class="muted"><a href="invoices.php?tab=owing">Billing</a> &rsaquo; <a href="client.php?id=' . $clientId . '">' . e($client['name']) . '</a></p>';
-echo view_page_head('Statement: ' . e($client['name']) . ' <span class="tag">' . e($cur) . '</span>', 'Everything invoiced and paid for this client in one currency, and what is still owed.');
+echo view_page_head('Statement: ' . e($client['name']) . ' <span class="tag">' . e($cur) . '</span>', 'Everything invoiced and paid for this client in one currency, and what is still owed.',
+    '<a class="button secondary" href="client.php?id=' . $clientId . '">' . view_icon('back') . 'Back to the client</a><a class="button" href="#email">' . view_icon('mail') . 'Email this statement</a>',
+    '<a href="invoices.php?tab=owing">Billing</a> &rsaquo; <a href="client.php?id=' . $clientId . '">' . e($client['name']) . '</a>');
 view_flash();
 
 echo '<section class="card"><h2>Summary</h2><div class="bill-stats">'
@@ -120,11 +121,11 @@ echo '<section class="card"><h2>Summary</h2><div class="bill-stats">'
     . 'An invoice dated after the end of the period is left out together with the payments against it. '
     . 'Licence payments recorded on the business page without an invoice are not on the statement.</p>'
     . '<form method="post" action="' . e($self) . '" class="inline">' . csrf_field() . '<input type="hidden" name="action" value="pdf">'
-    . '<button type="submit">Download PDF</button></form></section>';
+    . '<button type="submit" class="secondary">' . view_icon('download') . 'Download PDF</button></form></section>';
 
 echo '<section class="card"><h2>Account</h2>';
 if (!$stmt['lines'] && abs($stmt['opening']) < BILLING_TOLERANCE) {
-    echo '<p class="muted">Nothing invoiced in this period.</p>';
+    echo '<p class="empty">Nothing invoiced in this period.</p>';
 } else {
     echo '<div class="scroll"><table data-paginate><thead><tr>' . view_th('Date', 'Date of the invoice or payment.') . view_th('Type', 'Invoice or payment.')
         . view_th('Ref', 'Invoice number or payment reference.') . view_th('Description', 'What it was.')
@@ -147,7 +148,7 @@ echo '</section>';
 
 echo '<section class="card"><h2>Open invoices</h2>';
 if (!$stmt['open_invoices']) {
-    echo '<p class="muted">Nothing outstanding.</p>';
+    echo '<p class="empty">Nothing outstanding.</p>';
 } else {
     echo '<div class="scroll"><table data-paginate><thead><tr>' . view_th('Invoice', 'Invoice number.') . view_th('Date', 'Date of the invoice.')
         . view_th('Due', 'Due date.') . view_th('Total', 'Invoice total.') . view_th('Balance', 'Still to pay.') . '</tr></thead><tbody>';
@@ -176,7 +177,7 @@ echo '<section class="card" id="email"><h2>Email</h2>'
     . '<label>To<small class="hint">Separate several with commas</small><input type="text" name="to_emails" required maxlength="500" value="' . e($dSend ? (string)($draft['to_emails'] ?? '') : implode(', ', $toList)) . '"></label>'
     . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($dSend ? (string)($draft['cc'] ?? '') : implode(', ', $ccList)) . '"></label>'
     . '<label>Personal note<small class="hint">Shown at the top of the email</small><textarea name="message" rows="3" maxlength="2000">' . e($dSend ? (string)($draft['message'] ?? '') : '') . '</textarea></label>'
-    . '<button type="submit" name="action" value="send_statement">Preview statement</button>'
-    . ((float)$curTotals['owed'] > BILLING_TOLERANCE && count($owedCurrencies) <= 1 ? ' <button type="submit" name="action" value="send_request" class="secondary">Preview payment request</button>' : '')
+    . '<button type="submit" name="action" value="send_statement">' . view_icon('eye') . 'Preview statement</button>'
+    . ((float)$curTotals['owed'] > BILLING_TOLERANCE && count($owedCurrencies) <= 1 ? ' <button type="submit" name="action" value="send_request" class="secondary">' . view_icon('eye') . 'Preview payment request</button>' : '')
     . '</form></section>';
 view_foot();

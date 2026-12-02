@@ -61,7 +61,7 @@ $link = static function (array $set) use ($q, $tab, $perIn): string {
 
 view_head('Businesses');
 echo view_page_head('Businesses', 'Every customer system that checks in with this panel, and what each one is told today.',
-    '<a class="button" href="tenant.php">Add business</a>');
+    '<a class="button" href="tenant.php">' . view_icon('plus') . 'Add business</a>');
 view_flash();
 if ($rows) {
     echo '<nav class="tabs">';
@@ -77,12 +77,12 @@ if ($rows) {
     foreach (['10' => '10', '25' => '25', '50' => '50', 'all' => 'All'] as $k => $w) {
         echo '<option value="' . e($k) . '"' . ($perIn === $k ? ' selected' : '') . '>' . e($w) . '</option>';
     }
-    echo '</select></label> <button type="submit" class="secondary">Apply</button>'
-        . ($q !== '' ? ' <a href="' . e($link(['q' => null])) . '">Clear search</a>' : '')
+    echo '</select></label> <button type="submit" class="secondary">' . view_icon('search') . 'Apply</button>'
+        . ($q !== '' ? ' <a class="button ghost" href="' . e($link(['q' => null])) . '">' . view_icon('close') . 'Clear search</a>' : '')
         . '</form>';
 }
 if (!$rows) {
-    echo '<p class="empty">No businesses yet. <a href="tenant.php">Add the first business</a>.</p>';
+    echo '<div class="state"><strong>No businesses yet</strong><p>Each customer system that checks in with this panel is a business.</p><a class="button" href="tenant.php">' . view_icon('plus') . 'Add the first business</a></div>';
 } elseif (!$shown) {
     echo '<p class="empty">No business matches' . ($q !== '' ? ' "' . e($q) . '"' : '') . ($tab !== 'all' ? ' in ' . e($tabs[$tab]) : '')
         . '. <a href="index.php">Show all</a>.</p>';

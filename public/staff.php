@@ -96,7 +96,7 @@ $roleOptions = static function (string $selected = '') use ($catalog): string {
 };
 
 view_head('Staff: ' . $tenant['name']);
-echo view_page_head('HMS staff: ' . e($tenant['name']), 'The people who sign in to this business\'s system. Changes made here reach it at its next check-in.', '<a class="button secondary" href="tenant.php?id=' . $tid . '">&larr; Back to the business</a>');
+echo view_page_head('HMS staff: ' . e($tenant['name']), 'The people who sign in to this business\'s system. Changes made here reach it at its next check-in.', '<a class="button secondary" href="tenant.php?id=' . $tid . '">' . view_icon('back') . 'Back to the business</a>');
 view_flash();
 
 echo '<section class="card"><h2>How changes reach the HMS</h2>'
@@ -110,12 +110,16 @@ echo '<section class="card"><h2>How changes reach the HMS</h2>'
     . 'The panel asks it to check in straight away, so it usually lands within a minute, otherwise at its next check-in (hourly while staff use it). '
     . 'A change shows as Done only once the HMS confirms it. Passwords never travel: new staff get the HMS\'s own invitation email.</p>'
     . '<form method="post" action="staff.php?id=' . $tid . '" class="spaced">' . $hidden($userId) . '<input type="hidden" name="action" value="refresh">'
-    . '<button type="submit" class="secondary">Ask for a fresh staff list now</button></form></section>';
+    . '<button type="submit" class="secondary">' . view_icon('automations') . 'Ask for a fresh staff list now</button></form></section>';
 
 if (!empty($tenant['hms_error'])) {
     echo '<p class="flash flash-error">The HMS reported a problem with its staff step'
         . (!empty($tenant['hms_error_at']) ? ' (' . $when((string)$tenant['hms_error_at']) . ')' : '') . ': ' . e($tenant['hms_error']) . '</p>';
 }
+echo '<div data-tabs><div class="tabs" role="tablist" aria-label="HMS staff">'
+    . '<button type="button" role="tab" data-tab="staff">' . ($person !== null ? 'This person' : 'Staff') . '</button>'
+    . '<button type="button" role="tab" data-tab="changes">Changes' . (count($waiting) > 0 ? ' <span class="muted">(' . count($waiting) . ' waiting)</span>' : '') . '</button></div>'
+    . '<section class="tab-panel" data-tab-panel="staff">';
 if ($catalog === null) {
     echo '<section class="card"><h2>No staff list yet</h2><p>This HMS has not sent its staff list. That needs the HMS update that adds staff management '
         . '(November 2026) and one check-in after it. Then the list, roles and permissions show here.</p></section>';
@@ -132,7 +136,7 @@ if ($catalog === null) {
     $uHidden = $hidden($pid) . $once() . '<input type="hidden" name="action" value="queue"><input type="hidden" name="username" value="' . e($p['username']) . '">';
     $act = 'staff.php?id=' . $tid . '&amp;user=' . $pid;
     echo '<section class="card"><h2>' . e($p['full_name'] !== '' ? $p['full_name'] : $p['username']) . '</h2>'
-        . '<p class="muted"><a href="staff.php?id=' . $tid . '">&larr; All staff</a></p>'
+        . '<p><a class="button ghost" href="staff.php?id=' . $tid . '">' . view_icon('back') . 'All staff</a></p>'
         . '<dl class="facts">'
         . view_fact('Username', e($p['username']))
         . view_fact('Email', $p['email'] !== '' ? e($p['email']) : view_empty())
@@ -149,11 +153,11 @@ if ($catalog === null) {
         if ((int)$p['is_active'] === 1) {
             echo '<form method="post" action="' . $act . '" class="tool tool-warn js-once" data-confirm="Deactivate ' . e($p['username']) . '? They are signed out and cannot sign in until reactivated.">' . $uHidden
                 . '<input type="hidden" name="kind" value="deactivate"><h3>Deactivate</h3><p class="muted">Signs them out and stops them signing in. Nothing is deleted; '
-                . 'the hotel\'s administrator can undo it.</p><div class="tool-fields"></div><button type="submit" class="danger">Deactivate</button></form>';
+                . 'the hotel\'s administrator can undo it.</p><div class="tool-fields"></div><button type="submit" class="danger">' . view_icon('close') . 'Deactivate</button></form>';
         } else {
             echo '<form method="post" action="' . $act . '" class="tool js-once">' . $uHidden
                 . '<input type="hidden" name="kind" value="activate"><h3>Reactivate</h3><p class="muted">They can sign in again with their own password.</p>'
-                . '<div class="tool-fields"></div><button type="submit">Reactivate</button></form>';
+                . '<div class="tool-fields"></div><button type="submit">' . view_icon('check') . 'Reactivate</button></form>';
         }
         if ($limited) {
             echo '<div class="tool"><h3>Role</h3><p class="muted">A super admin has switched off some of this administrator\'s permissions, so only a super admin '
@@ -167,7 +171,7 @@ if ($catalog === null) {
         }
         echo '<form method="post" action="' . $act . '" class="tool js-once">' . $uHidden
             . '<input type="hidden" name="kind" value="invite"><h3>Invitation</h3><p class="muted">Emails a new one-time link to set their password. Their current password keeps working until they use it.</p>'
-            . '<div class="tool-fields"></div><button type="submit" class="secondary">Send invitation</button></form>';
+            . '<div class="tool-fields"></div><button type="submit" class="secondary">' . view_icon('mail') . 'Send invitation</button></form>';
         if (!$isAll) {
             echo '<form method="post" action="' . $act . '" class="tool tool-wide js-once">' . $uHidden
                 . '<input type="hidden" name="kind" value="permissions"><h3>Permissions</h3><p class="muted">Ticked = allowed. '
@@ -186,7 +190,7 @@ if ($catalog === null) {
                 }
                 echo '</fieldset>';
             }
-            echo '</div><button type="submit">Save permissions</button></form>';
+            echo '</div><div class="actionbar"><button type="submit">' . view_icon('save') . 'Save permissions</button></div></form>';
         } elseif ($limited) {
             echo '</div><p class="muted">The hotel\'s super admin has switched off these permissions for this administrator: ' . implode(', ', $offLabels)
                 . '. Only a super admin can change that, on the hotel\'s Users page.</p>';
@@ -200,7 +204,7 @@ if ($catalog === null) {
     // ---- Everyone
     echo '<section class="card"><h2>Staff</h2>';
     if (!$staff) {
-        echo '<p class="muted">The HMS reported no staff.</p>';
+        echo '<p class="empty">The HMS reported no staff.</p>';
     } else {
         echo '<div class="scroll"><table class="list" data-paginate><thead><tr>' . view_th('Name', 'Full name and username.')
             . view_th('Role', 'Their role in the HMS. Super Admin: the hotel\'s top administrator, changed only by another super admin on the hotel\'s Users page. '
@@ -236,13 +240,14 @@ if ($catalog === null) {
         . '<label>Username<small class="hint">3 or more characters, no spaces</small><input type="text" name="username" required minlength="3" maxlength="100" pattern="\S{3,100}"></label>'
         . '<label>Email<small class="hint">The invitation goes here</small><input type="email" name="email" required maxlength="255"></label>'
         . '<label>Role<select name="role" required>' . $roleOptions() . '</select></label>'
-        . '</div><button type="submit">Add and send invitation</button></form></div></section>';
+        . '</div><button type="submit">' . view_icon('plus') . 'Add and send invitation</button></form></div></section>';
 }
+echo '</section>';
 
 // ---- Changes
-echo '<section class="card" id="changes"><h2>Changes</h2>';
+echo '<section class="tab-panel" data-tab-panel="changes"><section class="card" id="changes"><h2>Changes</h2>';
 if (!$commands) {
-    echo '<p class="muted">No changes sent from here yet.</p>';
+    echo '<p class="empty">No changes sent from here yet.</p>';
 } else {
     echo '<div class="scroll"><table data-paginate><thead><tr>' . view_th('Asked', 'When the change was made here.') . view_th('Change', 'What was asked.')
         . view_th('Where it is', 'Waiting, sent, or what the HMS answered.') . '<th></th></tr></thead><tbody>';
@@ -255,10 +260,10 @@ if (!$commands) {
                 : ($open ? '<span class="pill pill-grace">' . e(hms_command_state($c)) . '</span>' : '<span class="muted">' . e(hms_command_state($c)) . '</span>'))) . '</td>'
             . '<td data-label="">' . ($open ? '<form method="post" action="staff.php?id=' . $tid . '" class="inline">' . $hidden($userId)
                 . '<input type="hidden" name="action" value="cancel"><input type="hidden" name="command" value="' . (int)$c['id'] . '">'
-                . '<button type="submit" class="secondary">Cancel</button></form>' : '') . '</td></tr>';
+                . '<button type="submit" class="secondary">' . view_icon('close') . 'Cancel</button></form>' : '') . '</td></tr>';
     }
     echo '</tbody></table></div>';
 }
-echo '</section>';
+echo '</section></section></div>';
 echo '<script src="assets/billing.js" defer></script>';
 view_foot();

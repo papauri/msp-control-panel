@@ -71,5 +71,5 @@ if ($row === null) {
         . '<button type="submit">Change password and sign in</button></form>'
         . '<p class="muted">Lost your phone? This link cannot help: ask another admin to reset you on the <strong>Users</strong> page.</p>';
 }
-echo '<p><a href="login.php">Back to sign in</a></p></section>';
+echo '<p><a class="button ghost" href="login.php">' . view_icon('back') . 'Back to sign in</a></p></section>';
 view_foot();

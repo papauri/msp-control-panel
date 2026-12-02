@@ -100,3 +100,262 @@
     })(tables[t]);
   }
 })();
+
+// Command bar (owner 2026-12-03): Ctrl+K / Cmd+K, or "/" when no field has focus, opens a short list of the pages in the
+// sidebar. Type to filter, arrow keys to move, Enter to go, Esc to close. Navigation only: it reads the sidebar links
+// already on the page and sends nothing anywhere.
+(function () {
+  var side = document.querySelector('.sidebar');
+  if (!side || !document.createElement('dialog').showModal) { return; }
+  var links = side.querySelectorAll('a.side-link');
+  if (!links.length) { return; }
+  var items = [];
+  for (var i = 0; i < links.length; i++) {
+    var a = links[i];
+    var lab = a.querySelector('.side-label');
+    var grp = a.closest ? a.closest('.side-group') : null;
+    var head = grp ? grp.querySelector('.side-h') : null;
+    items.push({
+      href: a.getAttribute('href') || '',
+      label: (lab ? lab.textContent : a.textContent).replace(/\s+/g, ' ').trim(),
+      group: head ? head.textContent.trim() : '',
+      icon: a.querySelector('svg')
+    });
+  }
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) { n.className = cls; }
+    if (text !== undefined) { n.textContent = text; }
+    return n;
+  }
+  // Mac keyboards: show the Command key instead of Ctrl.
+  if (/Mac|iPhone|iPad/.test(navigator.platform || '')) {
+    var keys = document.querySelectorAll('.kbd-keys kbd:first-child');
+    for (var k = 0; k < keys.length; k++) { keys[k].textContent = '⌘'; }
+  }
+  var dlg = el('dialog', 'cmdk');
+  dlg.setAttribute('aria-label', 'Jump to a page');
+  var top = el('div', 'cmdk-top');
+  var input = el('input');
+  input.type = 'text';
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-expanded', 'true');
+  input.setAttribute('aria-controls', 'cmdk-list');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-label', 'Jump to a page');
+  input.setAttribute('placeholder', 'Jump to a page');
+  input.setAttribute('autocomplete', 'off');
+  input.setAttribute('spellcheck', 'false');
+  var mag = document.querySelector('[data-cmdk] svg');   // the same magnifier the opening button shows
+  if (mag) { top.appendChild(mag.cloneNode(true)); }
+  top.appendChild(input);
+  var list = el('ul', 'cmdk-list');
+  list.id = 'cmdk-list';
+  list.setAttribute('role', 'listbox');
+  var empty = el('p', 'cmdk-empty', 'No page matches that.');
+  empty.hidden = true;
+  var foot = el('div', 'cmdk-foot');
+  var hints = [['↑↓', 'move'], ['Enter', 'open'], ['Esc', 'close']];
+  for (var h = 0; h < hints.length; h++) {
+    var s = el('span');
+    s.appendChild(el('kbd', '', hints[h][0]));
+    s.appendChild(document.createTextNode(hints[h][1]));
+    foot.appendChild(s);
+  }
+  dlg.appendChild(top); dlg.appendChild(list); dlg.appendChild(empty); dlg.appendChild(foot);
+  document.body.appendChild(dlg);
+
+  var shown = [];   // the links currently in the list, as anchors
+  var sel = 0;
+  var opener = null;
+  function mark(n) {
+    if (!shown.length) { sel = 0; input.removeAttribute('aria-activedescendant'); return; }
+    sel = (n + shown.length) % shown.length;
+    for (var j = 0; j < shown.length; j++) {
+      var on = j === sel;
+      shown[j].setAttribute('aria-selected', on ? 'true' : 'false');
+      if (on) {
+        input.setAttribute('aria-activedescendant', shown[j].id);
+        if (shown[j].scrollIntoView) { shown[j].scrollIntoView({ block: 'nearest' }); }
+      }
+    }
+  }
+  function render() {
+    var words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    var hit = [];
+    for (var j = 0; j < items.length; j++) {
+      var hay = (items[j].label + ' ' + items[j].group).toLowerCase();
+      var ok = true;
+      for (var w = 0; w < words.length; w++) { if (hay.indexOf(words[w]) === -1) { ok = false; break; } }
+      if (ok) { hit.push(items[j]); }
+    }
+    if (words.length) {   // names that start with what was typed come first
+      hit.sort(function (x, y) {
+        var a1 = x.label.toLowerCase().indexOf(words[0]) === 0 ? 0 : 1;
+        var b1 = y.label.toLowerCase().indexOf(words[0]) === 0 ? 0 : 1;
+        return a1 - b1;
+      });
+    }
+    while (list.firstChild) { list.removeChild(list.firstChild); }
+    shown = [];
+    for (var m = 0; m < hit.length; m++) {
+      var li = el('li');
+      li.setAttribute('role', 'presentation');
+      var an = el('a');
+      an.href = hit[m].href;
+      an.id = 'cmdk-opt-' + m;
+      an.setAttribute('role', 'option');
+      if (hit[m].icon) { an.appendChild(hit[m].icon.cloneNode(true)); }
+      an.appendChild(el('span', '', hit[m].label));
+      if (hit[m].group) { an.appendChild(el('span', 'cmdk-group', hit[m].group)); }
+      li.appendChild(an);
+      list.appendChild(li);
+      shown.push(an);
+    }
+    empty.hidden = hit.length > 0;
+    list.hidden = hit.length === 0;
+    mark(0);
+  }
+  function open() {
+    if (dlg.open) { return; }
+    opener = document.activeElement;
+    input.value = '';
+    render();
+    dlg.showModal();
+    input.focus();
+  }
+  function close() { if (dlg.open) { dlg.close(); } }
+  dlg.addEventListener('close', function () {
+    if (opener && opener.focus && document.contains(opener)) { opener.focus(); }
+    opener = null;
+  });
+  dlg.addEventListener('click', function (ev) { if (ev.target === dlg) { close(); } });   // a click on the dimmed area
+  list.addEventListener('mousemove', function (ev) {
+    var t = ev.target && ev.target.closest ? ev.target.closest('a') : null;
+    var at = shown.indexOf(t);
+    if (at !== -1 && at !== sel) { mark(at); }
+  });
+  input.addEventListener('input', render);
+  input.addEventListener('keydown', function (ev) {
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); mark(sel + 1); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); mark(sel - 1); }
+    else if (ev.key === 'Enter') {
+      ev.preventDefault();
+      if (shown[sel]) { window.location.href = shown[sel].getAttribute('href'); }
+    }
+  });
+  var openers = document.querySelectorAll('[data-cmdk]');
+  for (var b = 0; b < openers.length; b++) { openers[b].addEventListener('click', open); }
+  document.addEventListener('keydown', function (ev) {
+    var key = (ev.key || '').toLowerCase();
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && key === 'k') {
+      ev.preventDefault();   // the browser would otherwise take Ctrl+K for its own search box
+      if (dlg.open) { close(); } else { open(); }
+      return;
+    }
+    if (key === '/' && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !dlg.open) {
+      var t = ev.target;
+      var tag = t && t.tagName ? t.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'select' || tag === 'textarea' || (t && t.isContentEditable)) { return; }
+      ev.preventDefault();
+      open();
+    }
+  });
+})();
+
+// Tabs on one page. Markup: <div data-tabs> with <button data-tab="NAME"> tabs and <section data-tab-panel="NAME"> panels.
+// Opens the tab that holds, in this order: the element the URL #hash points at; a .flash (not an info note), .error or [aria-invalid] element;
+// an element marked data-tab-open; otherwise the last tab used on this page (sessionStorage); otherwise the first.
+// Without script every panel stays visible. Display only: no field, form or link is changed.
+(function () {
+  var groups = document.querySelectorAll('[data-tabs]');
+  if (!groups.length) { return; }
+  function save(key, name) { try { window.sessionStorage.setItem(key, name); } catch (e) { /* private mode: not remembered */ } }
+  function load(key) { try { return window.sessionStorage.getItem(key); } catch (e) { return null; } }
+  for (var g = 0; g < groups.length; g++) {
+    (function (group, index) {
+      var tabs = [].slice.call(group.querySelectorAll('[data-tab]'));
+      var panels = [].slice.call(group.querySelectorAll('[data-tab-panel]'));
+      if (!tabs.length || !panels.length) { return; }
+      var key = 'msp-tab:' + window.location.pathname + ':' + index;
+      function panelOf(name) {
+        for (var p = 0; p < panels.length; p++) { if (panels[p].getAttribute('data-tab-panel') === name) { return panels[p]; } }
+        return null;
+      }
+      function holding(node) {   // the panel of this group that holds (or is) the node
+        for (var p = 0; p < panels.length; p++) { if (panels[p] === node || panels[p].contains(node)) { return panels[p]; } }
+        return null;
+      }
+      var list = tabs[0].parentNode;
+      if (list && !list.getAttribute('role')) { list.setAttribute('role', 'tablist'); }
+      for (var t = 0; t < tabs.length; t++) {
+        var pn = panelOf(tabs[t].getAttribute('data-tab'));
+        tabs[t].setAttribute('role', 'tab');
+        if (!tabs[t].id) { tabs[t].id = 'tab-' + index + '-' + t; }
+        if (pn) {
+          if (!pn.id) { pn.id = 'tabpanel-' + index + '-' + t; }
+          tabs[t].setAttribute('aria-controls', pn.id);
+          pn.setAttribute('role', 'tabpanel');
+          pn.setAttribute('aria-labelledby', tabs[t].id);
+        }
+      }
+      function select(name) {
+        for (var t2 = 0; t2 < tabs.length; t2++) {
+          var on = tabs[t2].getAttribute('data-tab') === name;
+          tabs[t2].setAttribute('aria-selected', on ? 'true' : 'false');
+          tabs[t2].tabIndex = on ? 0 : -1;
+        }
+        for (var p = 0; p < panels.length; p++) { panels[p].hidden = panels[p].getAttribute('data-tab-panel') !== name; }
+      }
+      function fromHash() {
+        var id = window.location.hash ? decodeURIComponent(window.location.hash.slice(1)) : '';
+        if (!id) { return null; }
+        var target = document.getElementById(id);
+        var panel = target ? holding(target) : null;
+        if (panel) { return { name: panel.getAttribute('data-tab-panel'), target: target }; }
+        return panelOf(id) ? { name: id, target: null } : null;
+      }
+      var hash = fromHash();
+      var chosen = hash ? hash.name : null;
+      for (var p = 0; p < panels.length && !chosen; p++) {
+        if (panels[p].querySelector('.flash:not(.flash-info), .error, [aria-invalid]:not([aria-invalid="false"])')) { chosen = panels[p].getAttribute('data-tab-panel'); }
+      }
+      for (var q = 0; q < panels.length && !chosen; q++) {
+        if (panels[q].hasAttribute('data-tab-open') || panels[q].querySelector('[data-tab-open]')) { chosen = panels[q].getAttribute('data-tab-panel'); }
+      }
+      if (!chosen) {
+        var saved = load(key);
+        if (saved && panelOf(saved)) { chosen = saved; }
+      }
+      select(chosen || tabs[0].getAttribute('data-tab'));
+      if (hash && hash.target && hash.target.scrollIntoView) { hash.target.scrollIntoView(); }   // it was hidden when the browser first tried
+      for (var c = 0; c < tabs.length; c++) {
+        (function (tab, at) {
+          tab.addEventListener('click', function (ev) {
+            if (tab.tagName.toLowerCase() === 'a') { ev.preventDefault(); }
+            var name = tab.getAttribute('data-tab');
+            select(name);
+            save(key, name);
+          });
+          tab.addEventListener('keydown', function (ev) {
+            var to = -1;
+            if (ev.key === 'ArrowRight') { to = (at + 1) % tabs.length; }
+            else if (ev.key === 'ArrowLeft') { to = (at - 1 + tabs.length) % tabs.length; }
+            else if (ev.key === 'Home') { to = 0; }
+            else if (ev.key === 'End') { to = tabs.length - 1; }
+            if (to === -1) { return; }
+            ev.preventDefault();
+            tabs[to].focus();
+            var name = tabs[to].getAttribute('data-tab');
+            select(name);
+            save(key, name);
+          });
+        })(tabs[c], c);
+      }
+      window.addEventListener('hashchange', function () {   // an in-page link to something inside another tab
+        var h = fromHash();
+        if (h) { select(h.name); if (h.target && h.target.scrollIntoView) { h.target.scrollIntoView(); } }
+      });
+    })(groups[g], g);
+  }
+})();

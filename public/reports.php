@@ -61,12 +61,13 @@ $profitCell = static function (array $r, string $cur) use ($money): string {
 };
 $head = static function (string $title, string $exportKey, string $help) use ($q): void {
     echo '<section class="card"><div class="rep-head"><h2>' . e($title) . '</h2>'
-        . '<a class="button secondary" href="' . $q(['export' => $exportKey]) . '">Export to Excel</a></div>'
+        . '<a class="button secondary" href="' . $q(['export' => $exportKey]) . '">' . view_icon('download') . 'Export to Excel</a></div>'
         . '<p class="muted rep-help">' . e($help) . '</p>';
 };
 
 view_head('Reports');
-echo view_page_head('Reports', 'What was invoiced, collected and is still owed, for the period you pick. Every table can be exported to Excel.');
+echo view_page_head('Reports', 'What was invoiced, collected and is still owed, for the period you pick. Every table can be exported to Excel.',
+    '<a class="button" href="' . $q(['export' => 'all']) . '">' . view_icon('download') . 'Export everything</a>');
 view_flash();
 ?>
 <section class="card">
@@ -84,8 +85,7 @@ view_flash();
     </form>
     <p class="muted rep-help">Showing <strong><?= e($period['label']) ?></strong>. For your own dates pick <em>Custom dates</em> and fill in From and To.
         Amounts in different currencies are always kept apart.</p>
-    <p class="rep-actions"><a class="button" href="<?= $q(['export' => 'all']) ?>">Export everything</a>
-        <span class="muted">One Excel workbook: <?= e(implode(', ', array_map(static fn(string $k): string => $exports[$k], reports_everything()))) ?>.</span></p>
+    <p class="muted rep-help">Export everything (top right) gives one Excel workbook: <?= e(implode(', ', array_map(static fn(string $k): string => $exports[$k], reports_everything()))) ?>.</p>
 </section>
 
 <?php
@@ -123,7 +123,7 @@ echo '</div>';
 // Aged debt
 $head('Aged debt', 'aged', 'What each client owes today on sent invoices, by how long it is past the due date. "Current" is not yet due.');
 if (!$data['aged']) {
-    echo '<p class="muted">Nobody owes anything on sent invoices.</p>';
+    echo '<p class="empty">Nobody owes anything on sent invoices.</p>';
 } else {
     echo '<div class="scroll"><table class="list rep-table" data-paginate><thead><tr>' . view_th('Client', 'Who owes it.') . view_th('Currency', 'Amounts in this currency only.', 'Cur.');
     foreach (REPORTS_BUCKETS as $b => $label) {
@@ -155,7 +155,7 @@ echo '</section>';
 // Sales by month
 $head('Sales by month', 'months', 'Sent and paid invoices by the month they are dated, money collected that month, and profit where cost prices are known.');
 if (!$data['months']) {
-    echo '<p class="muted">No invoices or payments in this period.</p>';
+    echo '<p class="empty">No invoices or payments in this period.</p>';
 } else {
     echo '<div class="scroll"><table class="list rep-table" data-paginate><thead><tr>' . view_th('Month', 'Calendar month.') . view_th('Currency', 'Amounts in this currency only.', 'Cur.')
         . view_th('Invoices', 'How many invoices.', 'Count') . view_th('Invoiced', 'Total of those invoices.') . view_th('Collected', 'Payments recorded that month (invoices and licence payments).')
@@ -176,7 +176,7 @@ echo '</section>';
 // Sales by client
 $head('Sales by client', 'by_client', 'Sent and paid invoices dated in this period per client, what is still owed on them, and what each client paid in the period.');
 if (!$data['by_client']) {
-    echo '<p class="muted">No invoices or payments in this period.</p>';
+    echo '<p class="empty">No invoices or payments in this period.</p>';
 } else {
     echo '<div class="scroll"><table class="list rep-table" data-paginate><thead><tr>' . view_th('Client', 'Company or person.') . view_th('Currency', 'Amounts in this currency only.', 'Cur.')
         . view_th('Invoices', 'How many invoices.', 'Count') . view_th('Invoiced', 'Total of those invoices.') . view_th('Still owed', 'Left to pay on those invoices.', 'On these invoices')
@@ -218,14 +218,14 @@ $productTable = static function (array $rows, bool $byItem) use ($money, $qty, $
 };
 $head('Sales by category', 'categories', 'Lines of the sent and paid invoices dated in this period, by the category of the saved item.');
 if (!$data['categories']) {
-    echo '<p class="muted">No invoice lines in this period.</p>';
+    echo '<p class="empty">No invoice lines in this period.</p>';
 } else {
     $productTable($data['categories'], false);
 }
 echo '</section>';
 $head('Sales by product', 'products', 'The same lines by product (saved item, or the line text when typed by hand).');
 if (!$data['products']) {
-    echo '<p class="muted">No invoice lines in this period.</p>';
+    echo '<p class="empty">No invoice lines in this period.</p>';
 } else {
     $productTable(array_slice($data['products'], 0, 300), true);
     if (count($data['products']) > 300) {
@@ -238,7 +238,7 @@ echo '</section>';
 // Payments
 $head('Payments', 'payments', 'Every payment recorded in this period: against invoices, and licence payments recorded on a business page (no invoice).');
 if (!$data['payments']) {
-    echo '<p class="muted">No payments in this period.</p>';
+    echo '<p class="empty">No payments in this period.</p>';
 } else {
     $shown = array_slice(array_reverse($data['payments']), 0, 300);
     echo '<div class="scroll"><table class="list rep-table" data-paginate><thead><tr>' . view_th('Date', 'When it was recorded.') . view_th('Invoice', 'Invoice it was paid against, or Licence payment when recorded on a business page. A refund (money given back) is a minus amount; void payments are left out.')
@@ -262,7 +262,7 @@ echo '</section>';
 // Exports with no table on this page
 echo '<section class="card"><h2>More exports</h2><p class="muted rep-help">The records themselves, for your own spreadsheets. Invoices and invoice lines are the sent and paid ones dated in this period; quotations are every quotation dated in it; clients is the full list.</p><p class="rep-actions">';
 foreach (['invoices', 'lines', 'quotes', 'clients'] as $k) {
-    echo '<a class="button secondary" href="' . $q(['export' => $k]) . '">' . e($exports[$k]) . '</a>';
+    echo '<a class="button secondary" href="' . $q(['export' => $k]) . '">' . view_icon('download') . e($exports[$k]) . '</a>';
 }
 echo '</p></section>';
 view_foot();

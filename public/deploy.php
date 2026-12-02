@@ -136,7 +136,8 @@ $reqHtml = static function (array $v) use ($pillReq): string {
 };
 
 view_head('Deployments');
-echo view_page_head('Deployments', 'Which commit each live copy runs, and a button to update it from GitHub.');
+echo view_page_head('Deployments', 'Which commit each live copy runs, and a button to update it from GitHub.',
+    '<a class="button" href="deploy.php?add=1#target-form">' . view_icon('plus') . 'Add a live copy</a>');
 view_flash();
 ?>
 <div class="card">
@@ -146,6 +147,12 @@ view_flash();
     <?php if (!$hasBox): ?><p class="flash flash-error">This panel has no signing key, so the GitHub token cannot be saved (Signing key page).</p><?php endif; ?>
 </div>
 
+<div data-tabs>
+<div class="tabs" role="tablist" aria-label="Deployments">
+    <button type="button" role="tab" data-tab="copies">Live copies</button>
+    <button type="button" role="tab" data-tab="github">GitHub access</button>
+</div>
+<section class="tab-panel" data-tab-panel="copies">
 <?php if ($targets): ?>
 <section class="card">
 <h2>Live copies</h2>
@@ -167,11 +174,10 @@ view_flash();
         <td data-label="Behind"><?php if (!$v['gh']['ok']): ?><span class="bill-overdue"><?= e($v['gh']['error']) ?></span>
             <?php else: ?><span class="pill pill-<?= e($pillBehind[$v['behind']['state']]) ?>"><?= e(deploy_behind_words($v['behind'], (string)$t['branch'])) ?></span><?php endif; ?></td>
         <td data-label="Update from Remote"><?= $reqHtml($v) ?></td>
-        <td data-label="Open / edit" class="nw"><a href="deploy.php?id=<?= (int)$tid ?>#commits">Commits</a> &middot; <a href="deploy.php?edit=<?= (int)$tid ?>#target-form">Edit</a></td>
+        <td data-label="Open / edit" class="nw"><a class="button secondary" href="deploy.php?id=<?= (int)$tid ?>#commits"><?= view_icon('eye') ?>Commits</a> <a class="button ghost" href="deploy.php?edit=<?= (int)$tid ?>#target-form"><?= view_icon('edit') ?>Edit</a></td>
     </tr>
 <?php endforeach; ?>
 </tbody></table></div>
-<p class="bill-actions"><a class="button secondary" href="deploy.php?add=1#target-form">Add a live copy</a></p>
 </section>
 <?php endif; ?>
 
@@ -206,7 +212,7 @@ view_flash();
 <?php endif; ?>
 <div class="bill-actions">
     <form method="post" action="deploy.php" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="refresh"><input type="hidden" name="id" value="<?= (int)$selId ?>">
-        <button type="submit" class="secondary">Ask GitHub again now</button></form>
+        <button type="submit" class="secondary"><?= view_icon('automations') ?>Ask GitHub again now</button></form>
 </div>
 
 <div class="tools stack">
@@ -214,7 +220,7 @@ view_flash();
     <h3>Update from Remote</h3>
     <p class="muted">Asks the server to pull <strong><?= e($t['branch']) ?></strong> from GitHub (the same as the button in cPanel &gt; Git Version Control). This changes the live site. <?= $t['tenant_id'] === null ? 'The cron job runs it at its next run (every 1 to 5 minutes).' : 'The site is told straight away; its own cron job runs it at its next run (every 1 to 5 minutes).' ?> Written to the audit log.</p>
     <?= csrf_field() ?><input type="hidden" name="action" value="request_update"><input type="hidden" name="id" value="<?= (int)$selId ?>">
-    <button type="submit">Update from Remote</button>
+    <button type="submit"><?= view_icon('deploy') ?>Update from Remote</button>
 </form>
 </div>
 
@@ -271,18 +277,22 @@ view_flash();
         <label>GitHub repository <small class="hint">owner/name, e.g. papauri/msp-control-panel.</small><input type="text" name="github_repo" required maxlength="140" value="<?= e($f['github_repo']) ?>"></label>
         <label>Branch <small class="hint">The branch cPanel has checked out. Usually main.</small><input type="text" name="branch" maxlength="100" value="<?= e($f['branch']) ?>"></label>
     </div>
-    <button type="submit"><?= $editRow ? 'Save' : 'Add' ?></button>
-    <?php if ($editRow): ?> <a href="deploy.php?id=<?= (int)$editRow['id'] ?>">Cancel</a><?php endif; ?>
+    <div class="actionbar"><button type="submit"><?= view_icon($editRow ? 'save' : 'plus') ?><?= $editRow ? 'Save' : 'Add' ?></button>
+    <a class="button ghost" href="<?= $editRow ? 'deploy.php?id=' . (int)$editRow['id'] : 'deploy.php' ?>">Cancel</a></div>
 </form>
 <?php endif; ?>
+</section>
 
+<section class="tab-panel" data-tab-panel="github">
 <form method="post" action="deploy.php" class="card" autocomplete="off">
     <h2 id="github">GitHub access</h2>
     <?= csrf_field() ?><input type="hidden" name="action" value="save_github">
     <p class="muted">One read-only token for all repositories: a GitHub <strong>fine-grained</strong> token limited to these repositories, with <strong>Contents: Read</strong> and <strong>Metadata: Read</strong> only. It is used to list commits and nothing else.</p>
     <label>GitHub token <small class="hint"><?= !empty($settings['github_token_hint']) ? 'Saved: ' . e($settings['github_token_hint']) . ($ghToken === null ? ' (cannot be opened: paste it again)' : '') . '. Paste a new one to replace it.' : 'Not saved yet.' ?></small>
         <input type="password" name="github_token" required maxlength="255" autocomplete="new-password"></label>
-    <button type="submit">Save token</button>
+    <button type="submit"><?= view_icon('save') ?>Save token</button>
 </form>
+</section>
+</div>
 <?php
 view_foot();

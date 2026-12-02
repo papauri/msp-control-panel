@@ -119,7 +119,7 @@ $deployProblem = ai_deploy_problem($cfg, $hasKey ? 'x' : null, ai_current_hash($
 
 view_head('Assistant: ' . $tenant['name']);
 echo view_page_head('Assistant: ' . e($tenant['name']), 'Set up this business\'s Assistant here: the provider key and the models it uses.',
-    '<a class="button secondary" href="tenant.php?id=' . $tid . '">&larr; Back to the business</a>');
+    '<a class="button secondary" href="tenant.php?id=' . $tid . '">' . view_icon('back') . 'Back to the business</a>');
 view_flash();
 echo '<p class="muted">The panel tests a set-up first; only one that passed can be sent. The hotel tests the key again itself before it changes anything. '
     . 'Its own administrators may change the Assistant afterwards (Assistant Settings in the HMS); nothing here overwrites that until you send again.</p>';
@@ -133,7 +133,12 @@ foreach ($plans as $p) {
 }
 $usage = $state['usage'] ?? null;
 $aim = (float)($cfg['monthly_budget_usd'] ?? 5);
-echo '<section class="card" id="subscription"><h2>Subscription</h2><dl class="facts">'
+echo '<div data-tabs><div class="tabs" role="tablist" aria-label="Assistant set-up">'
+    . '<button type="button" role="tab" data-tab="package">Subscription</button>'
+    . '<button type="button" role="tab" data-tab="setup">Provider key and models</button>'
+    . '<button type="button" role="tab" data-tab="deploy">Send to the hotel</button>'
+    . '<button type="button" role="tab" data-tab="hotel">At the hotel now</button></div>'
+    . '<section class="tab-panel" data-tab-panel="package"><section class="card" id="subscription"><h2>Subscription</h2><dl class="facts">'
     . view_fact('Assistant add-on', $licensed ? '<span class="pill pill-active">In the licence</span>' : '<span class="pill pill-suspended">Not in the licence</span>', 'Whether the Assistant module is in this business\'s licence today.')
     . view_fact('Plan', $plan ? e($plan['item']) . ' <span class="muted">(' . e(billing_money((float)$plan['unit_price'], (string)$plan['currency'])) . ($plan['unit'] ? ' a ' . e($plan['unit']) : '') . ')</span>' : view_empty(), 'The plan chosen under Package below, with its price from the Catalog.')
     . view_fact('Provider paid by', $cfg ? e((string)(AI_PAYERS[$cfg['key_payer']] ?? $cfg['key_payer'])) : e(AI_PAYERS['msp']), 'Whose account the provider key bills.')
@@ -164,7 +169,7 @@ foreach (AI_PAYERS as $k => $l) {
 echo '</select></label>'
     . '<label>Monthly aim (US$)<small class="hint">Expected spend a month</small><input type="text" name="monthly_budget_usd" inputmode="decimal" required value="' . e(rtrim(rtrim(number_format($aim, 2, '.', ''), '0'), '.')) . '"></label>'
     . '<label>Notes<small class="hint">Only seen here</small><input type="text" name="notes" maxlength="255" value="' . e((string)($cfg['notes'] ?? '')) . '"></label>'
-    . '</div><button type="submit" class="secondary">Save package</button></form></div></section>';
+    . '</div><button type="submit" class="secondary">' . view_icon('save') . 'Save package</button></form></div></section></section>';
 
 // ---- Provider key and models
 $autoRoles = ai_auto_roles($cfg);
@@ -187,7 +192,7 @@ $roleNow = static function (string $role) use ($cfg, $autoRoles, $provider): str
     $isAuto = in_array($role, $autoRoles, true);
     return ($isAuto ? 'Automatic' : 'Chosen by hand') . ': ' . ($m !== '' ? $m . ', ' . ai_price_words($provider, $m) : ($isAuto ? 'nothing picked yet' : 'None'));
 };
-echo '<section class="card" id="setup"><h2>Provider key and models</h2>'
+echo '<section class="tab-panel" data-tab-panel="setup"><section class="card" id="setup"><h2>Provider key and models</h2>'
     . '<form method="post" action="ai.php?id=' . $tid . '" autocomplete="off">' . csrf_field() . '<input type="hidden" name="action" value="save_test">'
     . '<div class="bill-grid">'
     . '<label>Provider<small class="hint">The company that provides the models</small><select name="provider" required>';
@@ -213,7 +218,7 @@ echo '</div><p class="muted">Save and test lists the provider\'s chat models wit
     . 'a model with no price there is not picked automatically. Big models (Opus, Fable, Pro, Ultra, or US$15 or more out) are marked "large, costly" and never picked automatically, '
     . 'Gemini 4 is never used, and previews or special models are only used when chosen by hand. '
     . 'A model you choose by hand stays as chosen; only if the provider stops offering it does that role go back to Automatic, and the page says so.</p>'
-    . '<button type="submit">Save and test</button></form>';
+    . '<button type="submit">' . view_icon('check') . 'Save and test</button></form>';
 if ($cfg && $cfg['test_ok'] !== null) {
     echo '<h3>Last test</h3><p>' . ((int)$cfg['test_ok'] === 1 ? '<span class="pill pill-active">Passed</span>' : '<span class="pill pill-suspended">Not passed</span>')
         . ' <span class="muted">' . $when((string)$cfg['test_at']) . '</span> ' . e((string)($test['message'] ?? '')) . '</p>';
@@ -234,12 +239,12 @@ if ($cfg && $cfg['test_ok'] !== null) {
 }
 if ($hasKey) {
     echo '<form method="post" action="ai.php?id=' . $tid . '" class="spaced" data-confirm="Remove the saved key from the panel? The hotel keeps the key it already has.">' . csrf_field()
-        . '<input type="hidden" name="action" value="forget_key"><button type="submit" class="secondary">Remove the key from the panel</button></form>';
+        . '<input type="hidden" name="action" value="forget_key"><button type="submit" class="danger">' . view_icon('trash') . 'Remove the key from the panel</button></form>';
 }
-echo '</section>';
+echo '</section></section>';
 
 // ---- Send to the hotel
-echo '<section class="card" id="deploy"><h2>Send to the hotel</h2>';
+echo '<section class="tab-panel" data-tab-panel="deploy"><section class="card" id="deploy"><h2>Send to the hotel</h2>';
 if ($deployProblem === '') {
     echo '<form method="post" action="ai.php?id=' . $tid . '" class="js-once">' . csrf_field() . '<input type="hidden" name="action" value="deploy">'
         . '<input type="hidden" name="once" value="' . e(billing_once_issue('ai_' . $tid)) . '">'
@@ -255,7 +260,7 @@ if ($deployProblem === '') {
         . ($licensed ? '' : ' <span class="muted">(start the add-on above first)</span>') . '</label>'
         . '<p class="muted">The hotel saves the key encrypted, chooses these models (one role each), sets the monthly aim'
         . ' and, if ticked, switches the Assistant on. If its own test of the key fails, it changes nothing and says why below.</p>'
-        . '<button type="submit">Send to the hotel</button></form>';
+        . '<button type="submit">' . view_icon('deploy') . 'Send to the hotel</button></form>';
 } else {
     echo '<p class="muted">Not ready to send: ' . e($deployProblem) . '</p>';
 }
@@ -271,14 +276,14 @@ if ($commands) {
                 : ($open ? '<span class="pill pill-grace">' . e($stateWords) . '</span>' : '<span class="muted">' . e($stateWords) . '</span>'))) . '</td>'
             . '<td data-label="">' . ($open ? '<form method="post" action="ai.php?id=' . $tid . '" class="inline">' . csrf_field()
                 . '<input type="hidden" name="action" value="cancel"><input type="hidden" name="command" value="' . (int)$c['id'] . '">'
-                . '<button type="submit" class="secondary">Cancel</button></form>' : '') . '</td></tr>';
+                . '<button type="submit" class="secondary">' . view_icon('close') . 'Cancel</button></form>' : '') . '</td></tr>';
     }
     echo '</tbody></table></div>';
 }
-echo '</section>';
+echo '</section></section>';
 
 // ---- At the hotel now
-echo '<section class="card" id="hotel"><h2>At the hotel now</h2>';
+echo '<section class="tab-panel" data-tab-panel="hotel"><section class="card" id="hotel"><h2>At the hotel now</h2>';
 if ($state === null) {
     echo '<p class="muted">The hotel has not reported its Assistant yet. That needs the HMS update from November 2026 and one check-in after it.</p>';
 } else {
@@ -315,6 +320,6 @@ if ($state === null) {
     }
 }
 echo '<form method="post" action="ai.php?id=' . $tid . '" class="spaced">' . csrf_field() . '<input type="hidden" name="action" value="refresh">'
-    . '<button type="submit" class="secondary">Ask the hotel for a fresh report</button></form></section>';
+    . '<button type="submit" class="secondary">' . view_icon('automations') . 'Ask the hotel for a fresh report</button></form></section></section></div>';
 echo '<script src="assets/billing.js" defer></script>';
 view_foot();

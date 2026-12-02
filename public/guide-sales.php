@@ -9,6 +9,8 @@ view_head('Sales and billing guide');
 ?>
 <?= view_page_head('Sales and billing guide', 'Everything ProManaged IT sells and bills, from the first quotation to the receipt.', '<a class="button secondary" href="guide.php">Licence panel guide</a>') ?>
 
+<details class="toc"><summary>Jump to a section (14)</summary><nav class="jump" aria-label="On this page"><a href="#how">1. How the department works</a><a href="#clients">2. Clients</a><a href="#items">3. Saved items, hardware and plans</a><a href="#quotes">4. Quotations</a><a href="#invoices">5. Invoices</a><a href="#payments">6. Payments and receipts</a><a href="#owing">7. What is owed, statements and payment requests</a><a href="#recurring">8. Recurring invoices (monthly billing)</a><a href="#trials">9. Free trials</a><a href="#automations">10. Automations and the Outbox</a><a href="#reports">11. Reports and Excel</a><a href="#settings">12. Settings</a><a href="#test-mode">13. Test mode and going live</a><a href="#data">14. Client data</a></nav></details>
+
 <section class="card">
 <h2 id="how">1. How the department works</h2>
 <p>One person runs it; the panel does the routine work.</p>

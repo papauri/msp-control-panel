@@ -237,7 +237,10 @@ $scopeShort = ['admin' => 'Staff system', 'site' => 'Guest website', 'both' => '
 $help = static fn(string $t): string => ' <span class="q" tabindex="0" role="note" title="' . e($t) . '" data-help="' . e($t) . '" aria-label="' . e($t) . '">?</span>';
 
 view_head('Maintenance');
-echo view_page_head('Maintenance', 'Take a business\'s system offline for planned work, and tell its staff beforehand.');
+echo view_page_head('Maintenance', 'Take a business\'s system offline for planned work, and tell its staff beforehand.',
+    $ready
+        ? '<a class="button" href="maintenance.php#schedule">' . view_icon('plus') . 'Schedule a window</a><a class="button secondary" href="maintenance.php#offline-now">' . view_icon('maintenance') . 'Offline now</a>'
+        : '');
 view_flash();
 if (!$ready): ?>
 <p class="flash flash-error">Maintenance is not set up on this panel yet. Apply migration 014 (<code>php scripts/migrate.php</code>) and reload this page.</p>
@@ -255,7 +258,7 @@ if (isset($_GET['email'])):
         $mdraft = $mw !== null ? maint_mail_default_draft(maint_state($mw, $now)) : 'advance';
     }
     ?>
-<p><a href="maintenance.php">Back to Maintenance</a></p>
+<p><a class="button ghost" href="maintenance.php"><?= view_icon('back') ?>Back to Maintenance</a></p>
 <?php if ($merr !== ''): ?>
     <p class="flash flash-error"><?= e($merr) ?></p>
 <?php else:
@@ -305,7 +308,7 @@ if (isset($_GET['email'])):
     <label>Message <small class="muted">(plain text; a blank line starts a new paragraph; your company details and signature are added below it)</small>
         <textarea name="body" rows="12" required maxlength="<?= (int)MAINT_MAIL_BODY_MAX ?>"><?= e($mbody) ?></textarea></label>
     <label class="check"><input type="checkbox" name="again" value="1"> Send it again<?= $help('Only needed when this same draft was sent about this window less than a minute ago: it stops a double click sending everything twice.') ?></label>
-    <button type="submit">Send</button>
+    <div class="actionbar"><button type="submit"><?= view_icon('mail') ?>Send</button><a class="button ghost" href="maintenance.php">Cancel</a></div>
 </form>
 <?php endif; ?>
 <?php endif; ?>
@@ -317,81 +320,21 @@ if (isset($_GET['email'])):
     <p class="muted">Taking the <strong>staff system</strong> offline stops every staff screen: admin pages, front desk, POS, kitchen and bar screens. Nobody can sign in to work, administrators included. Sales a till saved while offline wait on that till and are sent when the window ends. The guest website keeps taking visitors unless you take it offline too. Times are in the panel's time zone (<?= e($tz) ?>).</p>
 </div>
 
-<?php
-// The form that was sent back with an error keeps its choices; the other one starts empty.
-$wasNow = $fv('action') === 'now';
-$pickedNow = $wasNow ? $picked : [];
-$picked = $wasNow ? [] : $picked;
-$fvNow = static fn(string $k, string $d = ''): string => $wasNow ? $fv($k, $d) : $d;
-$fvSched = static fn(string $k, string $d = ''): string => $wasNow ? $d : $fv($k, $d);
-?>
-<form method="post" action="maintenance.php" class="card" autocomplete="off">
-    <h2>Offline now</h2>
-    <?= csrf_field() ?>
-    <input type="hidden" name="action" value="now">
-    <p class="muted">Starts straight away and comes back on by itself after the time you enter (at most 72 hours). Staff see the notice from now. <strong>End now</strong> in the list below brings it back early.</p>
-    <fieldset><legend>Which businesses<?= $help('One window is saved for each business ticked. If one of them already has a window at that time, nothing is saved.') ?></legend>
-        <label class="check"><input type="checkbox" name="all" value="1"<?= $fvNow('all') === '1' ? ' checked' : '' ?>> All businesses (<?= count($tenants) ?>)</label>
-        <?php foreach ($tenants as $t): ?>
-            <label class="check"><input type="checkbox" name="tenants[]" value="<?= (int)$t['id'] ?>"<?= in_array((string)$t['id'], $pickedNow, true) ? ' checked' : '' ?>> <?= e($t['name']) ?></label>
-        <?php endforeach; ?>
-    </fieldset>
-    <label>What goes offline
-        <select name="scope" required>
-            <?php foreach (maint_scopes() as $k => $w): ?>
-                <option value="<?= e($k) ?>"<?= $fvNow('scope', 'admin') === $k ? ' selected' : '' ?>><?= e($w) ?></option>
-            <?php endforeach; ?>
-        </select></label>
-    <label>For <input type="number" name="amount" min="1" max="4320" step="1" required inputmode="numeric" value="<?= e($fvNow('amount', '30')) ?>"></label>
-    <label>Unit
-        <select name="unit">
-            <?php foreach (['minutes' => 'Minutes', 'hours' => 'Hours'] as $k => $w): ?>
-                <option value="<?= e($k) ?>"<?= $fvNow('unit', 'minutes') === $k ? ' selected' : '' ?>><?= e($w) ?></option>
-            <?php endforeach; ?>
-        </select></label>
-    <label>Message <small class="muted">(leave empty to use the generic message below; plain text, up to <?= (int)MAINT_MESSAGE_MAX ?> characters)</small>
-        <textarea name="message" rows="3" maxlength="<?= (int)MAINT_MESSAGE_MAX ?>" placeholder="<?= e($defaultMsg) ?>"><?= e($fvNow('message')) ?></textarea></label>
-    <label class="check"><input type="checkbox" name="email_admins" value="1"<?= $fvNow('email_admins') === '1' ? ' checked' : '' ?>> Email the business's administrators now<?= $help('After saving, sends the "Starting now" draft (Email drafts, below) to each business\'s active administrators that have an email in their own system.') ?></label>
-    <button type="submit">Go offline now</button>
-</form>
-
-<form method="post" action="maintenance.php" class="card" autocomplete="off">
-    <h2>Schedule a window</h2>
-    <?= csrf_field() ?>
-    <input type="hidden" name="action" value="schedule">
-    <fieldset><legend>Which businesses<?= $help('One window is saved for each business ticked. If one of them already has a window at that time, nothing is saved.') ?></legend>
-        <label class="check"><input type="checkbox" name="all" value="1"<?= $fvSched('all') === '1' ? ' checked' : '' ?>> All businesses (<?= count($tenants) ?>)</label>
-        <?php foreach ($tenants as $t): ?>
-            <label class="check"><input type="checkbox" name="tenants[]" value="<?= (int)$t['id'] ?>"<?= in_array((string)$t['id'], $picked, true) ? ' checked' : '' ?>> <?= e($t['name']) ?></label>
-        <?php endforeach; ?>
-    </fieldset>
-    <label>What goes offline
-        <select name="scope" required>
-            <?php foreach (maint_scopes() as $k => $w): ?>
-                <option value="<?= e($k) ?>"<?= $fvSched('scope', 'admin') === $k ? ' selected' : '' ?>><?= e($w) ?></option>
-            <?php endforeach; ?>
-        </select></label>
-    <label>Starts <input type="datetime-local" name="starts" required value="<?= e($fvSched('starts')) ?>"></label>
-    <label>Ends <small class="muted">(at most 72 hours after the start)</small> <input type="datetime-local" name="ends" required value="<?= e($fvSched('ends')) ?>"></label>
-    <label>Show the notice to staff
-        <select name="lead">
-            <?php foreach (maint_leads() as $k => $l): ?>
-                <option value="<?= e($k) ?>"<?= $fvSched('lead', '1d') === $k ? ' selected' : '' ?>><?= e($l[0]) ?></option>
-            <?php endforeach; ?>
-        </select></label>
-    <label>Message <small class="muted">(leave empty to use the generic message below; plain text, up to <?= (int)MAINT_MESSAGE_MAX ?> characters)</small>
-        <textarea name="message" rows="3" maxlength="<?= (int)MAINT_MESSAGE_MAX ?>" placeholder="<?= e($defaultMsg) ?>"><?= e($fvSched('message')) ?></textarea></label>
-    <label class="check"><input type="checkbox" name="email_admins" value="1"<?= $fvSched('email_admins') === '1' ? ' checked' : '' ?>> Email the business's administrators now<?= $help('After saving, sends the "Advance notice" draft (Email drafts, below) to each business\'s active administrators that have an email in their own system.') ?></label>
-    <button type="submit">Schedule</button>
-</form>
-
+<div data-tabs>
+<div class="tabs" role="tablist" aria-label="Maintenance">
+    <button type="button" role="tab" data-tab="windows">Windows</button>
+    <button type="button" role="tab" data-tab="now">Offline now</button>
+    <button type="button" role="tab" data-tab="schedule">Schedule a window</button>
+    <button type="button" role="tab" data-tab="messages">Messages and email drafts</button>
+</div>
+<section class="tab-panel" data-tab-panel="windows">
 <section class="card">
 <h2>Windows</h2>
-<p class="tabs">
+<nav class="jump" aria-label="Which windows">
     <?php foreach (['current' => 'Upcoming and running', 'ended' => 'Ended', 'cancelled' => 'Cancelled', 'all' => 'All'] as $k => $w): ?>
-        <a href="<?= e($link(['view' => $k, 'page' => null])) ?>"<?= $view === $k ? ' class="active"' : '' ?>><?= e($w) ?> (<?= (int)$counts[$k] ?>)</a>
+        <a href="<?= e($link(['view' => $k, 'page' => null])) ?>"<?= $view === $k ? ' class="active" aria-current="page"' : '' ?>><?= e($w) ?> (<?= (int)$counts[$k] ?>)</a>
     <?php endforeach; ?>
-</p>
+</nav>
 <form method="get" action="maintenance.php" class="inline">
     <input type="hidden" name="view" value="<?= e($view) ?>">
     <label>Business <select name="tenant">
@@ -424,10 +367,10 @@ $fvSched = static fn(string $k, string $d = ''): string => $wasNow ? $d : $fv($k
 </tr></thead><tbody>
 <?php foreach ($shown as $r):
     $state = $r['view_state'];
-    $btn = static function (string $act, string $label, string $confirm) use ($r): string {
+    $btn = static function (string $act, string $label, string $confirm, string $cls = 'secondary') use ($r): string {
         return '<form method="post" action="maintenance.php" class="inline" data-confirm="' . e($confirm) . '">' . csrf_field()
             . '<input type="hidden" name="action" value="' . e($act) . '"><input type="hidden" name="id" value="' . (int)$r['id'] . '">'
-            . '<button type="submit" class="secondary">' . e($label) . '</button></form> ';
+            . '<button type="submit" class="' . e($cls) . '">' . e($label) . '</button></form> ';
     }; ?>
     <tr>
         <td data-label="Business"><?= $r['tenant_name'] !== null ? '<a href="tenant.php?id=' . (int)$r['tenant_id'] . '">' . e($r['tenant_name']) . '</a>' : view_empty() ?></td>
@@ -441,16 +384,16 @@ $fvSched = static fn(string $k, string $d = ''): string => $wasNow ? $d : $fv($k
         <td data-label="Emailed" class="nw"><?= isset($emailed[(int)$r['id']]) ? e(date('D j M Y, H:i', (int)strtotime($emailed[(int)$r['id']]['last']))) . ' (' . (int)$emailed[(int)$r['id']]['n'] . ')' : 'Not yet' ?></td>
         <td data-label="Actions">
             <?php if ($state === 'offline') {
-                echo $btn('end', 'End now', 'End this window now? The business comes back online at its next check-in (asked now).');
+                echo $btn('end', 'End now', 'End this window now? The business comes back online at its next check-in (asked now).', 'danger');
             } elseif ($state === 'upcoming' || $state === 'announced') {
-                echo $btn('cancel', 'Cancel', 'Cancel this window? The business is told now.');
+                echo $btn('cancel', 'Cancel', 'Cancel this window? The business is told now.', 'danger');
             }
             if (in_array($state, ['upcoming', 'announced', 'offline'], true) && $r['message'] !== null) {
                 echo $btn('generic', 'Use the generic message', 'Replace this window\'s own message with the generic message?');
             }
             $canMail = maint_mail_can_email($r, $now) === '';
             if ($canMail) {
-                echo '<a href="maintenance.php?email=' . (int)$r['id'] . '">Email admins</a>';
+                echo '<a class="button secondary" href="maintenance.php?email=' . (int)$r['id'] . '">' . view_icon('mail') . 'Email admins</a>';
             }
             if (!$canMail && !in_array($state, ['upcoming', 'announced', 'offline'], true)) {
                 echo view_empty();
@@ -469,6 +412,81 @@ $fvSched = static fn(string $k, string $d = ''): string => $wasNow ? $d : $fv($k
 <?php endif; ?>
 </section>
 
+</section>
+<?php
+// The form that was sent back with an error keeps its choices; the other one starts empty.
+$wasNow = $fv('action') === 'now';
+$pickedNow = $wasNow ? $picked : [];
+$picked = $wasNow ? [] : $picked;
+$fvNow = static fn(string $k, string $d = ''): string => $wasNow ? $fv($k, $d) : $d;
+$fvSched = static fn(string $k, string $d = ''): string => $wasNow ? $d : $fv($k, $d);
+?>
+<section class="tab-panel" data-tab-panel="now"<?= $form && $wasNow ? ' data-tab-open' : '' ?>>
+<form method="post" action="maintenance.php" class="card" autocomplete="off" id="offline-now">
+    <h2>Offline now</h2>
+    <?= csrf_field() ?>
+    <input type="hidden" name="action" value="now">
+    <p class="muted">Starts straight away and comes back on by itself after the time you enter (at most 72 hours). Staff see the notice from now. <strong>End now</strong> in the list below brings it back early.</p>
+    <fieldset><legend>Which businesses<?= $help('One window is saved for each business ticked. If one of them already has a window at that time, nothing is saved.') ?></legend>
+        <label class="check"><input type="checkbox" name="all" value="1"<?= $fvNow('all') === '1' ? ' checked' : '' ?>> All businesses (<?= count($tenants) ?>)</label>
+        <?php foreach ($tenants as $t): ?>
+            <label class="check"><input type="checkbox" name="tenants[]" value="<?= (int)$t['id'] ?>"<?= in_array((string)$t['id'], $pickedNow, true) ? ' checked' : '' ?>> <?= e($t['name']) ?></label>
+        <?php endforeach; ?>
+    </fieldset>
+    <label>What goes offline
+        <select name="scope" required>
+            <?php foreach (maint_scopes() as $k => $w): ?>
+                <option value="<?= e($k) ?>"<?= $fvNow('scope', 'admin') === $k ? ' selected' : '' ?>><?= e($w) ?></option>
+            <?php endforeach; ?>
+        </select></label>
+    <label>For <input type="number" name="amount" min="1" max="4320" step="1" required inputmode="numeric" value="<?= e($fvNow('amount', '30')) ?>"></label>
+    <label>Unit
+        <select name="unit">
+            <?php foreach (['minutes' => 'Minutes', 'hours' => 'Hours'] as $k => $w): ?>
+                <option value="<?= e($k) ?>"<?= $fvNow('unit', 'minutes') === $k ? ' selected' : '' ?>><?= e($w) ?></option>
+            <?php endforeach; ?>
+        </select></label>
+    <label>Message <small class="muted">(leave empty to use the generic message below; plain text, up to <?= (int)MAINT_MESSAGE_MAX ?> characters)</small>
+        <textarea name="message" rows="3" maxlength="<?= (int)MAINT_MESSAGE_MAX ?>" placeholder="<?= e($defaultMsg) ?>"><?= e($fvNow('message')) ?></textarea></label>
+    <label class="check"><input type="checkbox" name="email_admins" value="1"<?= $fvNow('email_admins') === '1' ? ' checked' : '' ?>> Email the business's administrators now<?= $help('After saving, sends the "Starting now" draft (Email drafts, below) to each business\'s active administrators that have an email in their own system.') ?></label>
+    <div class="actionbar"><button type="submit" class="danger solid"><?= view_icon('maintenance') ?>Go offline now</button><span class="muted">Starts straight away.</span></div>
+</form>
+</section>
+
+<section class="tab-panel" data-tab-panel="schedule"<?= $form && !$wasNow ? ' data-tab-open' : '' ?>>
+<form method="post" action="maintenance.php" class="card" autocomplete="off" id="schedule">
+    <h2>Schedule a window</h2>
+    <?= csrf_field() ?>
+    <input type="hidden" name="action" value="schedule">
+    <fieldset><legend>Which businesses<?= $help('One window is saved for each business ticked. If one of them already has a window at that time, nothing is saved.') ?></legend>
+        <label class="check"><input type="checkbox" name="all" value="1"<?= $fvSched('all') === '1' ? ' checked' : '' ?>> All businesses (<?= count($tenants) ?>)</label>
+        <?php foreach ($tenants as $t): ?>
+            <label class="check"><input type="checkbox" name="tenants[]" value="<?= (int)$t['id'] ?>"<?= in_array((string)$t['id'], $picked, true) ? ' checked' : '' ?>> <?= e($t['name']) ?></label>
+        <?php endforeach; ?>
+    </fieldset>
+    <label>What goes offline
+        <select name="scope" required>
+            <?php foreach (maint_scopes() as $k => $w): ?>
+                <option value="<?= e($k) ?>"<?= $fvSched('scope', 'admin') === $k ? ' selected' : '' ?>><?= e($w) ?></option>
+            <?php endforeach; ?>
+        </select></label>
+    <label>Starts <input type="datetime-local" name="starts" required value="<?= e($fvSched('starts')) ?>"></label>
+    <label>Ends <small class="muted">(at most 72 hours after the start)</small> <input type="datetime-local" name="ends" required value="<?= e($fvSched('ends')) ?>"></label>
+    <label>Show the notice to staff
+        <select name="lead">
+            <?php foreach (maint_leads() as $k => $l): ?>
+                <option value="<?= e($k) ?>"<?= $fvSched('lead', '1d') === $k ? ' selected' : '' ?>><?= e($l[0]) ?></option>
+            <?php endforeach; ?>
+        </select></label>
+    <label>Message <small class="muted">(leave empty to use the generic message below; plain text, up to <?= (int)MAINT_MESSAGE_MAX ?> characters)</small>
+        <textarea name="message" rows="3" maxlength="<?= (int)MAINT_MESSAGE_MAX ?>" placeholder="<?= e($defaultMsg) ?>"><?= e($fvSched('message')) ?></textarea></label>
+    <label class="check"><input type="checkbox" name="email_admins" value="1"<?= $fvSched('email_admins') === '1' ? ' checked' : '' ?>> Email the business's administrators now<?= $help('After saving, sends the "Advance notice" draft (Email drafts, below) to each business\'s active administrators that have an email in their own system.') ?></label>
+    <div class="actionbar"><button type="submit"><?= view_icon('check') ?>Schedule</button></div>
+</form>
+</section>
+
+<section class="tab-panel" data-tab-panel="messages">
+
 <div class="card" id="generic-card">
     <h2 id="generic">Generic message<?= $help('Used by every window that has no message of its own, at the time it is sent to the business.') ?></h2>
     <p class="muted"><?= $defaultCustom ? 'Your own generic message is in use.' : 'The built-in generic message is in use.' ?> Windows without their own message use it; a business holding one gets new words at its next check-in (asked straight away).</p>
@@ -476,7 +494,7 @@ $fvSched = static fn(string $k, string $d = ''): string => $wasNow ? $d : $fv($k
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="save_default">
         <label>Message <textarea name="default_message" rows="4" maxlength="<?= (int)MAINT_MESSAGE_MAX ?>" required><?= e($defaultMsg) ?></textarea></label>
-        <button type="submit">Save the generic message</button>
+        <button type="submit"><?= view_icon('save') ?>Save the generic message</button>
     </form>
     <?php if ($defaultCustom): ?>
     <form method="post" action="maintenance.php" class="spaced" data-confirm="Go back to the built-in generic message?">
@@ -502,7 +520,7 @@ $fvSched = static fn(string $k, string $d = ''): string => $wasNow ? $d : $fv($k
         <input type="hidden" name="draft" value="<?= e($dk) ?>">
         <label>Subject <input type="text" name="subject" required maxlength="<?= (int)MAINT_MAIL_SUBJECT_MAX ?>" value="<?= e($cur['subject']) ?>"></label>
         <label>Message <textarea name="body" rows="8" required maxlength="<?= (int)MAINT_MAIL_BODY_MAX ?>"><?= e($cur['body']) ?></textarea></label>
-        <button type="submit">Save this draft</button>
+        <button type="submit"><?= view_icon('save') ?>Save this draft</button>
     </form>
     <?php if ($cur['custom']): ?>
     <form method="post" action="maintenance.php" class="spaced" data-confirm="Go back to the built-in words for this draft?">
@@ -514,6 +532,8 @@ $fvSched = static fn(string $k, string $d = ''): string => $wasNow ? $d : $fv($k
     <?php endif; ?>
 </div>
 <?php endforeach; ?>
+</section>
+</div>
 <script src="assets/billing.js" defer></script>
 <?php
 view_foot();

@@ -75,7 +75,7 @@ $recentList = static function (array $rows): string {
 
 view_head('Automations');
 echo view_page_head('Automations', 'Emails the panel prepares by itself. For each one choose Off, Ask me first, or Send automatically.',
-    '<a class="button secondary" href="outbox.php">Outbox</a>');
+    '<a class="button secondary" href="outbox.php">' . view_icon('outbox') . 'Outbox</a>');
 view_flash();
 echo '<p class="muted">Ask me first: it waits in the <a href="outbox.php">Outbox</a> for one click. Nothing is ever sent twice for the same payment, '
     . 'invoice or reminder day. While MAIL_TEST_TO is set in .env every email goes only to that address.</p>';
@@ -100,14 +100,14 @@ echo '<section class="card au-auto"><div class="au-row"><div class="au-desc"><h2
     . (is_file(__DIR__ . '/recurring.php') ? ': <a href="recurring.php">Recurring invoices</a>' : '') . '.</p></div>'
     . '<p class="au-mode muted">Set per schedule</p></div>'
     . '<details><summary>Last 10 sent</summary>' . $recentList(automation_recent($pdo, 'recurring_invoice', 10)) . '</details></section>';
-echo '<div class="bill-submit"><button type="submit">Save automations</button></div></form>';
+echo '<div class="actionbar"><button type="submit">' . view_icon('save') . 'Save automations</button></div></form>';
 
 echo '<section class="card"><h2>Daily job</h2>'
     . '<p class="muted">Runs once a day from cron (scripts/billing-daily.php): recurring invoices first, then the reminders due today, then the free-trial emails (ending soon, ended). '
     . 'You can run it now; you will see what it would do before anything happens.</p>';
 if ($preview === null) {
     echo '<form method="post" action="automations.php">' . csrf_field() . '<input type="hidden" name="action" value="preview">'
-        . '<button type="submit" class="secondary">Run the daily job now&hellip;</button></form>';
+        . '<button type="submit" class="secondary">' . view_icon('automations') . 'Run the daily job now&hellip;</button></form>';
 } else {
     echo '<div class="au-result"><p><strong>Preview (nothing has been done yet):</strong> ' . e($preview['summary']) . '</p>';
     foreach (['recurring' => 'Recurring invoices', 'reminders' => 'Reminders', 'trials' => 'Free trials'] as $k => $label) {
@@ -130,7 +130,7 @@ if ($preview === null) {
         echo '<p class="flash flash-error">' . e($f) . '</p>';
     }
     echo '<div class="au-actions"><form method="post" action="automations.php" class="inline">' . csrf_field() . '<input type="hidden" name="action" value="run">'
-        . '<button type="submit">Run it now</button></form> <a href="automations.php">Cancel</a></div></div>';
+        . '<button type="submit">' . view_icon('check') . 'Run it now</button></form> <a class="button ghost" href="automations.php">Cancel</a></div></div>';
 }
 echo '</section>';
 view_foot();

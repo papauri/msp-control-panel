@@ -125,12 +125,11 @@ $modes = recurring_send_modes();
 if (!$rec && !$isNew) {
     $all = recurring_list($pdo);
     view_head('Recurring invoices');
-    echo '<p class="muted"><a href="invoices.php">Billing</a></p>'
-        . view_page_head('Recurring invoices', 'Each schedule makes an invoice on its date (the daily run), then sends it, waits in the Outbox, or stays a draft, as you choose.',
-            '<a class="button" href="recurring.php?new=1">New recurring invoice</a>');
+    echo view_page_head('Recurring invoices', 'Each schedule makes an invoice on its date (the daily run), then sends it, waits in the Outbox, or stays a draft, as you choose.',
+            '<a class="button" href="recurring.php?new=1">' . view_icon('plus') . 'New recurring invoice</a>', '<a href="invoices.php">Billing</a>');
     view_flash();
     if (!$all) {
-        echo '<p class="empty">No recurring invoices yet. Use New recurring invoice above.</p>';
+        echo '<div class="state"><strong>No recurring invoices yet</strong>Anything billed every month, quarter or year can be set up once here.</div>';
     } else {
         echo '<div class="scroll"><table class="list" data-paginate><thead><tr>' . view_th('Client', 'Who is billed.') . view_th('Title', 'What is billed.')
             . view_th('Every', 'How often.') . view_th('Next invoice', 'Date of the next invoice.') . view_th('Amount', 'Total of the lines, before tax.')
@@ -202,7 +201,7 @@ $lineRow = static function (array $l) use ($cur): string {
         . '<td data-label="Cost (yours)"><input type="text" name="line_cost_price[]" inputmode="decimal" class="in-cost" value="' . e($l['cost_price']) . '"'
         . ($follow === 'plan' ? ' readonly' : '') . '></td>'
         . '<td data-label="Total" class="num nw line-total">' . e($total) . '</td>'
-        . '<td data-label=""><button type="button" class="secondary js-remove-line" title="Remove this line">Remove</button></td></tr>';
+        . '<td data-label=""><button type="button" class="danger js-remove-line" title="Remove this line">' . view_icon('trash') . 'Remove</button></td></tr>';
 };
 
 billing_seed_catalog($pdo, $adminId);
@@ -216,9 +215,9 @@ $client = (int)$rec['client_id'] > 0 ? client_find($pdo, (int)$rec['client_id'])
 
 view_head($rid ? 'Recurring: ' . $rec['title'] : 'New recurring invoice');
 echo '<script src="assets/billing.js" defer></script>';
-echo '<p class="muted"><a href="recurring.php">Recurring invoices</a>' . ($client ? ' &rsaquo; <a href="client.php?id=' . (int)$client['id'] . '">' . e($client['name']) . '</a>' : '') . '</p>';
 echo view_page_head($rid ? e($rec['title']) . ((int)$rec['is_active'] === 1 ? ' <span class="pill pill-active">Active</span>' : ' <span class="pill pill-suspended">Paused</span>') : 'New recurring invoice',
-    'Makes an invoice on each date, then sends it, waits in the Outbox, or leaves it as a draft, as you choose.');
+    'Makes an invoice on each date, then sends it, waits in the Outbox, or leaves it as a draft, as you choose.', '',
+    '<a href="recurring.php">Recurring invoices</a>' . ($client ? ' &rsaquo; <a href="client.php?id=' . (int)$client['id'] . '">' . e($client['name']) . '</a>' : ''));
 view_flash();
 foreach ($errors as $m) {
     echo '<p class="flash flash-error">' . e($m) . '</p>';
@@ -237,7 +236,7 @@ if ($rid) {
         echo '<form method="post" action="recurring.php?id=' . $rid . '" class="inline js-once" data-confirm="Make the next invoice now, as a draft? The schedule then moves on to the following date.">'
             . csrf_field() . '<input type="hidden" name="action" value="run_now"><input type="hidden" name="id" value="' . $rid . '">'
             . '<input type="hidden" name="once" value="' . e(billing_once_issue('rec_run_' . $rid)) . '">'
-            . '<button type="submit" class="secondary">Make the next invoice now (draft)</button></form>';
+            . '<button type="submit" class="secondary">' . view_icon('billing') . 'Make the next invoice now (draft)</button></form>';
     }
     echo '</section>';
 }
@@ -278,7 +277,7 @@ foreach ($lines as $l) {
 }
 echo '</tbody></table></div><p class="muted">A line that follows a price is billed at the price of the day each invoice is made (the price shown is today\'s). '
     . 'Set it to Fixed to keep the price typed here.</p><template id="line-template">' . $lineRow(['qty' => '1', 'item' => '', 'description' => '', 'unit_price' => '']) . '</template>'
-    . '<div class="bill-add"><button type="button" class="secondary" id="add-line">Add line</button>';
+    . '<div class="bill-add"><button type="button" class="secondary" id="add-line">' . view_icon('plus') . 'Add line</button>';
 if ($catalog) {
     $cats = billing_catalog_categories();
     echo '<label class="inline-label">Saved item<select id="catalog-pick"><option value="">Choose…</option>';
@@ -301,5 +300,6 @@ echo '<label class="inline-label">Months<input type="number" id="sub-months" min
     . '<section class="card" id="sec-notes"><h2><span class="sec-n" aria-hidden="true">3</span>Notes and status</h2><div class="bill-grid">'
     . '<label class="span-all">Notes<small class="hint">Printed on each invoice</small><textarea name="notes" rows="3" maxlength="2000">' . e($fv('notes')) . '</textarea></label>'
     . '<label class="check"><input type="checkbox" name="is_active" value="1"' . ($activeChecked ? ' checked' : '') . '> Active (untick to pause)</label>'
-    . '</div></section><div class="bill-submit"><button type="submit">' . ($rid ? 'Save schedule' : 'Add recurring invoice') . '</button></div></form>';
+    . '</div></section><div class="actionbar"><button type="submit">' . view_icon($rid ? 'save' : 'plus') . ($rid ? 'Save schedule' : 'Add recurring invoice') . '</button>'
+    . '<a class="button ghost" href="' . ($rid ? 'recurring.php' : 'recurring.php') . '">Cancel</a></div></form>';
 view_foot();

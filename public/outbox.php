@@ -64,7 +64,7 @@ $statusPill = static function (array $o): string {
 
 view_head('Outbox');
 echo view_page_head('Outbox', 'Emails the automations prepared, waiting for you to send or skip them. Nothing here is ever sent twice.',
-    '<a class="button secondary" href="automations.php">Automations</a>');
+    '<a class="button secondary" href="automations.php">' . view_icon('automations') . 'Automations</a>');
 view_flash();
 echo '<nav class="tabs"><a href="outbox.php"' . ($tab === 'waiting' ? ' class="active"' : '') . '>Waiting (' . (int)($counts['pending'] + $counts['failed']) . ')</a>'
     . '<a href="outbox.php?tab=history"' . ($tab === 'history' ? ' class="active"' : '') . '>History</a></nav>';
@@ -72,7 +72,7 @@ echo '<nav class="tabs"><a href="outbox.php"' . ($tab === 'waiting' ? ' class="a
 if ($tab === 'waiting') {
     $rows = outbox_list($pdo, ['pending', 'failed'], 50, true);
     if (!$rows) {
-        echo '<p class="empty">Nothing is waiting. Every automated email has been sent or skipped.</p>';
+        echo '<div class="state"><strong>Nothing is waiting</strong>Every automated email has been sent or skipped.</div>';
     }
     foreach ($rows as $o) {
         $p = outbox_preview($pdo, $o);
@@ -108,8 +108,8 @@ if ($tab === 'waiting') {
         echo '<form method="post" action="outbox.php" class="au-decide">' . csrf_field() . '<input type="hidden" name="id" value="' . (int)$o['id'] . '">'
             . '<label>Personal note (optional; shown at the top of the email, or kept as the reason if you skip)'
             . '<textarea name="note" rows="2" maxlength="2000"></textarea></label>'
-            . '<div class="au-actions"><button type="submit" name="action" value="send">' . ($failed ? 'Retry send' : 'Send') . '</button>'
-            . '<button type="submit" name="action" value="skip" class="secondary">Skip</button></div></form>'
+            . '<div class="au-actions"><button type="submit" name="action" value="send">' . view_icon('mail') . ($failed ? 'Retry send' : 'Send') . '</button>'
+            . '<button type="submit" name="action" value="skip" class="secondary">' . view_icon('close') . 'Skip</button></div></form>'
             . '</section>';
     }
 } else {

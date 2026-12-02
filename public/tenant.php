@@ -449,15 +449,43 @@ foreach ($errors as $m) {
     echo '<p class="flash flash-error">' . e($m) . '</p>';
 }
 
-echo view_page_head($tenant ? e($tenant['name']) : 'Add business');
+// A failed action reopens the tab it came from (the errors above the tabs do not steer the choice).
+$openTab = '';
+if (isset($action) && $errors) {
+    $tabOf = ['save' => 'details', 'regen_key' => 'details', 'payment' => 'pay', 'lifetime_set' => 'pay', 'lifetime_end' => 'pay',
+        'override_set' => 'pay', 'override_clear' => 'pay', 'payment_void' => 'history', 'payment_refund' => 'history', 'go_live_send' => 'system'];
+    $openTab = $tabOf[$action] ?? (strpos((string)$action, 'trial_') === 0 ? 'licence' : '');
+}
+$tOpen = static fn(string $tab): string => $openTab === $tab ? ' data-tab-open' : '';
 
+if (!$tenant) {
+    echo view_page_head('Add business', 'A new customer system. You get its licence key once it is saved.', '', '<a href="index.php">Businesses</a>');
+}
 if ($tenant) {
     $computed = status_compute($tenant, $today);
     $sched = status_schedule($tenant['paid_until'], (int)$tenant['grace_days'], (int)$tenant['readonly_days'], $today);
     $trialWords = trial_words($tenant, $today);
-    echo '<nav class="jump" aria-label="On this page"><a href="#g-licence">Licence and trial</a><a href="#g-system">Customer system</a>'
-        . '<a href="#g-pay">Payments and licence changes</a><a href="#g-details">Details and key</a><a href="#g-history">History</a></nav>';
-    echo '<div class="group-h first" id="g-licence" role="heading" aria-level="2">Licence and trial</div>';
+    $tClient = client_for_tenant($pdo, (int)$tenant['id']);
+    echo view_page_head(e($tenant['name']) . ' ' . view_pill($computed, !empty($tenant['status_override'])) . ($trialWords !== '' ? ' ' . view_trial_tag($trialWords) : ''),
+        e(trim((string)$tenant['domain'] . ((string)$tenant['plan'] !== '' ? ' · ' . $tenant['plan'] . ' plan' : ''))),
+        '<a class="button" href="document.php?new=invoice&amp;tenant=' . (int)$tenant['id'] . '">' . view_icon('plus') . 'New invoice</a>'
+        . '<a class="button secondary" href="statement.php?tenant=' . (int)$tenant['id'] . '">' . view_icon('billing') . 'Statement</a>'
+        . ($tClient ? '<a class="button secondary" href="client.php?id=' . (int)$tClient['id'] . '">' . view_icon('clients') . 'Client page</a>' : ''),
+        '<a href="index.php">Businesses</a>');
+    if ($shownKey !== null) {
+        // Shown once, so it sits above the tabs where no tab can hide it.
+        echo '<section class="card key"><h2>Licence key (API key), shown once</h2>'
+            . '<p>Copy this now. Put it in the business\'s settings file (<code>LICENCE_KEY=</code>), or the business\'s admin can paste it on their <strong>Licence</strong> page (Change licence key). It cannot be shown again; if lost, generate a new one.</p>'
+            . '<p><code class="keybox">' . e($shownKey) . '</code></p>'
+            . '<p class="muted">Short name to use with it: <code>' . e($tenant['slug']) . '</code></p></section>';
+    }
+    echo '<div data-tabs><div class="tabs" role="tablist" aria-label="This business">'
+        . '<button type="button" role="tab" data-tab="licence">Licence and trial</button>'
+        . '<button type="button" role="tab" data-tab="system">Customer system</button>'
+        . '<button type="button" role="tab" data-tab="pay">Payments and licence changes</button>'
+        . '<button type="button" role="tab" data-tab="details">Details and key</button>'
+        . '<button type="button" role="tab" data-tab="history">History</button></div>';
+    echo '<section class="tab-panel" data-tab-panel="licence" id="g-licence"' . $tOpen('licence') . '>';
     echo '<section class="card"><h2>Status now</h2><p>' . view_pill($computed, !empty($tenant['status_override']))
         . ($trialWords !== '' ? ' ' . view_trial_tag($trialWords) : '') . '</p>';
     if (!empty($tenant['status_override'])) {
@@ -484,13 +512,6 @@ if ($tenant) {
             . ', read only until ' . e($roEnd) . ', suspended after that.</p>';
     }
     echo '</section>';
-
-    if ($shownKey !== null) {
-        echo '<section class="card key"><h2>Licence key (API key), shown once</h2>'
-            . '<p>Copy this now. Put it in the business\'s settings file (<code>LICENCE_KEY=</code>), or the business\'s admin can paste it on their <strong>Licence</strong> page (Change licence key). It cannot be shown again; if lost, generate a new one.</p>'
-            . '<p><code class="keybox">' . e($shownKey) . '</code></p>'
-            . '<p class="muted">Short name to use with it: <code>' . e($tenant['slug']) . '</code></p></section>';
-    }
 
     // Free trial (Part 3): start / extend / end / convert.
     $tid0 = (int)$tenant['id'];
@@ -591,7 +612,7 @@ if ($tenant) {
             . '<label class="span-2">Why<small class="hint">Kept in the audit log</small><input type="text" name="reason" required minlength="5" maxlength="255" placeholder="Trying the new modules"></label></div>'
             . '<button type="submit" class="secondary">Start a new free trial</button></form></div></details>';
     }
-    echo '</section>';
+    echo '</section></section>';
 
     // HMS staff (owner 2026-11-10): who can sign in to this business's HMS, managed from the panel (public/staff.php).
     $hmsWaiting = 0;
@@ -603,13 +624,13 @@ if ($tenant) {
     } catch (Throwable $e) {
         error_log('tenant hms counts: ' . $e->getMessage());
     }
-    echo '<div class="group-h" id="g-system" role="heading" aria-level="2">Customer system</div><p class="muted">The HMS this business runs: its staff, its Assistant and the go-live email.</p>';
+    echo '<section class="tab-panel" data-tab-panel="system" id="g-system"' . $tOpen('system') . '><p class="muted">The HMS this business runs: its staff, its Assistant and the go-live email.</p>';
     echo '<section class="card" id="hms-staff"><h2>HMS staff and permissions</h2>'
         . '<p class="muted">Add staff, change their role or permissions, or deactivate someone in this business\'s HMS, wherever it is hosted. '
         . 'Each change travels in its next signed licence answer. Modules are set under Details below; the HMS switches off any module not ticked there, for its administrators too.</p>'
         . '<p>' . (!empty($tenant['hms_synced_at']) ? e($hmsStaff . ' active staff') . ' &middot; list from ' . e(billing_date(substr((string)$tenant['hms_synced_at'], 0, 10))) : 'No staff list received yet')
         . ($hmsWaiting > 0 ? ' &middot; <strong>' . e($hmsWaiting . ' change' . ($hmsWaiting === 1 ? '' : 's') . ' waiting') . '</strong>' : '') . '</p>'
-        . '<p><a class="button secondary" href="staff.php?id=' . $tid0 . '">Manage HMS staff</a></p></section>';
+        . '<p><a class="button secondary" href="staff.php?id=' . $tid0 . '">' . view_icon('users') . 'Manage HMS staff</a></p></section>';
 
     // The Assistant (AI) package (owner 2026-11-11): key, models, test and send to the hotel (public/ai.php, app/ai.php).
     $aiCfg = null;
@@ -625,7 +646,7 @@ if ($tenant) {
         . '<p>' . (ai_licensed($tenant) ? 'Add-on in the licence' : 'Add-on not in the licence')
         . ($aiCfg && !empty($aiCfg['key_last4']) ? ' &middot; ' . e(ai_provider_label((string)$aiCfg['provider'])) . ' key ' . e("\u{2022}\u{2022}\u{2022}\u{2022}" . $aiCfg['key_last4']) : '')
         . ($aiState !== null ? ' &middot; at the hotel: ' . ($aiState['enabled'] ? 'on' : 'off') : '') . '</p>'
-        . '<p><a class="button secondary" href="ai.php?id=' . $tid0 . '">Manage the Assistant</a></p></section>';
+        . '<p><a class="button secondary" href="ai.php?id=' . $tid0 . '">' . view_icon('settings') . 'Manage the Assistant</a></p></section>';
 
     // Go-live introduction email (owner 2026-11-09): sent by hand when the business is ready to go live.
     echo '<section class="card" id="golive"><h2>Introduction email</h2>'
@@ -635,13 +656,12 @@ if ($tenant) {
         . '<input type="hidden" name="action" value="go_live_send">'
         . '<input type="hidden" name="once" value="' . e(billing_once_issue('go_live_' . $tid0)) . '">'
         . '<label>Personal note at the top<small class="hint">Optional</small><textarea name="message" rows="3" maxlength="2000"></textarea></label>'
-        . '<button type="submit" class="secondary">Send introduction email</button></form></section>';
+        . '<button type="submit" class="secondary">' . view_icon('mail') . 'Send introduction email</button></form></section></section>';
 
     // Billing (2026-11-09): what this business owes on sent invoices.
     $bill = billing_tenant_summary($pdo, (int)$tenant['id']);
     $tid = (int)$tenant['id'];
-    $tClient = client_for_tenant($pdo, $tid);
-    echo '<div class="group-h" id="g-pay" role="heading" aria-level="2">Payments and licence changes</div>';
+    echo '<section class="tab-panel" data-tab-panel="pay" id="g-pay"' . $tOpen('pay') . '>';
     echo '<section class="card"><h2>Billing</h2><div class="bill-stats">'
         . '<p><span class="muted">Owed' . view_q('What this business still owes on its sent invoices, in its own currency (drafts and void invoices never count).') . '</span><strong>' . e(billing_money($bill['owed'], $bill['currency'])) . '</strong></p>'
         . '<p><span class="muted">Overdue' . view_q('The part of that owed which is past its due date.') . '</span><strong' . ($bill['overdue'] > BILLING_TOLERANCE ? ' class="bill-overdue"' : '') . '>'
@@ -722,7 +742,7 @@ if ($tenant) {
         . '<label>Amount received<small class="hint">' . e($tenant['currency']) . '</small><input type="text" name="amount" inputmode="decimal" required'
         . ' value="' . e($tenant['monthly_fee']) . '"></label>'
         . '<label>Reference<small class="hint">Receipt, transfer or cheque number</small><input type="text" name="reference" required minlength="3" maxlength="190"></label></div>'
-        . '<button type="submit">Record payment</button></form></section>';
+        . '<button type="submit">' . view_icon('check') . 'Record payment</button></form></section>';
     }
 
     echo '<section class="card"><h2>Status override</h2>'
@@ -736,7 +756,7 @@ if ($tenant) {
         echo '<option value="' . e($s) . '"' . ($tenant['status_override'] === $s ? ' selected' : '') . '>' . e($s) . '</option>';
     }
     echo '</select></label><label>Reason<input type="text" name="reason" required minlength="5" maxlength="255"></label></div>'
-        . '<button type="submit">Set override</button></form>';
+        . '<button type="submit" class="secondary">Set override</button></form>';
     if (!empty($tenant['status_override'])) {
         echo '<form method="post" action="tenant.php?id=' . (int)$tenant['id'] . '" class="tool">' . csrf_field()
             . '<input type="hidden" name="action" value="override_clear"><input type="hidden" name="id" value="' . (int)$tenant['id'] . '">'
@@ -744,12 +764,12 @@ if ($tenant) {
             . '<div class="tool-fields"><label>Reason<input type="text" name="reason" required minlength="5" maxlength="255"></label></div>'
             . '<button type="submit" class="secondary">Clear override</button></form>';
     }
-    echo '</div></section>';
+    echo '</div></section></section>';
 }
 
 // Details form (add or edit).
 if ($tenant) {
-        echo '<div class="group-h" id="g-details" role="heading" aria-level="2">Details and key</div>';
+    echo '<section class="tab-panel" data-tab-panel="details" id="g-details"' . $tOpen('details') . '>';
 }
 echo '<section class="card"><h2>' . ($tenant ? 'Details' : 'New business') . '</h2>'
     . '<form method="post" action="tenant.php' . ($tenant ? '?id=' . (int)$tenant['id'] : '') . '">' . csrf_field()
@@ -803,7 +823,8 @@ echo '<h3 class="form-sec">Licence and price</h3><div class="bill-grid">'
     . '<label class="span-2">Billing address<small class="hint">Printed on invoices</small><textarea name="billing_address" rows="3" maxlength="1000">' . e($v('billing_address')) . '</textarea></label>'
     . '<label class="span-2">Notes<small class="hint">Only you see these</small><textarea name="notes" rows="3" maxlength="2000">' . e($v('notes')) . '</textarea></label>'
     . '</div>'
-    . '<button type="submit">' . ($tenant ? 'Save details' : 'Add business') . '</button></form></section>';
+    . '<div class="actionbar"><button type="submit">' . view_icon($tenant ? 'save' : 'plus') . ($tenant ? 'Save details' : 'Add business') . '</button>'
+    . '<a class="button ghost" href="' . ($tenant ? 'tenant.php?id=' . (int)$tenant['id'] : 'index.php') . '">Cancel</a></div></form></section>';
 
 if ($tenant) {
     $hint = (string)($tenant['api_key_hint'] ?? '');
@@ -813,12 +834,12 @@ if ($tenant) {
         . '<p class="muted">The full key is never stored here (only a scrambled copy), so it cannot be shown again. Generating a new key stops the old one working immediately; give the new one to the business straight after.</p>'
         . '<form method="post" action="tenant.php?id=' . (int)$tenant['id'] . '">' . csrf_field()
         . '<input type="hidden" name="action" value="regen_key"><input type="hidden" name="id" value="' . (int)$tenant['id'] . '">'
-        . '<button type="submit" class="danger">Generate new licence key</button></form></section>';
+        . '<button type="submit" class="danger">' . view_icon('key') . 'Generate new licence key</button></form></section></section>';
 
     $pay = $pdo->prepare('SELECT * FROM cp_payments WHERE tenant_id = ? ORDER BY id DESC LIMIT 10');
     $pay->execute([(int)$tenant['id']]);
     $payments = $pay->fetchAll();
-    echo '<div class="group-h" id="g-history" role="heading" aria-level="2">History</div>';
+    echo '<section class="tab-panel" data-tab-panel="history" id="g-history"' . $tOpen('history') . '>';
     echo '<section class="card"><h2>Recent payments</h2>';
     if (!$payments) {
         echo '<p class="empty">None recorded yet.</p>';
@@ -903,7 +924,7 @@ if ($tenant) {
         }
         echo '</tbody></table></div>';
     }
-    echo '</section>';
+    echo '</section></section></div>';
 }
 // Confirm boxes (data-confirm) and once-only buttons (js-once) on this page's forms.
 echo '<script src="assets/billing.js" defer></script>';

@@ -13,7 +13,7 @@ $f = ['kind' => isset(client_kinds()[$g('kind')]) ? $g('kind') : '', 'hosted' =>
 $rows = client_search($pdo, $q, ['kind' => $f['kind'], 'hosted' => $f['hosted'], 'active' => $f['active'] === 'any' ? '' : $f['active']]);
 
 view_head('Clients');
-echo view_page_head('Clients', 'Everyone you bill, companies and individuals, hosted or not, and what each one owes.', '<a class="button" href="client.php?new=1">Add client</a>');
+echo view_page_head('Clients', 'Everyone you bill, companies and individuals, hosted or not, and what each one owes.', '<a class="button" href="client.php?new=1">' . view_icon('plus') . 'Add client</a>');
 view_flash();
 $sel = static fn(string $cur, string $val): string => $cur === $val ? ' selected' : '';
 echo '<form method="get" action="clients.php" class="bill-filter">'
@@ -26,7 +26,7 @@ echo '</select></label><label>Hosted<select name="hosted"><option value="">Any</
     . '<option value="0"' . $sel($f['hosted'], '0') . '>Not hosted</option></select></label>'
     . '<label>Status<select name="active"><option value="1"' . $sel($f['active'], '1') . '>Active</option><option value="0"' . $sel($f['active'], '0') . '>Inactive</option>'
     . '<option value="any"' . $sel($f['active'], 'any') . '>Any</option></select></label>'
-    . '<button type="submit" class="secondary">Show</button></form>';
+    . '<button type="submit" class="secondary">' . view_icon('search') . 'Show</button></form>';
 
 if (!$rows) {
     echo '<p class="empty">' . ($q !== '' || $f['kind'] !== '' || $f['hosted'] !== '' ? 'No clients match.' : 'No clients yet. Add one, or add a business: it gets its client automatically.') . '</p>';

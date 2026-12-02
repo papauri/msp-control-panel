@@ -446,10 +446,9 @@ view_flash();
 foreach ($errors as $m) {
     echo '<p class="flash flash-error">' . e($m) . '</p>';
 }
-echo '<p class="muted"><a href="invoices.php' . ($isInvoice ? '' : '?tab=quotes') . '">Billing</a>'
-    . ($client ? ' &rsaquo; <a href="client.php?id=' . (int)$client['id'] . '">' . e($client['name']) . '</a>' : '') . '</p>';
 echo view_page_head($isNew ? 'New ' . e(strtolower($label)) : e($label . ' ' . $doc['number']) . ' <span class="pill pill-' . e($pillClass[$doc['status']] ?? 'grace') . '">'
-    . e($statuses[$doc['status']] ?? $doc['status']) . '</span>' . ($doc['is_overdue'] ? ' <span class="pill pill-suspended">Overdue</span>' : ''));
+    . e($statuses[$doc['status']] ?? $doc['status']) . '</span>' . ($doc['is_overdue'] ? ' <span class="pill pill-suspended">Overdue</span>' : ''),
+    '', '', '<a href="invoices.php' . ($isInvoice ? '' : '?tab=quotes') . '">Billing</a>');
 
 $canSend = !$isNew && !in_array($doc['status'], ['void', 'converted'], true);
 $lockHead = $mode === 'lines';
@@ -502,39 +501,39 @@ if (!$isNew) {
     }
     echo '</div><div class="bill-actions doc-actions">';
     if ($mode !== 'none') {
-        echo '<button type="submit" form="doc-form">Save</button>'; // the editor form below (id doc-form)
+        echo '<button type="submit" form="doc-form">' . view_icon('save') . 'Save</button>'; // the editor form below (id doc-form)
     }
     if ($canSend) {
-        echo '<a class="button secondary" href="#email">Preview &amp; send</a>';
+        echo '<a class="button secondary" href="#email">' . view_icon('mail') . 'Preview &amp; send</a>';
     }
     if (!$isInvoice && $doc['status'] !== 'converted') {
         echo '<form method="post" action="' . $post . '" class="inline" data-confirm="Create an invoice from this quotation?">' . $hidden
-            . '<input type="hidden" name="action" value="convert"><button type="submit" class="secondary">Convert to invoice</button></form>';
-        foreach (['accepted' => 'Mark accepted', 'declined' => 'Mark declined'] as $stt => $btn) {
+            . '<input type="hidden" name="action" value="convert"><button type="submit" class="secondary">' . view_icon('copy') . 'Convert to invoice</button></form>';
+        foreach (['accepted' => ['Mark accepted', 'check'], 'declined' => ['Mark declined', 'close']] as $stt => [$btn, $btnIcon]) {
             if ($doc['status'] !== $stt) {
                 echo '<form method="post" action="' . $post . '" class="inline">' . $hidden
-                    . '<input type="hidden" name="action" value="status"><input type="hidden" name="status" value="' . e($stt) . '"><button type="submit" class="secondary">' . e($btn) . '</button></form>';
+                    . '<input type="hidden" name="action" value="status"><input type="hidden" name="status" value="' . e($stt) . '"><button type="submit" class="ghost">' . view_icon($btnIcon) . e($btn) . '</button></form>';
             }
         }
     }
     if ($doc['status'] === 'draft') {
         echo '<form method="post" action="' . $post . '" class="inline" data-confirm="Mark as sent without emailing it (for example, handed over by hand)?">' . $hidden
-            . '<input type="hidden" name="action" value="status"><input type="hidden" name="status" value="sent"><button type="submit" class="secondary">Mark as sent</button></form>';
+            . '<input type="hidden" name="action" value="status"><input type="hidden" name="status" value="sent"><button type="submit" class="ghost">' . view_icon('check') . 'Mark as sent</button></form>';
     }
-    echo '<a class="button secondary" href="document.php?id=' . (int)$doc['id'] . '&amp;view=pdf" target="_blank" rel="noopener">View PDF</a>'
+    echo '<a class="button secondary" href="document.php?id=' . (int)$doc['id'] . '&amp;view=pdf" target="_blank" rel="noopener">' . view_icon('eye') . 'View PDF</a>'
         . '<form method="post" action="' . $post . '" class="inline">' . $hidden
-        . '<input type="hidden" name="action" value="pdf"><button type="submit" class="secondary">Download PDF</button></form>';
+        . '<input type="hidden" name="action" value="pdf"><button type="submit" class="secondary">' . view_icon('download') . 'Download PDF</button></form>';
     if ($client) {
-        echo '<a class="button secondary" href="statement.php?client=' . (int)$client['id'] . '">Statement</a>';
+        echo '<a class="button ghost" href="statement.php?client=' . (int)$client['id'] . '">' . view_icon('billing') . 'Statement</a>';
     }
     if ($isInvoice && in_array($doc['status'], ['draft', 'sent'], true) && (float)$doc['amount_paid'] <= BILLING_TOLERANCE) {
         echo '<span class="doc-end"><form method="post" action="' . $post . '" class="inline" data-confirm="Void this invoice? It stays on record but no longer counts as owed. This cannot be undone.">' . $hidden
-            . '<input type="hidden" name="action" value="void"><button type="submit" class="danger">Void invoice</button></form></span>';
+            . '<input type="hidden" name="action" value="void"><button type="submit" class="danger">' . view_icon('close') . 'Void invoice</button></form></span>';
     }
     // Draft quotation never sent: may be deleted (billing_quote_delete re-checks everything on the server).
     if (!$isInvoice && $doc['status'] === 'draft' && empty($doc['sent_at'])) {
         echo '<span class="doc-end"><form method="post" action="' . $post . '" class="inline" data-confirm="Delete this draft quotation? It is removed for good (the audit log keeps a copy).">' . $hidden
-            . '<input type="hidden" name="action" value="delete_quote"><button type="submit" class="danger">Delete draft</button></form></span>';
+            . '<input type="hidden" name="action" value="delete_quote"><button type="submit" class="danger">' . view_icon('trash') . 'Delete draft</button></form></span>';
     }
     echo '</div></section>';
 }
@@ -574,7 +573,7 @@ $lineRow = static function (array $l, bool $edit) use ($cur): string {
         . '<td data-label="Unit price"><input type="text" name="line_unit_price[]" inputmode="decimal" class="in-price" value="' . e($l['unit_price']) . '"></td>'
         . '<td data-label="Cost (yours)"><input type="text" name="line_cost_price[]" inputmode="decimal" class="in-cost" title="What one costs you. Only you see it; never printed." value="' . e($l['cost_price']) . '"></td>'
         . '<td data-label="Total" class="num nw line-total">' . e($total) . '</td>'
-        . '<td data-label=""><button type="button" class="secondary js-remove-line" title="Remove this line">Remove</button></td></tr>';
+        . '<td data-label=""><button type="button" class="ghost js-remove-line" title="Remove this line">' . view_icon('trash') . 'Remove</button></td></tr>';
 };
 
 if ($mode === 'none') {
@@ -660,7 +659,7 @@ if ($mode === 'none') {
     }
     echo '</tbody></table></div>'
         . '<template id="line-template">' . $lineRow(['qty' => '1', 'item' => '', 'description' => '', 'unit_price' => ''], true) . '</template>'
-        . '<div class="bill-add"><div class="bill-add-group"><button type="button" class="secondary" id="add-line">Add line</button></div>';
+        . '<div class="bill-add"><div class="bill-add-group"><button type="button" class="secondary" id="add-line">' . view_icon('plus') . 'Add line</button></div>';
     if ($catalog) {
         $cats = billing_catalog_categories();
         echo '<div class="bill-add-group"><label class="inline-label">Saved item<select id="catalog-pick"><option value="">Choose…</option>';
@@ -675,10 +674,10 @@ if ($mode === 'none') {
             }
             echo '</optgroup>';
         }
-        echo '</select></label><button type="button" class="secondary" id="add-catalog">Add saved item</button></div>';
+        echo '</select></label><button type="button" class="secondary" id="add-catalog">' . view_icon('plus') . 'Add saved item</button></div>';
     }
     echo '<div class="bill-add-group"><label class="inline-label">Months<input type="number" id="sub-months" min="1" max="60" value="1"></label>'
-        . '<button type="button" class="secondary" id="add-sub" title="Adds the chosen hosted business\'s licence at its monthly fee">Add licence subscription</button></div>'
+        . '<button type="button" class="secondary" id="add-sub" title="Adds the chosen hosted business\'s licence at its monthly fee">' . view_icon('plus') . 'Add licence subscription</button></div>'
         . '<span class="muted add-msg" id="sub-msg" hidden>Choose a hosted business as the client first.</span></div></section>';
 
     echo '<section class="card" id="sec-totals"><h2><span class="sec-n" aria-hidden="true">4</span>Totals</h2>'
@@ -691,7 +690,8 @@ if ($mode === 'none') {
 
     echo '<section class="card" id="sec-notes"><h2><span class="sec-n" aria-hidden="true">5</span>Notes</h2><div class="bill-grid">'
         . '<label class="span-all">Notes<small class="hint">Printed</small><textarea name="notes" rows="3" maxlength="2000"' . $dis . '>' . e($fv('notes')) . '</textarea></label></div></section>'
-        . '<div class="bill-submit"><button type="submit">' . ($isNew ? 'Create ' . e(strtolower($label)) : 'Save') . '</button></div></form>';
+        . '<div class="actionbar"><button type="submit">' . view_icon($isNew ? 'plus' : 'save') . ($isNew ? 'Create ' . e(strtolower($label)) : 'Save') . '</button>'
+        . '<a class="button ghost" href="' . ($isNew ? 'invoices.php' . ($isInvoice ? '' : '?tab=quotes') : 'document.php?id=' . (int)$doc['id']) . '">Cancel</a></div></form>';
 }
 
 if (!$isNew) {
@@ -708,7 +708,9 @@ if (!$isNew) {
     $draft = isset($_GET['draft']) && is_string($_GET['draft']) ? send_preview_draft($_GET['draft'], $adminId, 'document') : [];
     $dSend = in_array($draft['action'] ?? '', ['send', 'reminder'], true) && (int)($draft['id'] ?? 0) === (int)$doc['id'];
     $dPay = ($draft['action'] ?? '') === 'receipt_send' && (int)($draft['id'] ?? 0) === (int)$doc['id'] ? (int)($draft['payment_id'] ?? 0) : 0;
+    $panelSend = $panelPay = '';
     if ($canSend) {
+        ob_start();
         echo '<section class="card" id="email"><h2>Send by email</h2>'
             . '<p class="muted">Shows a preview of the branded email with the ' . e(strtolower($label)) . ' attached as a PDF; nothing is sent until you click Send now there. Sending a draft marks it as sent.</p>'
             . '<form method="post" action="document.php?id=' . (int)$doc['id'] . '">' . $hidden . '<div class="bill-grid">'
@@ -716,15 +718,17 @@ if (!$isNew) {
             . '<label>Copy to<small class="hint">Optional</small><input type="text" name="cc" maxlength="1500" value="' . e($dSend ? (string)($draft['cc'] ?? '') : $defCc) . '"></label>'
             . '<label class="span-all">Personal note<small class="hint">Shown at the top of the email</small><textarea name="message" rows="3" maxlength="2000">' . e($dSend ? (string)($draft['message'] ?? '') : '') . '</textarea></label>'
             . '</div><div class="bill-actions">'
-            . '<button type="submit" name="action" value="send">Preview ' . e(strtolower($label)) . ' email</button>'
-            . ($canRemind ? '<button type="submit" name="action" value="reminder" class="secondary">Preview reminder</button>' : '')
+            . '<button type="submit" name="action" value="send">' . view_icon('mail') . 'Preview ' . e(strtolower($label)) . ' email</button>'
+            . ($canRemind ? '<button type="submit" name="action" value="reminder" class="secondary">' . view_icon('mail') . 'Preview reminder</button>' : '')
             . '</div></form></section>';
+        $panelSend = ob_get_clean();
     }
 
     if ($isInvoice) {
         $canPay = in_array($doc['status'], ['draft', 'sent'], true) && $doc['balance'] > BILLING_TOLERANCE;
         $payments = billing_doc_payments($pdo, (int)$doc['id']);
         if ($canPay || $payments) {
+            ob_start();
             echo '<section class="card" id="payments"><h2>Payments</h2>';
             if ($canPay) {
                 echo '<div id="pay"><h3 class="form-sec">Record a payment</h3>'
@@ -739,7 +743,7 @@ if (!$isNew) {
                     echo '<option value="' . e($mk) . '">' . e($ml) . '</option>';
                 }
                 echo '</select></label><label>Reference<small class="hint">Receipt, transfer or cheque number</small><input type="text" name="reference" required minlength="3" maxlength="190"></label></div>'
-                    . '<button type="submit">Record payment</button></form></div>';
+                    . '<button type="submit">' . view_icon('check') . 'Record payment</button></form></div>';
             }
             echo '<h3 class="form-sec' . ($canPay ? ' bill-sub-sec' : '') . '">Payments recorded</h3>';
         }
@@ -791,12 +795,12 @@ if (!$isNew) {
                 }
                 echo '<td data-label="Receipt"><form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="inline">' . $hidden
                     . '<input type="hidden" name="action" value="receipt_pdf"><input type="hidden" name="payment_id" value="' . (int)$p['id'] . '">'
-                    . '<button type="submit" class="secondary">Download receipt</button></form> '
+                    . '<button type="submit" class="secondary">' . view_icon('download') . 'Download receipt</button></form> '
                     . '<details' . ($dPay === (int)$p['id'] ? ' open' : '') . '><summary>Send receipt</summary><form method="post" action="document.php?id=' . (int)$doc['id'] . '" class="spaced">' . $hidden
                     . '<input type="hidden" name="action" value="receipt_send"><input type="hidden" name="payment_id" value="' . (int)$p['id'] . '">'
                     . '<div class="bill-grid"><label>To<input type="text" name="to" required maxlength="500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['to'] ?? '') : $defTo) . '"></label>'
                     . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['cc'] ?? '') : $defCc) . '"></label></div>'
-                    . '<button type="submit">Preview receipt</button></form></details>' . $fix . '</td></tr>';
+                    . '<button type="submit">' . view_icon('eye') . 'Preview receipt</button></form></details>' . $fix . '</td></tr>';
             }
             echo '</tbody></table></div>';
         } elseif ($canPay) {
@@ -804,10 +808,12 @@ if (!$isNew) {
         }
         if ($canPay || $payments) {
             echo '</section>';
+            $panelPay = ob_get_clean();
         }
     }
 
     $log = billing_email_log($pdo, (int)$doc['id']);
+    ob_start();
     echo '<section class="card" id="history"><h2>Email history</h2>';
     if (!$log) {
         echo '<p class="empty">Nothing emailed yet.</p>';
@@ -825,5 +831,29 @@ if (!$isNew) {
         echo '</tbody></table></div>';
     }
     echo '</section>';
+    $panelHist = ob_get_clean();
+
+    // Send / Payments / Email history: one tab each (the anchors #email, #pay, #payments and #history open the right one).
+    $panels = [];
+    if ($panelSend !== '') {
+        $panels['send'] = ['Send by email', $panelSend, $dSend];
+    }
+    if ($panelPay !== '') {
+        $panels['payments'] = ['Payments', $panelPay, $dPay > 0];
+    }
+    $panels['history'] = ['Email history', $panelHist, false];
+    if (count($panels) < 2) {
+        echo $panelHist;
+    } else {
+        echo '<div data-tabs><div class="tabs" role="tablist" aria-label="Send, payments and email history">';
+        foreach ($panels as $pk => $pv) {
+            echo '<button type="button" role="tab" data-tab="' . e($pk) . '">' . e($pv[0]) . '</button>';
+        }
+        echo '</div>';
+        foreach ($panels as $pk => $pv) {
+            echo '<div class="tab-panel" data-tab-panel="' . e($pk) . '"' . ($pv[2] ? ' data-tab-open' : '') . '>' . $pv[1] . '</div>';
+        }
+        echo '</div>';
+    }
 }
 view_foot();

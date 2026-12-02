@@ -37,9 +37,9 @@ foreach ($owing as $o) {
 }
 
 view_head('Billing');
-echo view_page_head('Billing', '', '<a class="button" href="document.php?new=invoice' . ($fClient ? '&amp;client=' . $fClient : '') . '">New invoice</a>'
-    . '<a class="button secondary" href="document.php?new=quote' . ($fClient ? '&amp;client=' . $fClient : '') . '">New quotation</a>'
-    . '<a class="button secondary" href="clients.php">Clients</a><a class="button secondary" href="recurring.php">Recurring invoices</a>');
+echo view_page_head('Billing', 'What is due, what is overdue, and every invoice and quotation.', '<a class="button" href="document.php?new=invoice' . ($fClient ? '&amp;client=' . $fClient : '') . '">' . view_icon('plus') . 'New invoice</a>'
+    . '<a class="button secondary" href="document.php?new=quote' . ($fClient ? '&amp;client=' . $fClient : '') . '">' . view_icon('plus') . 'New quotation</a>'
+    . '<a class="button secondary" href="clients.php">' . view_icon('clients') . 'Clients</a><a class="button secondary" href="recurring.php">' . view_icon('automations') . 'Recurring invoices</a>');
 view_flash();
 
 // Billing board: what needs attention now. Amounts per currency, never added together.
@@ -117,7 +117,7 @@ if ($tab === 'owing') {
                 . '<td data-label="Overdue" class="nw num' . ($o['overdue'] > BILLING_TOLERANCE ? ' bill-overdue' : '') . '">' . e(billing_money($o['overdue'], $o['currency'])) . '</td>'
                 . '<td data-label="Oldest due" class="nw">' . ($o['oldest_due'] ? e(billing_date($o['oldest_due'])) . ($late ? ' <span class="pill pill-suspended">Overdue</span>' : '') : view_empty()) . '</td>'
                 . '<td data-label="Billing email">' . ($o['billing_email'] !== '' ? view_trunc($o['billing_email']) : '<span class="muted">none: add on the client page</span>') . '</td>'
-                . '<td data-label="Statement"><a href="statement.php?client=' . (int)$o['client_id'] . '&amp;currency=' . e($o['currency']) . '">Statement</a></td></tr>';
+                . '<td data-label="Statement"><a class="button secondary" href="statement.php?client=' . (int)$o['client_id'] . '&amp;currency=' . e($o['currency']) . '">' . view_icon('billing') . 'Statement</a></td></tr>';
         }
         echo '</tbody></table></div>';
     }

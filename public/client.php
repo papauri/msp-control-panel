@@ -238,13 +238,14 @@ $detailsForm = static function () use ($client, $v): string {
         . '</div><div class="bill-grid"><label class="span-all">Notes<small class="hint">Only you see these</small><textarea name="notes" rows="3" maxlength="2000">' . e($v('notes')) . '</textarea></label></div>'
         . '<div class="bill-checks"><label class="check"><input type="checkbox" name="is_active" value="1"' . ($active ? ' checked' : '') . '> Active (shown in the client list on new invoices)</label></div>'
         . ($client && $client['tenant_id'] !== null ? '<p class="muted">This client is a hosted business: its name and billing contact are also saved on the business.</p>' : '')
-        . '<button type="submit">' . ($client ? 'Save details' : 'Add client') . '</button></form>';
+        . '<div class="actionbar"><button type="submit">' . view_icon($client ? 'save' : 'plus') . ($client ? 'Save details' : 'Add client') . '</button>'
+        . '<a class="button ghost" href="' . ($client ? 'client.php?id=' . (int)$client['id'] : 'clients.php') . '">Cancel</a></div></form>';
     return $h;
 };
 
 if ($isNewForm) {
     view_head('Add client');
-    echo '<p class="muted"><a href="clients.php">Clients</a></p>' . view_page_head('Add client');
+    echo view_page_head('Add client', '', '', '<a href="clients.php">Clients</a>');
     view_flash();
     foreach ($errors as $m) {
         echo '<p class="flash flash-error">' . e($m) . '</p>';
@@ -276,17 +277,17 @@ echo '<script src="assets/billing.js" defer></script>';
 // Copy-to picker (owner 2026-12-03): the plain "Copy to" box becomes chips; it still posts the same comma list.
 echo '<link rel="stylesheet" href="assets/cc-picker.css"><script src="assets/cc-picker.js" defer></script><script type="application/json" id="cc-candidates">'
     . json_encode(client_cc_candidates($pdo, $client, $toList), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) . '</script>';
-echo '<p class="muted"><a href="clients.php">Clients</a></p>';
 $today = status_today();
 $trialWords = $tenant ? trial_words($tenant, $today) : '';
 echo view_page_head(e($client['name']) . ' <span class="tag">' . e(client_kinds()[$client['kind']] ?? $client['kind']) . '</span>'
     . ($tenant ? ' <span class="tag">hosted</span>' : '') . ((int)$client['is_active'] !== 1 ? ' <span class="pill pill-suspended">Inactive</span>' : '')
     . ($trialWords !== '' ? ' ' . view_trial_tag($trialWords) : ''), '',
-    '<a class="button" href="document.php?new=invoice&amp;client=' . $cid . '">New invoice</a>'
-    . '<a class="button secondary" href="document.php?new=quote&amp;client=' . $cid . '">New quote</a>'
-    . '<a class="button secondary" href="statement.php?client=' . $cid . '">Statement</a>'
-    . '<a class="button secondary" href="#pay">Record payment</a>'
-    . '<a class="button secondary" href="recurring.php?new=1&amp;client=' . $cid . '">New recurring invoice</a>');
+    '<a class="button" href="document.php?new=invoice&amp;client=' . $cid . '">' . view_icon('plus') . 'New invoice</a>'
+    . '<a class="button secondary" href="document.php?new=quote&amp;client=' . $cid . '">' . view_icon('plus') . 'New quote</a>'
+    . '<a class="button secondary" href="statement.php?client=' . $cid . '">' . view_icon('billing') . 'Statement</a>'
+    . '<a class="button secondary" href="#pay">' . view_icon('check') . 'Record payment</a>'
+    . '<a class="button ghost" href="recurring.php?new=1&amp;client=' . $cid . '">' . view_icon('automations') . 'New recurring invoice</a>',
+    '<a href="clients.php">Clients</a>');
 view_flash();
 if ($tenant && trial_ending_within($tenant, $today, 7)) {
     echo '<p class="flash flash-info">The free trial of ' . e($tenant['name']) . ' ends on ' . e(billing_date((string)$tenant['trial_until']))
@@ -296,6 +297,17 @@ foreach ($errors as $m) {
     echo '<p class="flash flash-error">' . e($m) . '</p>';
 }
 
+// Email history is read here so its count can sit on the tab.
+$log = billing_email_log($pdo, null, null, 50, $cid);
+$cnt = static fn(int $n): string => $n > 0 ? ' <span class="muted">(' . $n . ')</span>' : '';
+echo '<div data-tabs><div class="tabs" role="tablist" aria-label="This client">'
+    . '<button type="button" role="tab" data-tab="overview">Overview</button>'
+    . '<button type="button" role="tab" data-tab="invoices">Invoices and quotations' . $cnt(count($docs)) . '</button>'
+    . '<button type="button" role="tab" data-tab="payments">Payments' . $cnt(count($payments)) . '</button>'
+    . '<button type="button" role="tab" data-tab="recurring">Recurring' . $cnt(count($schedules)) . '</button>'
+    . '<button type="button" role="tab" data-tab="history">Email history' . $cnt(count($log)) . '</button></div>';
+// A failed save reopens Overview (where the edit form is); a receipt sent back for editing reopens Payments.
+echo '<section class="tab-panel" data-tab-panel="overview"' . ($form !== null ? ' data-tab-open' : '') . '>';
 // Contact card
 echo '<section class="card bill-contact"><h2>Contact</h2><div class="bill-stats">'
     . '<p><span class="muted">Contact person</span><strong>' . ($client['contact_name'] ? e($client['contact_name']) : view_empty()) . '</strong></p>'
@@ -331,13 +343,13 @@ if ($sum['last_payment']) {
     $lp = $sum['last_payment'];
     echo '<p class="muted">Last payment: ' . e(billing_money((float)$lp['amount'], (string)$lp['currency'])) . ' on ' . e(billing_date(substr((string)$lp['created_at'], 0, 10))) . '.</p>';
 }
-echo '</section>';
+echo '</section></section>';
 
 // Record payment against one of the client's invoices (shown inside the Payments card below)
 $payable = array_values(array_filter($docs, static fn($d) => $d['kind'] === 'invoice' && in_array($d['status'], ['draft', 'sent'], true) && $d['balance'] > BILLING_TOLERANCE));
 
 // Documents
-echo '<section class="card"><h2>Invoices and quotations</h2>';
+echo '<section class="tab-panel" data-tab-panel="invoices"><section class="card"><h2>Invoices and quotations</h2>';
 if (!$docs) {
     echo '<p class="empty">No invoices or quotations yet. Use New invoice or New quote above.</p>';
 } else {
@@ -357,10 +369,10 @@ if (!$docs) {
     }
     echo '</tbody></table></div>';
 }
-echo '</section>';
+echo '</section></section>';
 
 // Payments, each with its receipt
-echo '<section class="card" id="payments"><h2>Payments</h2><div id="pay"><h3 class="form-sec">Record a payment</h3>';
+echo '<section class="tab-panel" data-tab-panel="payments"' . ($dPay > 0 ? ' data-tab-open' : '') . '><section class="card" id="payments"><h2>Payments</h2><div id="pay"><h3 class="form-sec">Record a payment</h3>';
 if (!$payable) {
     echo '<p class="empty">No unpaid invoices. Create an invoice first; every payment is recorded against an invoice'
         . ($tenant ? ' (licence payments without an invoice are on the <a href="tenant.php?id=' . (int)$tenant['id'] . '">business page</a>)' : '') . '.</p>';
@@ -380,7 +392,7 @@ if (!$payable) {
         echo '<option value="' . e($mk) . '">' . e($ml) . '</option>';
     }
     echo '</select></label><label>Reference<small class="hint">Receipt, transfer or cheque number</small><input type="text" name="reference" required minlength="3" maxlength="190"></label></div>'
-        . '<button type="submit">Record payment</button></form>';
+        . '<button type="submit">' . view_icon('check') . 'Record payment</button></form>';
 }
 echo '</div><h3 class="form-sec bill-sub-sec">Payments recorded</h3>';
 if (!$payments) {
@@ -407,19 +419,19 @@ if (!$payments) {
         }
         echo '<td data-label="Receipt"><form method="post" action="client.php?id=' . $cid . '" class="inline">' . $hidden
             . '<input type="hidden" name="action" value="receipt_pdf"><input type="hidden" name="payment_id" value="' . (int)$p['id'] . '">'
-            . '<button type="submit" class="secondary">Download receipt</button></form> '
+            . '<button type="submit" class="secondary">' . view_icon('download') . 'Download receipt</button></form> '
             . '<details' . ($dPay === (int)$p['id'] ? ' open' : '') . '><summary>Send receipt</summary><form method="post" action="client.php?id=' . $cid . '" class="spaced">' . $hidden
             . '<input type="hidden" name="action" value="receipt_send"><input type="hidden" name="payment_id" value="' . (int)$p['id'] . '">'
             . '<div class="bill-grid"><label>To<input type="text" name="to" required maxlength="500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['to'] ?? '') : $defTo) . '"></label>'
             . '<label>Copy to<input type="text" name="cc" maxlength="1500" value="' . e($dPay === (int)$p['id'] ? (string)($draft['cc'] ?? '') : $defCc) . '"></label></div>'
-            . '<button type="submit">Preview receipt</button></form></details></td></tr>';
+            . '<button type="submit">' . view_icon('eye') . 'Preview receipt</button></form></details></td></tr>';
     }
     echo '</tbody></table></div>';
 }
-echo '</section>';
+echo '</section></section>';
 
 // Recurring schedules
-echo '<section class="card" id="recurring"><h2>Recurring invoices</h2>';
+echo '<section class="tab-panel" data-tab-panel="recurring"><section class="card" id="recurring"><h2>Recurring invoices</h2>';
 if (!$schedules) {
     echo '<p class="empty">None. <a href="recurring.php?new=1&amp;client=' . $cid . '">Add a recurring invoice</a> for anything billed every month, quarter or year.</p>';
 } else {
@@ -472,13 +484,12 @@ if (!$plans) {
             . '<label>Qty<input type="text" name="extra_qty[]" inputmode="decimal" value="1"></label>'
             . '<label>Unit price<input type="text" name="extra_price[]" inputmode="decimal"></label></div>';
     }
-    echo '</fieldset><button type="submit">Subscribe</button></form>';
+    echo '</fieldset><button type="submit">' . view_icon('plus') . 'Subscribe</button></form>';
 }
-echo '</section>';
+echo '</section></section>';
 
 // Email history
-$log = billing_email_log($pdo, null, null, 50, $cid);
-echo '<section class="card" id="history"><h2>Email history</h2>';
+echo '<section class="tab-panel" data-tab-panel="history"><section class="card" id="history"><h2>Email history</h2>';
 if (!$log) {
     echo '<p class="empty">Nothing emailed yet.</p>';
 } else {
@@ -494,5 +505,5 @@ if (!$log) {
     }
     echo '</tbody></table></div>';
 }
-echo '</section>';
+echo '</section></section></div>';
 view_foot();

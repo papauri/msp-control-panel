@@ -35,7 +35,7 @@ view_flash();
             <input type="password" name="password" required minlength="<?= (int)AUTH_MIN_PASSWORD ?>" maxlength="1024" autocomplete="new-password"></label>
         <label>New password again
             <input type="password" name="password2" required minlength="<?= (int)AUTH_MIN_PASSWORD ?>" maxlength="1024" autocomplete="new-password"></label>
-        <button type="submit">Change password</button>
+        <button type="submit"><?= view_icon('key') ?>Change password</button>
     </form>
     <p class="muted">Lost your phone? Ask another admin to reset you on the Users page, or see Guide section 12 F.</p>
 </div>

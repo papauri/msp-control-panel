@@ -47,7 +47,8 @@ $tempPw = static function (string $label): string {
 };
 
 view_head('Users');
-echo view_page_head('Users', 'Everyone here can do everything in the panel. Add only people who need it, and remove them when they no longer do.');
+echo view_page_head('Users', 'Everyone here can do everything in the panel. Add only people who need it, and remove them when they no longer do.',
+    '<a class="button" href="#add-user">' . view_icon('plus') . 'Add a user</a>');
 view_flash();
 echo '<div class="scroll"><table class="list" data-paginate><thead><tr>'
     . view_th('Email', 'The person\'s sign-in name.', 'Sign-in name')
@@ -63,20 +64,20 @@ foreach ($users as $u) {
         . '<td data-label="Last sign-in" class="nw">' . ($u['last_login_at'] ? e($u['last_login_at']) : view_empty()) . '</td>'
         . '<td data-label="Added" class="nw">' . e(substr($u['created_at'], 0, 10)) . '</td><td data-label="Actions">';
     if ($isMe) {
-        echo '<a href="account.php">My account</a>';
+        echo '<a class="button secondary" href="account.php">' . view_icon('account') . 'My account</a>';
     } else {
         echo '<details><summary>Reset</summary><form method="post" action="users.php" autocomplete="off" class="spaced">' . csrf_field()
             . '<input type="hidden" name="action" value="reset"><input type="hidden" name="user_id" value="' . (int)$u['id'] . '">'
-            . $tempPw('New temporary password for ' . $u['email']) . $reauth() . '<button type="submit">Reset this user</button></form></details>'
+            . $tempPw('New temporary password for ' . $u['email']) . $reauth() . '<button type="submit" class="secondary">' . view_icon('key') . 'Reset this user</button></form></details>'
             . '<details><summary>Remove</summary><form method="post" action="users.php" autocomplete="off" class="spaced">' . csrf_field()
             . '<input type="hidden" name="action" value="remove"><input type="hidden" name="user_id" value="' . (int)$u['id'] . '">'
-            . '<p>' . e($u['email']) . ' will no longer be able to sign in.</p>' . $reauth() . '<button type="submit" class="danger">Remove this user</button></form></details>';
+            . '<p>' . e($u['email']) . ' will no longer be able to sign in.</p>' . $reauth() . '<button type="submit" class="danger">' . view_icon('trash') . 'Remove this user</button></form></details>';
     }
     echo '</td></tr>';
 }
 echo '</tbody></table></div>';
 ?>
-<div class="card">
+<div class="card" id="add-user">
     <h2>Add a user</h2>
     <p class="muted">The email is their sign-in name. Choose a temporary password and give it to them by phone or in person. At their first sign-in they add the panel to their authenticator app and choose their own password.</p>
     <form method="post" action="users.php" autocomplete="off">
@@ -86,7 +87,7 @@ echo '</tbody></table></div>';
         <?= $tempPw('Temporary password') ?>
         <h3 class="form-sec">To confirm it is you</h3>
         <?= $reauth() ?>
-        <button type="submit">Add user</button>
+        <button type="submit"><?= view_icon('plus') ?>Add user</button>
     </form>
 </div>
 <?php

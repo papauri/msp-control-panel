@@ -40,10 +40,10 @@ if (!$on) {
     echo '<p>Type the email you sign in with. We will send you a link to choose a new password.</p>'
         . '<form method="post" action="forgot.php" autocomplete="off">' . csrf_field()
         . '<label>Email<input type="email" name="email" required maxlength="190" autocomplete="username"></label>'
-        . '<button type="submit">Send the link</button></form>'
+        . '<button type="submit">' . view_icon('mail') . 'Send the link</button></form>'
         . '<p class="muted">You will still need a 6-digit code from your authenticator app to finish.</p>';
 }
-echo '<p><a href="login.php">Back to sign in</a></p></section>';
+echo '<p><a class="button ghost" href="login.php">' . view_icon('back') . 'Back to sign in</a></p></section>';
 view_foot();
 
 if ($job !== null) {

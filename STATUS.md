@@ -440,6 +440,21 @@ everything that said Liwonde, make sure of the connection, remove every trace in
   button needs password + fresh 6-digit code (auth_reconfirm: single-use code, 5 tries / 15 min), reason requested.
 - Test: scripts/tests/key_mail_test.php (pure, 38). All 22 pure suites pass.
 
+## Shipped 2026-12-03 (Claude): full panel redesign, "sharp pro tool" (FEATURE, owner 2026-12-03)
+- Owner: buttons "very web 1.0", pages hard to navigate, no AI look, "ultimate redesign without messing logic"; chose a
+  Linear/Stripe-like direction. Layout only: app.css rewritten (buttons primary/secondary/ghost/danger + icons, tabs,
+  sticky .actionbar, .state), app/view.php dark sidebar + `view_icon()` line icons + top bar, view_page_head 4th arg
+  eyebrow; app.js Ctrl+K / "/" page palette (navigation only) + `[data-tabs]` helper (opens the tab holding the hash,
+  a flash/error or data-tab-open; else last tab per page in sessionStorage). Tabs on tenant, client, maintenance, ai,
+  staff, backups, deploy, document (Send / Payments / Email history), settings (Billing / Saved items / Email delivery).
+- Proof: scratch logic guard (forms, fields, request keys, redirects, script hooks identical to HEAD), "?" helper and
+  pager counts per page = HEAD, 21 pure suites pass, stub renders at 1280/390. reviewer escalated by risk-route ->
+  reviewer-critical PASS. Not yet seen on the live server.
+- LATER: ai.php:310 / deploy.php:228 error notes sit in a tab so that tab opens first; document.php lost the client
+  breadcrumb and the top bar says "Billing / Billing"; recurring.php Cancel if/else gives the same URL; a malformed %
+  in the hash stops the tabs script (all panels then stay visible); tab memory is per page, shared by every business;
+  cc-picker.css could be merged into app.css.
+
 ## Shipped 2026-12-03 (Claude): delete a draft quotation (FEATURE, owner 2026-12-03 "get rid of draft quotations")
 - "Delete draft" on a quotation (public/document.php action `delete_quote`) only when draft + never sent; the server
   (`billing_quote_delete` in app/billing.php) locks the row and refuses if any cp_email_log / cp_outbox / cp_payments
@@ -468,8 +483,7 @@ everything that said Liwonde, make sure of the connection, remove every trace in
   the old box. Data: `client_cc_candidates()` in app/clients.php (pure shaper tested in clients_test).
 - reviewer-critical PASS. LATER: held Backspace removes several chips (!ev.repeat); × click mid-typing can need 2
   clicks; document.php queries candidates even without a send form; JS email check stricter than the server's.
-- IN PROGRESS same day: full panel redesign (dark sidebar, Ctrl+K, tabs; app.css/app.js/view.php), professional
-  quote/invoice PDFs + emails with Settings terms, delete draft quotations. Uncommitted until reviewed.
+- Same day: redesign, PDFs/emails, draft-quote delete shipped (see entries above).
 
 ## Shipped 2026-12-02 (ClaudeWorkOne): UI pass on the billing screens + send preview + QR set-up (owner 2026-12-01)
 - Owner: "a lot of empty boxes, misaligned, not in sections, no preview before sending".

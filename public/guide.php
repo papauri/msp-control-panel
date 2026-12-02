@@ -8,8 +8,10 @@ view_head('Guide');
 ?>
 <?= view_page_head('Licence panel guide', 'How to use this panel, step by step. Only signed-in admins can see it.', '<a class="button secondary" href="guide-sales.php">Sales and billing guide</a>') ?>
 
+<details class="toc"><summary>Jump to a section (20)</summary><nav class="jump" aria-label="On this page"><a href="#s1">1. What this panel does</a><a href="#s2">2. The four statuses</a><a href="#s3">3. The dashboard columns</a><a href="#s4">4. Add a business</a><a href="#s5">5. Business types and modules</a><a href="#s6">6. Record a payment</a><a href="#s7">7. Override the status</a><a href="#s8">8. Audit log</a><a href="#s9">9. Sign in</a><a href="#s10">10. Moving to a real domain</a><a href="#s11">11. Signing key</a><a href="#emergency">12. If something goes wrong (no programmer needed)</a><a href="#backups">13. Backups</a><a href="#move-database">14. Moving this panel to another database</a><a href="#users">15. Users and passwords</a><a href="#hms-staff">16. Staff in a business's system (HMS)</a><a href="#assistant">16b. The Assistant for a business</a><a href="#maintenance">16c. Maintenance windows</a><a href="#data-protection">17. Data protection</a><a href="#deployments">18. Deployments (Update from Remote)</a></nav></details>
+
 <section class="card">
-<h2>1. What this panel does</h2>
+<h2 id="s1">1. What this panel does</h2>
 <p>This panel keeps a record of each business that uses the hotel system (PMS). It records what each business pays for.</p>
 <p>Each business's system checks in with this panel by itself every hour. When you change a business here (status, payment, type or modules), the panel also nudges that business to check in straight away, so the change shows within seconds. The panel tells that system whether the business is Active, Grace, Read only or Suspended.</p>
 <ul>
@@ -19,7 +21,7 @@ view_head('Guide');
 
 </section>
 <section class="card">
-<h2>2. The four statuses</h2>
+<h2 id="s2">2. The four statuses</h2>
 <div class="scroll"><table>
     <thead><tr><th scope="col">Status</th><th scope="col">What it means</th><th scope="col">What staff can do</th></tr></thead>
     <tbody>
@@ -50,7 +52,7 @@ view_head('Guide');
 
 </section>
 <section class="card">
-<h2>3. The dashboard columns</h2>
+<h2 id="s3">3. The dashboard columns</h2>
 <p>Open <strong>Businesses</strong> to see the list.</p>
 <ul>
     <li><strong>Business</strong>: the business name and short name.</li>
@@ -65,7 +67,7 @@ view_head('Guide');
 
 </section>
 <section class="card">
-<h2>4. Add a business</h2>
+<h2 id="s4">4. Add a business</h2>
 <ol>
     <li>Click <strong>Add business</strong> in the top menu.</li>
     <li>Type a <strong>short name</strong>. Use lowercase letters only. You cannot change it later.</li>
@@ -84,7 +86,7 @@ view_head('Guide');
 
 </section>
 <section class="card">
-<h2>5. Business types and modules</h2>
+<h2 id="s5">5. Business types and modules</h2>
 <p>There are seven business types, plus <strong>Custom</strong>:</p>
 <ul>
     <li>Full Hotel</li>
@@ -120,7 +122,7 @@ view_head('Guide');
 
 </section>
 <section class="card">
-<h2>6. Record a payment</h2>
+<h2 id="s6">6. Record a payment</h2>
 <ol>
     <li>Open the business from the <strong>Businesses</strong> list.</li>
     <li>Find the <strong>Record payment</strong> box.</li>
@@ -133,7 +135,7 @@ view_head('Guide');
 
 </section>
 <section class="card">
-<h2>7. Override the status</h2>
+<h2 id="s7">7. Override the status</h2>
 <p>Use an override for an agreed extension, or to suspend a business at once.</p>
 <ol>
     <li>Open the business.</li>
@@ -149,7 +151,7 @@ view_head('Guide');
 
 </section>
 <section class="card">
-<h2>8. Audit log</h2>
+<h2 id="s8">8. Audit log</h2>
 <p>Open <strong>Audit log</strong> in the top menu. It lists every change and every sign-in, newest first.</p>
 <ul>
     <li><strong>When</strong>: the date and time.</li>
@@ -161,7 +163,7 @@ view_head('Guide');
 
 </section>
 <section class="card">
-<h2>9. Sign in</h2>
+<h2 id="s9">9. Sign in</h2>
 <ol>
     <li>Type your <strong>email</strong> and <strong>password</strong>.</li>
     <li>Open your authenticator app and type the current <strong>6-digit code</strong>.</li>
@@ -175,7 +177,7 @@ view_head('Guide');
 
 </section>
 <section class="card">
-<h2>10. Moving to a real domain</h2>
+<h2 id="s10">10. Moving to a real domain</h2>
 <p>When a business moves its website to a new address, update the licence the same day.</p>
 <ol>
     <li>Open the business.</li>
@@ -186,7 +188,7 @@ view_head('Guide');
 
 </section>
 <section class="card">
-<h2>11. Signing key</h2>
+<h2 id="s11">11. Signing key</h2>
 <p>The panel signs every answer it gives a business, so a business cannot fake "Active". This needs a signing key, made once.</p>
 <ol>
     <li>Open <strong>Signing key</strong> in the top menu.</li>

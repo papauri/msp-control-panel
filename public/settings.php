@@ -83,9 +83,14 @@ view_flash();
 foreach (array_merge($errors, $itemErrors) as $m) {
     echo '<p class="flash flash-error">' . e($m) . '</p>';
 }
+// Tabs: the one settings form stays whole inside the first tab (a field hidden in another tab would still block its save).
+echo '<div data-tabs><div class="tabs" role="tablist" aria-label="Settings">'
+    . '<button type="button" role="tab" data-tab="billing">Billing settings</button>'
+    . '<button type="button" role="tab" data-tab="items">Saved items</button>'
+    . '<button type="button" role="tab" data-tab="mail">Email delivery</button></div>';
+echo '<section class="tab-panel" data-tab-panel="billing"' . ($errors && ($action ?? '') === 'save_settings' ? ' data-tab-open' : '') . '>';
 echo '<nav class="jump" aria-label="On this page"><a href="#company">Company</a><a href="#payment">Payment details</a><a href="#terms">Terms</a><a href="#numbering">Numbering and tax</a>'
-    . '<a href="#reminders">Reminders</a><a href="#trials">Trials and plans</a><a href="#always-cc">Email copies</a><a href="#signature">Signature</a>'
-    . '<a href="#items">Saved items</a><a href="#email">Email</a></nav>';
+    . '<a href="#reminders">Reminders</a><a href="#trials">Trials and plans</a><a href="#always-cc">Email copies</a><a href="#signature">Signature</a></nav>';
 
 echo '<form method="post" action="settings.php">' . csrf_field() . '<input type="hidden" name="action" value="save_settings">'
     . '<section class="card" id="company"><h2>Company</h2><div class="bill-grid">'
@@ -141,11 +146,12 @@ echo '<form method="post" action="settings.php">' . csrf_field() . '<input type=
     . 'Separate several with commas (at most 10). On each Send form they are already filled in under "Copy to", so you can remove them for that one email. '
     . 'Leave empty for no extra copies.</p></section>'
     . '<section class="card" id="signature"><h2>Email signature</h2><div class="bill-grid">' . $area('email_signature', 'Signature (under every email)', 4, 1000, 'span-all') . '</div></section>'
-    . '<p><button type="submit">Save settings</button></p></form>';
+    . '<div class="actionbar"><button type="submit">' . view_icon('save') . 'Save settings</button>'
+    . '<span class="muted">One Save covers every card on this tab.</span></div></form></section>';
 
 // Saved items
 $items = billing_catalog($pdo, false);
-echo '<section class="card" id="items"><h2>Saved items</h2>'
+echo '<section class="tab-panel" data-tab-panel="items"' . ($itemErrors ? ' data-tab-open' : '') . '><section class="card" id="items"><h2>Saved items</h2>'
     . '<p class="muted">Products and services you sell often (hosting, hardware, software…). Pick them on an invoice or quotation with "Saved item". '
     . 'The cost price is what one costs you: it is copied to the invoice line and gives the profit (never printed). Untick Active to hide one without losing it.</p>';
 $itemForm = static function (?array $it): string {
@@ -172,7 +178,7 @@ $itemForm = static function (?array $it): string {
         . '<div class="bill-checks"><label class="check"><input type="checkbox" name="is_active" value="1"' . (!$it || (int)$it['is_active'] === 1 ? ' checked' : '') . '> Active</label>'
         . '<input type="hidden" name="lifetime" value="0"><label class="check"><input type="checkbox" name="lifetime" value="1"' . ((int)($it['lifetime'] ?? 0) === 1 ? ' checked' : '') . '> Grants a lifetime licence'
         . '<small class="hint">Adding this item to an invoice ticks "Lifetime licence when paid in full". Not for a plan.</small></label></div>'
-        . '<button type="submit">' . ($it ? 'Save item' : 'Add item') . '</button></form>';
+        . '<button type="submit">' . view_icon($it ? 'save' : 'plus') . ($it ? 'Save item' : 'Add item') . '</button></form>';
 };
 if ($items) {
     $cats = billing_catalog_categories();
@@ -196,10 +202,10 @@ if ($items) {
     }
     echo '</tbody></table></div>';
 }
-echo '<details class="spaced"><summary>Add a saved item</summary>' . $itemForm(null) . '</details></section>';
+echo '<details class="spaced"><summary>Add a saved item</summary>' . $itemForm(null) . '</details></section></section>';
 
 // Email
-echo '<section class="card" id="email"><h2>Email</h2>';
+echo '<section class="tab-panel" data-tab-panel="mail"><section class="card" id="email"><h2>Email</h2>';
 if (billing_has_mail() && function_exists('mail_status')) {
     $ms = mail_status();
     echo '<p>' . (!empty($ms['configured'])
@@ -224,7 +230,7 @@ if (billing_has_mail() && function_exists('mail_status')) {
         echo '<p class="flash flash-info">While test mode is on, every reset link goes to ' . e($testTo) . ', not to the person who asked. Remove MAIL_TEST_TO before your users rely on it.</p>';
     }
     echo '<form method="post" action="settings.php#email">' . csrf_field() . '<input type="hidden" name="action" value="test_email">'
-        . '<button type="submit" class="secondary">Send a test email</button> <span class="muted">to ' . e($testTo !== '' ? $testTo : $admin['email']) . '</span></form>';
+        . '<button type="submit" class="secondary">' . view_icon('mail') . 'Send a test email</button> <span class="muted">to ' . e($testTo !== '' ? $testTo : $admin['email']) . '</span></form>';
 } else {
     echo '<p class="muted">Sending email is not available yet.</p>';
 }
@@ -242,5 +248,5 @@ if ($log) {
     }
     echo '</tbody></table></div>';
 }
-echo '</section>';
+echo '</section></section></div>';
 view_foot();
