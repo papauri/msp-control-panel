@@ -71,6 +71,13 @@ Everything up to commit `5022fe1` is live:
   the screenshots (scratchpad preview, made from copied markup: the live pages were not seen signed in).
   LATER: summary.button.small in the 36px phone tap-height rule (app.css ~547).
 
+- Live screenshots (owner 2026-12-03 "full access to look at any screenshots / redesigns"): `node .claude/tools/panel-shot.mjs
+  --width=1280 --out=DIR page.php ...` signs in as panel admin claude-preview@promanaged-it.com (id 2; password + code secret
+  ONLY in %LOCALAPPDATA%\msp-panel-previewccount.json) inside headless Edge and blocks every non-GET request. Run it with
+  the shell sandbox off (Edge needs the web). Revoke: delete that user on Users. No auth bypass was added (refused: live panel).
+- Polish 206640f pushed (chevron disclosures, wider table text, nav "What's new", no gap above Draft/Publish). NOT live at
+  10:02: the panel host had not pulled it; the owner updates the panel's live copy (pushing alone did not deploy it).
+
 ### Was in progress (kept for the record)
 - Owner 2026-12-03: "Do all these 3 in 1 session" (overrides one-feature-per-session). Owner answers: apply migration 018
   on the live panel DB (export before/after); Rosalyn's terms acceptance recorded automatically for the FIRST published
