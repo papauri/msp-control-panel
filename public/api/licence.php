@@ -8,6 +8,8 @@
 // One kind of staff command, ai_setup (2026-11-11, app/ai.php), sets up the hotel's Assistant; its AI key is encrypted under this
 // business's own licence key, so the stored answer never holds it readable.
 // It also carries maintenance (2026-11-23, app/maintenance.php): null or {id, scope, announce_from, starts_at, ends_at, message}.
+// It also carries system_version, system_released and vendor {name, website, support_email, sales_email, phone, support_hours}
+// (2026-12-03, app/vendor.php), read by the hotel's includes/system-info.php.
 // Response: {"payload": base64url(JSON), "sig": base64url(DER ECDSA P-256/SHA-256 over the JSON bytes)}
 
 require_once __DIR__ . '/../../app/bootstrap.php';
@@ -177,6 +179,14 @@ try {
     $payload += deploy_answer_fields($pdo, $tenant, $in['deploy'] ?? null, $now);
 } catch (Throwable $e) {
     error_log('licence deploy: ' . $e->getMessage());
+}
+// Supplier details and system version (2026-12-03, app/vendor.php): system_version, system_released, vendor {...}. Only values
+// that pass the hotel's own checks are added; += never changes a field above. On a fault they are left out and the hotel keeps
+// its built-in values. Never blocks the licence answer.
+try {
+    $payload += vendor_payload_fields(vendor_settings_load($pdo), $tenant);
+} catch (Throwable $e) {
+    error_log('licence vendor: ' . $e->getMessage());
 }
 $token =signing_make_token($payload, $privateKey);
 if ($token === null) {

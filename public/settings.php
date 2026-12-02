@@ -10,6 +10,8 @@ $adminId = (int)$admin['id'];
 $errors = [];
 $form = null;
 $itemErrors = [];
+$vendorErrors = [];
+$vendorForm = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_require();
@@ -52,6 +54,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             header('Location: settings.php#email');
             exit;
+        } elseif ($action === 'save_vendor') {
+            // Supplier and version (2026-12-03, app/vendor.php): sent to every business in its signed licence answer.
+            $vin = [];
+            foreach (array_keys(vendor_defaults()) as $k) {
+                $vin[$k] = $s($k);
+            }
+            [$vendorErrors, $vclean] = vendor_settings_validate($vin);
+            if (!$vendorErrors) {
+                $changed = vendor_settings_save($pdo, $vclean, $adminId);
+                flash_set('ok', $changed ? 'Supplier and version saved. Each business picks them up at its next check-in.' : 'Nothing to change.');
+                header('Location: settings.php#vendor');
+                exit;
+            }
+            $vendorForm = $vin;
         } else {
             http_response_code(400);
             echo 'Invalid request.';
@@ -80,14 +96,15 @@ $area = static fn(string $k, string $label, int $rows, int $max, string $cls = '
 view_head('Settings');
 echo view_page_head('Settings', 'These details are printed on every invoice, quotation, statement and receipt, and on the emails that carry them.');
 view_flash();
-foreach (array_merge($errors, $itemErrors) as $m) {
+foreach (array_merge($errors, $itemErrors, $vendorErrors) as $m) {
     echo '<p class="flash flash-error">' . e($m) . '</p>';
 }
 // Tabs: the one settings form stays whole inside the first tab (a field hidden in another tab would still block its save).
 echo '<div data-tabs><div class="tabs" role="tablist" aria-label="Settings">'
     . '<button type="button" role="tab" data-tab="billing">Billing settings</button>'
     . '<button type="button" role="tab" data-tab="items">Saved items</button>'
-    . '<button type="button" role="tab" data-tab="mail">Email delivery</button></div>';
+    . '<button type="button" role="tab" data-tab="mail">Email delivery</button>'
+    . '<button type="button" role="tab" data-tab="vendor">Supplier and version</button></div>';
 echo '<section class="tab-panel" data-tab-panel="billing"' . ($errors && ($action ?? '') === 'save_settings' ? ' data-tab-open' : '') . '>';
 echo '<nav class="jump" aria-label="On this page"><a href="#company">Company</a><a href="#payment">Payment details</a><a href="#terms">Terms</a><a href="#numbering">Numbering and tax</a>'
     . '<a href="#reminders">Reminders</a><a href="#trials">Trials and plans</a><a href="#always-cc">Email copies</a><a href="#signature">Signature</a></nav>';
@@ -248,5 +265,28 @@ if ($log) {
     }
     echo '</tbody></table></div>';
 }
-echo '</section></section></div>';
+echo '</section></section>';
+
+// Supplier and version (2026-12-03, app/vendor.php): its own form, sent in every business's signed licence answer.
+$vset = vendor_settings_load($pdo);
+$vv = static fn(string $k): string => is_array($vendorForm) && array_key_exists($k, $vendorForm) ? (string)$vendorForm[$k] : (string)($vset[$k] ?? '');
+$vOpen = ($action ?? '') === 'save_vendor' && ($vendorErrors || $errors);
+echo '<section class="tab-panel" data-tab-panel="vendor"' . ($vOpen ? ' data-tab-open' : '') . '><section class="card" id="vendor"><h2>Supplier and version</h2>'
+    . '<p class="muted">Sent to every business in its licence answer and shown in its system: the staff footer, the About part of its Licence page '
+    . 'and the "please contact" words of its licence messages. A business picks a change up at its next check-in. No telephone number is ever sent.</p>'
+    . '<form method="post" action="settings.php#vendor">' . csrf_field() . '<input type="hidden" name="action" value="save_vendor">'
+    . '<h3 class="form-sec">Supplier</h3><div class="bill-grid">'
+    . '<label>Supplier name<input type="text" name="vendor_name" required maxlength="80" value="' . e($vv('vendor_name')) . '"></label>'
+    . '<label>Website<small class="hint">Starts with https://</small><input type="url" name="vendor_website" required maxlength="200" value="' . e($vv('vendor_website')) . '"></label>'
+    . '<label>Support email<input type="email" name="vendor_support_email" required maxlength="120" value="' . e($vv('vendor_support_email')) . '"></label>'
+    . '<label>Sales email<input type="email" name="vendor_sales_email" required maxlength="120" value="' . e($vv('vendor_sales_email')) . '"></label>'
+    . '<label class="span-2">Support hours<small class="hint">Optional, for example Monday to Friday, 08:00 to 17:00. Leave empty to show none</small>'
+    . '<input type="text" name="vendor_support_hours" maxlength="120" value="' . e($vv('vendor_support_hours')) . '"></label>'
+    . '</div><h3 class="form-sec">System version</h3><div class="bill-grid">'
+    . '<label>Version ' . view_q('The version every business shows in its footer and on its Licence page, unless that business has its own override (Businesses > a business > Details and key). Letters, digits, dots and dashes, at most 20 characters.')
+    . '<input type="text" name="system_version" required maxlength="20" pattern="[0-9A-Za-z][0-9A-Za-z.\-]*" value="' . e($vv('system_version')) . '"></label>'
+    . '<label>Release date ' . view_q('The day this version was released, shown next to the version on each business\'s Licence page.')
+    . '<input type="date" name="system_released" required value="' . e($vv('system_released')) . '"></label>'
+    . '</div><div class="actionbar"><button type="submit">' . view_icon('save') . 'Save supplier and version</button>'
+    . '<span class="muted">Saved here only; the businesses get it at their next check-in.</span></div></form></section></section></div>';
 view_foot();

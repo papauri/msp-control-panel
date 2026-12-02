@@ -374,6 +374,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             flash_set('ok', $msg . ' Paid until moves when the invoice is paid.');
             back_to($postId);
+        } elseif ($action === 'version_override' && $postId > 0) {
+            // This business's own system version (2026-12-03, app/vendor.php). Both empty = use the global version again.
+            $clear = isset($_POST['clear']) && $_POST['clear'] === '1';
+            $ver = !$clear && isset($_POST['system_version']) && is_string($_POST['system_version']) ? $_POST['system_version'] : '';
+            $rel = !$clear && isset($_POST['system_released']) && is_string($_POST['system_released']) ? $_POST['system_released'] : '';
+            [$vErr, $vClean] = vendor_override_validate($ver, $rel);
+            if ($vErr) {
+                $errors = array_merge($errors, $vErr);
+            } else {
+                $r = vendor_override_save($pdo, $postId, $vClean, $adminId);
+                if ($r['ok']) {
+                    flash_set('ok', !$r['changed'] ? 'Nothing to change.' : ($vClean['system_version'] === null
+                        ? 'Version override cleared: this business uses the global version again. It picks it up at its next check-in.'
+                        : 'Version override set to ' . $vClean['system_version'] . '. The business picks it up at its next check-in.'));
+                    back_to($postId); // nudges the business after a change
+                }
+                $errors[] = $r['error'];
+            }
         } elseif ($action === 'regen_key' && $postId > 0) {
             $pdo->beginTransaction();
             $before = tenant_find($pdo, $postId, true);
@@ -452,7 +470,7 @@ foreach ($errors as $m) {
 // A failed action reopens the tab it came from (the errors above the tabs do not steer the choice).
 $openTab = '';
 if (isset($action) && $errors) {
-    $tabOf = ['save' => 'details', 'regen_key' => 'details', 'payment' => 'pay', 'lifetime_set' => 'pay', 'lifetime_end' => 'pay',
+    $tabOf = ['save' => 'details', 'regen_key' => 'details', 'version_override' => 'details','payment' => 'pay', 'lifetime_set' => 'pay', 'lifetime_end' => 'pay',
         'override_set' => 'pay', 'override_clear' => 'pay', 'payment_void' => 'history', 'payment_refund' => 'history', 'go_live_send' => 'system'];
     $openTab = $tabOf[$action] ?? (strpos((string)$action, 'trial_') === 0 ? 'licence' : '');
 }
@@ -827,6 +845,29 @@ echo '<h3 class="form-sec">Licence and price</h3><div class="bill-grid">'
     . '<a class="button ghost" href="' . ($tenant ? 'tenant.php?id=' . (int)$tenant['id'] : 'index.php') . '">Cancel</a></div></form></section>';
 
 if ($tenant) {
+    // System version (2026-12-03, app/vendor.php): the global version from Settings, or this business's own override.
+    $vSet = vendor_settings_load($pdo);
+    $vEff = vendor_effective_version($vSet, $tenant);
+    $vOk = vendor_override_supported($tenant);
+    $vSticky = ($action ?? '') === 'version_override' && $errors;
+    $vVer = $vSticky ? (string)($_POST['system_version'] ?? '') : (string)($vOk ? ($tenant['system_version'] ?? '') : '');
+    $vRel = $vSticky ? (string)($_POST['system_released'] ?? '') : ($vOk && $tenant['system_released'] !== null ? substr((string)$tenant['system_released'], 0, 10) : '');
+    $vWords = $vEff['version'] === null ? 'No valid version is set: the business shows its own built-in version.'
+        : ($vEff['source'] === 'override' ? 'Override: ' . $vEff['version'] : 'Using the global version ' . $vEff['version'])
+            . ($vEff['released'] !== null ? ' (released ' . $vEff['released'] . ')' : '') . '.';
+    $vDis = $vOk ? '' : ' disabled';
+    echo '<section class="card" id="version"><h2>System version ' . view_q('The version this business shows in its staff footer and on its Licence page, sent in its licence answer. Set on Settings > Supplier and version for every business; an override here applies to this business only.') . '</h2>'
+        . '<p><strong>' . e($vWords) . '</strong></p>'
+        . ($vOk ? '' : '<p class="flash flash-info" data-tab-ignore>The override needs a database update (migration 017) first. Until then this business uses the global version.</p>')
+        . '<form method="post" action="tenant.php?id=' . (int)$tenant['id'] . '#version">' . csrf_field()
+        . '<input type="hidden" name="action" value="version_override"><input type="hidden" name="id" value="' . (int)$tenant['id'] . '">'
+        . '<fieldset' . $vDis . '><div class="bill-grid">'
+        . '<label>Override version<small class="hint">Empty = the global version</small><input type="text" name="system_version" maxlength="20" pattern="[0-9A-Za-z][0-9A-Za-z.\-]*" value="' . e($vVer) . '"></label>'
+        . '<label>Release date<small class="hint">Needed with an override version</small><input type="date" name="system_released" value="' . e($vRel) . '"></label>'
+        . '</div><div class="actionbar"><button type="submit">' . view_icon('save') . 'Save version</button>'
+        . ($vOk && $tenant['system_version'] !== null ? '<button type="submit" name="clear" value="1" class="secondary" formnovalidate>Use the global version</button>' : '')
+        . '</div></fieldset></form></section>';
+
     $hint = (string)($tenant['api_key_hint'] ?? '');
     echo '<section class="card"><h2>Licence key (API key)</h2>'
         . '<p>' . (!$tenant['api_key_hash'] ? 'No key set; the business cannot check in.'
