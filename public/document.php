@@ -623,15 +623,15 @@ if ($mode === 'none') {
         . '<label class="span-2">Name<small class="hint">Company, or the person\'s full name</small><input type="text" name="nc_name" id="nc_name" maxlength="190" value="' . e($nc('nc_name')) . '"></label>'
         . '<label>Contact person<input type="text" name="nc_contact" maxlength="120" value="' . e($nc('nc_contact')) . '"></label>'
         . '<label>Email<input type="email" name="nc_email" maxlength="190" value="' . e($nc('nc_email')) . '"></label>'
-        . '<label>Copy to<small class="hint">Other emails</small><input type="text" name="nc_cc" maxlength="500" value="' . e($nc('nc_cc')) . '"></label>'
+        . '<label>Copy to<small class="hint hint-tag">Other emails</small><input type="text" name="nc_cc" maxlength="500" value="' . e($nc('nc_cc')) . '"></label>'
         . '<label>Phone<input type="text" name="nc_phone" maxlength="60" value="' . e($nc('nc_phone')) . '"></label>'
         . '<label class="span-2">Address<textarea name="nc_address" rows="3" maxlength="1000">' . e($nc('nc_address')) . '</textarea></label></div>'
         . '<p class="muted">Saved as a client when this ' . e(strtolower($label)) . ' is saved. More details can be added on the client page.</p></fieldset>'
         . '<h3 class="form-sec">Printed customer details</h3><div class="bill-grid">'
-        . '<label>Customer name<small class="hint">Printed</small><input type="text" name="customer_name" id="customer_name" maxlength="190" value="' . e($fv('customer_name')) . '"' . $dis . '></label>'
+        . '<label>Customer name<small class="hint hint-tag">Printed</small><input type="text" name="customer_name" id="customer_name" maxlength="190" value="' . e($fv('customer_name')) . '"' . $dis . '></label>'
         . '<label>Contact person<input type="text" name="customer_contact" id="customer_contact" maxlength="120" value="' . e($fv('customer_contact')) . '"' . $dis . '></label>'
-        . '<label>Customer email<small class="hint">Printed</small><input type="email" name="customer_email" id="customer_email" maxlength="190" value="' . e($fv('customer_email')) . '"' . $dis . '></label>'
-        . '<label>Address<small class="hint">Printed</small><textarea name="customer_address" id="customer_address" rows="3" maxlength="1000"' . $dis . '>' . e($fv('customer_address')) . '</textarea></label>'
+        . '<label>Customer email<small class="hint hint-tag">Printed</small><input type="email" name="customer_email" id="customer_email" maxlength="190" value="' . e($fv('customer_email')) . '"' . $dis . '></label>'
+        . '<label>Address<small class="hint hint-tag">Printed</small><textarea name="customer_address" id="customer_address" rows="3" maxlength="1000"' . $dis . '>' . e($fv('customer_address')) . '</textarea></label>'
         . '</div><p class="muted">Filled from the client; change them only for what is printed on this ' . e(strtolower($label)) . '.</p></section>';
 
     echo '<section class="card" id="sec-details"><h2><span class="sec-n" aria-hidden="true">2</span>Details</h2><div class="bill-grid">'
@@ -690,7 +690,7 @@ if ($mode === 'none') {
         . '<p class="muted"><span>Profit (yours)' . view_q('Lines with a cost price: their total minus their cost, after the discount. Only you see it; it is never printed.') . '</span><strong id="t-profit">' . view_empty() . '</strong></p></div></section>';
 
     echo '<section class="card" id="sec-notes"><h2><span class="sec-n" aria-hidden="true">5</span>Notes</h2><div class="bill-grid">'
-        . '<label class="span-all">Notes<small class="hint">Printed</small><textarea name="notes" rows="3" maxlength="2000"' . $dis . '>' . e($fv('notes')) . '</textarea></label></div></section>'
+        . '<label class="span-all">Notes<small class="hint hint-tag">Printed</small><textarea name="notes" rows="3" maxlength="2000"' . $dis . '>' . e($fv('notes')) . '</textarea></label></div></section>'
         . '<div class="actionbar"><button type="submit">' . view_icon($isNew ? 'plus' : 'save') . ($isNew ? 'Create ' . e(strtolower($label)) : 'Save') . '</button>'
         . '<a class="button ghost" href="' . ($isNew ? 'invoices.php' . ($isInvoice ? '' : '?tab=quotes') : 'document.php?id=' . (int)$doc['id']) . '">Cancel</a></div></form>';
 }
@@ -714,7 +714,7 @@ if (!$isNew) {
             . '<p class="muted">Shows a preview of the branded email with the ' . e(strtolower($label)) . ' attached as a PDF; nothing is sent until you click Send now there. Sending a draft marks it as sent.</p>'
             . '<form method="post" action="document.php?id=' . (int)$doc['id'] . '">' . $hidden . '<div class="bill-grid">'
             . '<label class="span-2">To<small class="hint">Separate several with commas</small><input type="text" name="to" required maxlength="500" value="' . e($dSend ? (string)($draft['to'] ?? '') : $defTo) . '"></label>'
-            . '<label>Copy to<small class="hint">Optional</small><input type="text" name="cc" maxlength="1500" value="' . e($dSend ? (string)($draft['cc'] ?? '') : $defCc) . '"></label>'
+            . '<label>Copy to<small class="hint hint-tag">Optional</small><input type="text" name="cc" maxlength="1500" value="' . e($dSend ? (string)($draft['cc'] ?? '') : $defCc) . '"></label>'
             . '<label class="span-all">Personal note<small class="hint">Shown at the top of the email</small><textarea name="message" rows="3" maxlength="2000">' . e($dSend ? (string)($draft['message'] ?? '') : '') . '</textarea></label>'
             . '</div><div class="bill-actions">'
             . '<button type="submit" name="action" value="send">' . view_icon('mail') . 'Preview ' . e(strtolower($label)) . ' email</button>'

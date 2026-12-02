@@ -12,6 +12,8 @@ $form = null;
 $itemErrors = [];
 $vendorErrors = [];
 $vendorForm = null;
+$bankErrors = [];
+$bankForm = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_require();
@@ -34,6 +36,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
             $form = $in;
+        } elseif ($action === 'save_bank') {
+            // Bank details (owner 2026-12-03): own tab and form; only these two keys are sent, so no other setting is touched.
+            $in = [];
+            foreach (['payment_details', 'thank_you'] as $k) {
+                $in[$k] = $s($k);
+            }
+            [$bankErrors, $clean] = billing_settings_validate($in);
+            if (!$bankErrors) {
+                billing_settings_save($pdo, $clean, $adminId);
+                flash_set('ok', 'Bank details saved.');
+                header('Location: settings.php#bank');
+                exit;
+            }
+            $bankForm = $in;
         } elseif ($action === 'save_item') {
             $itemId = ctype_digit($s('item_id')) ? (int)$s('item_id') : 0;
             [$itemErrors, $c] = billing_catalog_validate($_POST);
@@ -96,17 +112,18 @@ $area = static fn(string $k, string $label, int $rows, int $max, string $cls = '
 view_head('Settings');
 echo view_page_head('Settings', 'These details are printed on every invoice, quotation, statement and receipt, and on the emails that carry them.');
 view_flash();
-foreach (array_merge($errors, $itemErrors, $vendorErrors) as $m) {
+foreach (array_merge($errors, $itemErrors, $vendorErrors, $bankErrors) as $m) {
     echo '<p class="flash flash-error">' . e($m) . '</p>';
 }
 // Tabs: the one settings form stays whole inside the first tab (a field hidden in another tab would still block its save).
 echo '<div data-tabs><div class="tabs" role="tablist" aria-label="Settings">'
     . '<button type="button" role="tab" data-tab="billing">Billing settings</button>'
+    . '<button type="button" role="tab" data-tab="bank">Bank details</button>'
     . '<button type="button" role="tab" data-tab="items">Saved items</button>'
     . '<button type="button" role="tab" data-tab="mail">Email delivery</button>'
     . '<button type="button" role="tab" data-tab="vendor">Supplier and version</button></div>';
 echo '<section class="tab-panel" data-tab-panel="billing"' . ($errors && ($action ?? '') === 'save_settings' ? ' data-tab-open' : '') . '>';
-echo '<nav class="jump" aria-label="On this page"><a href="#company">Company</a><a href="#payment">Payment details</a><a href="#terms">Terms</a><a href="#numbering">Numbering and tax</a>'
+echo '<nav class="jump" aria-label="On this page"><a href="#company">Company</a><a href="#terms">Terms</a><a href="#numbering">Numbering and tax</a>'
     . '<a href="#reminders">Reminders</a><a href="#trials">Trials and plans</a><a href="#always-cc">Email copies</a><a href="#signature">Signature</a></nav>';
 
 echo '<form method="post" action="settings.php">' . csrf_field() . '<input type="hidden" name="action" value="save_settings">'
@@ -119,11 +136,6 @@ echo '<form method="post" action="settings.php">' . csrf_field() . '<input type=
     . $text('salesperson', 'Salesperson (default on new documents)', 120)
     . $text('brand_color', 'Brand red (titles, table header)', 7)
     . $text('brand_navy', 'Brand navy (logo colour)', 7)
-    . '</div></section>'
-    . '<section class="card" id="payment"><h2>Payment details</h2>'
-    . '<p class="muted">Printed in bold under the totals of every invoice and in emails. Lines of dashes are kept as separators.</p><div class="bill-grid">'
-    . $area('payment_details', 'Payment details', 14, 4000, 'span-all')
-    . $text('thank_you', 'Thank-you line', 500, 'text', 'span-all')
     . '</div></section>'
     . '<section class="card" id="terms"><h2>Terms</h2>'
     . '<p class="muted">Printed under "Terms" on every quotation and invoice PDF. One point per line; a short heading before a colon '
@@ -166,6 +178,21 @@ echo '<form method="post" action="settings.php">' . csrf_field() . '<input type=
     . '<div class="actionbar"><button type="submit">' . view_icon('save') . 'Save settings</button>'
     . '<span class="muted">One Save covers every card on this tab.</span></div></form></section>';
 
+// Bank details (owner 2026-12-03): the payment block printed under every invoice and in emails, with its own small form.
+$bv = static function (string $k) use ($bankForm, $set): string {
+    return is_array($bankForm) && array_key_exists($k, $bankForm) ? (string)$bankForm[$k] : (string)($set[$k] ?? '');
+};
+echo '<section class="tab-panel" data-tab-panel="bank"' . ($bankErrors ? ' data-tab-open' : '') . '><section class="card" id="bank"><h2>Bank details</h2>'
+    . '<p class="muted">Printed under the totals of every invoice and in emails, exactly as you type it. '
+    . 'A blank line starts a new account block on the PDF; a line of dashes is kept as a separator.</p>'
+    . '<form method="post" action="settings.php#bank">' . csrf_field() . '<input type="hidden" name="action" value="save_bank"><div class="bill-grid">'
+    . '<label class="span-all">Bank and payment details' . view_q('Printed under the totals of invoices and quotations and in the emails that carry them. Saved here, used the next time a document is printed or sent.')
+    . '<textarea name="payment_details" rows="12" maxlength="4000">' . e($bv('payment_details')) . '</textarea></label>'
+    . '<label class="span-all">Thank-you line' . view_q('One line printed near the end of invoices and in their emails.')
+    . '<input type="text" name="thank_you" maxlength="500" value="' . e($bv('thank_you')) . '"></label>'
+    . '</div><div class="actionbar"><button type="submit">' . view_icon('save') . 'Save bank details</button>'
+    . '<span class="muted">Saved here only; nothing else on Settings changes.</span></div></form></section></section>';
+
 // Saved items
 $items = billing_catalog($pdo, false);
 echo '<section class="tab-panel" data-tab-panel="items"' . ($itemErrors ? ' data-tab-open' : '') . '><section class="card" id="items"><h2>Saved items</h2>'
@@ -181,12 +208,12 @@ $itemForm = static function (?array $it): string {
     return '<form method="post" action="settings.php#items" class="bill-item-form">' . csrf_field()
         . '<input type="hidden" name="action" value="save_item"><input type="hidden" name="item_id" value="' . $id . '">'
         . '<div class="bill-grid"><label>Category<select name="category">' . $opts . '</select></label>'
-        . '<label>SKU / code<small class="hint">Optional</small><input type="text" name="sku" maxlength="60" value="' . e($it['sku'] ?? '') . '"></label>'
+        . '<label>SKU / code<small class="hint hint-tag">Optional</small><input type="text" name="sku" maxlength="60" value="' . e($it['sku'] ?? '') . '"></label>'
         . '<label class="span-2">Item<input type="text" name="item" required maxlength="190" value="' . e($it['item'] ?? '') . '"></label>'
         . '<label class="span-all">Description<textarea name="description" rows="2" maxlength="2000">' . e($it['description'] ?? '') . '</textarea></label>'
         . '<label>Unit price<input type="text" name="unit_price" inputmode="decimal" required value="' . e($it ? number_format((float)$it['unit_price'], 2, '.', '') : '') . '"></label>'
         . '<label>Unit<small class="hint">For example month, piece, hour</small><input type="text" name="unit" maxlength="20" value="' . e($it['unit'] ?? '') . '"></label>'
-        . '<label>Cost price<small class="hint">Yours, optional</small><input type="text" name="cost_price" inputmode="decimal" value="' . e($it && $it['cost_price'] !== null ? number_format((float)$it['cost_price'], 2, '.', '') : '') . '"></label>'
+        . '<label>Cost price<small class="hint hint-tag">Yours, optional</small><input type="text" name="cost_price" inputmode="decimal" value="' . e($it && $it['cost_price'] !== null ? number_format((float)$it['cost_price'], 2, '.', '') : '') . '"></label>'
         . '<label>Currency<input type="text" name="currency" required maxlength="3" value="' . e($it['currency'] ?? billing_setting('default_currency')) . '"></label>'
         . '<label>Plan<small class="hint">Bill this every…</small><select name="billing_interval"><option value="">Not a plan (one-off item)</option>'
         . implode('', array_map(static fn($m, $l) => '<option value="' . $m . '"' . ((int)($it['billing_interval'] ?? 0) === $m ? ' selected' : '') . '>' . e($l) . ' (' . e(plan_interval_words($m)) . ')</option>',

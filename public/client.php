@@ -226,7 +226,7 @@ $detailsForm = static function () use ($client, $v): string {
     }
     $h .= '</select></label>'
         . '<label class="span-2">Name<small class="hint">The company, or the person\'s full name</small><input type="text" name="name" required maxlength="190" value="' . e($v('name')) . '"></label>'
-        . '<label>Tax number<small class="hint">Optional</small><input type="text" name="tax_number" maxlength="60" value="' . e($v('tax_number')) . '"></label>'
+        . '<label>Tax number<small class="hint hint-tag">Optional</small><input type="text" name="tax_number" maxlength="60" value="' . e($v('tax_number')) . '"></label>'
         . '</div><h3 class="form-sec">Contact</h3><div class="bill-grid">'
         . '<label>Contact person<input type="text" name="contact_name" maxlength="120" value="' . e($v('contact_name')) . '"></label>'
         . '<label>Phone<input type="text" name="phone" maxlength="60" value="' . e($v('phone')) . '"></label>'

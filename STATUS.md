@@ -58,8 +58,11 @@ Everything up to commit `5022fe1` is live:
 - reviewer-critical PASS (panel and hotel). Tests: report_terms 88, vendor 84, security 50, signing 24, email 277, hms 80.
 - LATER: a cron to send "Not sent yet" reports; terms_auto_accept stays 1 if that version was already accepted; wrap
   rt_fit_answer in try/catch; version match is case-insensitive; the Send email action is not audit-logged.
-- NEXT (owner 2026-12-03): panel-wide UI tidy (smaller, aligned fields and buttons; screenshot of the quotation form)
-  and a clear Bank details place in Settings (today: Settings > Billing settings > Payment details).
+- SHIPPED same day (owner asked): panel-wide UI tidy in public/assets/app.css (32px controls, tighter cards/labels/action
+  bar, short hints such as "Printed" are a small tag on the label line so grid fields line up) and Settings > Bank
+  details tab (own form, action save_bank, only payment_details + thank_you; printed output unchanged). billing 168,
+  pdf 82. Not browser-checked logged in: LATER owner eyeball settings, business, client, recurring, terms, whatsnew,
+  problems, maintenance pages; a long label next to a hint tag could run under the tag on a very narrow column.
 
 ### Was in progress (kept for the record)
 - Owner 2026-12-03: "Do all these 3 in 1 session" (overrides one-feature-per-session). Owner answers: apply migration 018

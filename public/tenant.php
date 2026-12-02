@@ -716,7 +716,7 @@ if ($tenant) {
         . '<form method="post" action="tenant.php?id=' . $tid0 . '#golive" class="js-once">' . $tHidden
         . '<input type="hidden" name="action" value="go_live_send">'
         . '<input type="hidden" name="once" value="' . e(billing_once_issue('go_live_' . $tid0)) . '">'
-        . '<label>Personal note at the top<small class="hint">Optional</small><textarea name="message" rows="3" maxlength="2000"></textarea></label>'
+        . '<label>Personal note at the top<small class="hint hint-tag">Optional</small><textarea name="message" rows="3" maxlength="2000"></textarea></label>'
         . '<button type="submit" class="secondary">' . view_icon('mail') . 'Send introduction email</button></form></section></section>';
 
     // Billing (2026-11-09): what this business owes on sent invoices.
@@ -800,7 +800,7 @@ if ($tenant) {
         . '<input type="hidden" name="action" value="payment"><input type="hidden" name="id" value="' . (int)$tenant['id'] . '">'
         . '<input type="hidden" name="once" value="' . e(billing_once_issue('tenant_pay_' . $tid)) . '">'
         . '<div class="bill-grid"><label>Months paid<input type="number" name="months" min="1" max="60" value="1" required></label>'
-        . '<label>Amount received<small class="hint">' . e($tenant['currency']) . '</small><input type="text" name="amount" inputmode="decimal" required'
+        . '<label>Amount received<small class="hint hint-tag">' . e($tenant['currency']) . '</small><input type="text" name="amount" inputmode="decimal" required'
         . ' value="' . e($tenant['monthly_fee']) . '"></label>'
         . '<label>Reference<small class="hint">Receipt, transfer or cheque number</small><input type="text" name="reference" required minlength="3" maxlength="190"></label></div>'
         . '<button type="submit">' . view_icon('check') . 'Record payment</button></form></section>';

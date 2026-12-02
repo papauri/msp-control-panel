@@ -170,7 +170,7 @@ $openTab = $noticeForm !== null ? 'banners' : 'notes';
     <div class="bill-grid">
         <label>Version <?= view_q('The system version this note is for, exactly as on Settings > Supplier and version or a business\'s override. Versions in use now are suggested.') ?>
             <input type="text" name="version" required maxlength="20" list="versions-in-use" pattern="[0-9A-Za-z][0-9A-Za-z.\-]*" value="<?= e($noteForm['version']) ?>"></label>
-        <label>Release date<small class="hint">Optional</small><input type="date" name="released" value="<?= e(substr((string)$noteForm['released'], 0, 10)) ?>"></label>
+        <label>Release date<small class="hint hint-tag">Optional</small><input type="date" name="released" value="<?= e(substr((string)$noteForm['released'], 0, 10)) ?>"></label>
     </div>
     <datalist id="versions-in-use"><?php foreach (array_keys($inUse) as $v): ?><option value="<?= e($v) ?>"><?php endforeach; ?></datalist>
     <label>Title <input type="text" name="title" required maxlength="<?= (int)RT_TITLE_MAX ?>" value="<?= e($noteForm['title']) ?>"></label>

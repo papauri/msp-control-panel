@@ -158,7 +158,7 @@ view_head('Sales and billing guide');
 <h2 id="settings">12. Settings</h2>
 <ul>
     <li><strong>Company</strong>: the name, address, emails, phone and website printed on every document and email.</li>
-    <li><strong>Payment details</strong>: the bank accounts block under every invoice (exactly as you type it).</li>
+    <li><strong>Bank details</strong> (its own tab): the bank accounts block under every invoice (exactly as you type it). Change your banking details there and press Save bank details.</li>
     <li><strong>Numbering, dates and tax</strong>: next invoice and quotation numbers, payment days, quotation valid days, tax rate and its name.</li>
     <li><strong>Reminders</strong>: the reminder days.</li>
     <li><strong>Email signature</strong>, and <strong>Send a test email</strong> to check the mail works.</li>
