@@ -1791,6 +1791,85 @@ function billing_void(PDO $pdo, int $docId, int $adminId): string
 }
 
 /**
+ * Pure. Why a document may NOT be deleted ('' = it may). Owner 2026-12-03: "be able to get rid of draft quotations".
+ * Only a quotation that is still a draft and never left the panel: never sent or emailed, nothing waiting in the
+ * Outbox, no payment, no invoice made from it. Invoices are never deleted (numbering gaps); they are voided instead.
+ * $refs: counts of rows pointing at it: emails, outbox, payments, invoices (documents with source_id = it).
+ */
+function billing_quote_delete_error(?array $doc, array $refs): string
+{
+    if (!$doc || ($doc['kind'] ?? '') !== 'quote') {
+        return 'Only a quotation can be deleted.';
+    }
+    if (($doc['status'] ?? '') !== 'draft' || !empty($doc['sent_at'])) {
+        return 'Only a draft quotation that was never sent can be deleted. Mark it declined instead.';
+    }
+    $why = ['emails' => 'it has been emailed', 'outbox' => 'an email for it is in the Outbox', 'payments' => 'a payment is recorded against it',
+        'invoices' => 'an invoice was made from it'];
+    foreach ($why as $k => $words) {
+        if ((int)($refs[$k] ?? 0) > 0) {
+            return 'This quotation cannot be deleted: ' . $words . '. Mark it declined instead.';
+        }
+    }
+    return '';
+}
+
+// Deletes a draft quotation and its lines (billing_quote_delete_error decides). One transaction, row locked, audited
+// with the full document and its lines. Returns '' when deleted, else the reason it was not.
+function billing_quote_delete(PDO $pdo, int $docId, int $adminId): string
+{
+    $own = !$pdo->inTransaction();
+    if ($own) {
+        $pdo->beginTransaction();
+    }
+    try {
+        $doc = billing_doc_row($pdo, $docId, true);
+        $refs = [];
+        if ($doc) {
+            $count = static function (string $sql) use ($pdo, $docId): int {
+                $st = $pdo->prepare($sql);
+                $st->execute([$docId]);
+                return (int)$st->fetchColumn();
+            };
+            $refs = [
+                'emails' => $count('SELECT COUNT(*) FROM cp_email_log WHERE document_id = ?'),
+                'outbox' => $count('SELECT COUNT(*) FROM cp_outbox WHERE document_id = ?'),
+                'payments' => $count('SELECT COUNT(*) FROM cp_payments WHERE document_id = ?'),
+                'invoices' => $count('SELECT COUNT(*) FROM cp_documents WHERE source_id = ?'),
+            ];
+        }
+        $err = billing_quote_delete_error($doc, $refs);
+        if ($err !== '') {
+            if ($own) {
+                $pdo->rollBack();
+            }
+            return $err;
+        }
+        $before = $doc;
+        $before['items'] = billing_doc_items($pdo, $docId);
+        $del = $pdo->prepare('DELETE FROM cp_documents WHERE id = ? AND kind = \'quote\' AND status = \'draft\' AND sent_at IS NULL');
+        $del->execute([$docId]);
+        if ($del->rowCount() !== 1) {
+            if ($own) {
+                $pdo->rollBack();
+            }
+            return 'This quotation changed while it was being deleted. Nothing was deleted; open it again.';
+        }
+        $pdo->prepare('DELETE FROM cp_document_items WHERE document_id = ?')->execute([$docId]);
+        audit_log($pdo, $adminId, 'quote_deleted', $doc['tenant_id'] !== null ? (int)$doc['tenant_id'] : null, $before, null);
+        if ($own) {
+            $pdo->commit();
+        }
+        return '';
+    } catch (Throwable $e) {
+        if ($own && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+/**
  * Manual status changes that send nothing: quote accepted / declined / expired / back to sent, and "marked as sent"
  * for an invoice or quote handed over outside this panel. Returns '' or an error.
  */

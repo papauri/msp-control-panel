@@ -440,6 +440,14 @@ everything that said Liwonde, make sure of the connection, remove every trace in
   button needs password + fresh 6-digit code (auth_reconfirm: single-use code, 5 tries / 15 min), reason requested.
 - Test: scripts/tests/key_mail_test.php (pure, 38). All 22 pure suites pass.
 
+## Shipped 2026-12-03 (Claude): delete a draft quotation (FEATURE, owner 2026-12-03 "get rid of draft quotations")
+- "Delete draft" on a quotation (public/document.php action `delete_quote`) only when draft + never sent; the server
+  (`billing_quote_delete` in app/billing.php) locks the row and refuses if any cp_email_log / cp_outbox / cp_payments
+  row or an invoice (source_id) points at it; deletes the document first (rowCount 1, sent_at IS NULL) then its lines;
+  audit `quote_deleted` keeps the row + lines. Invoices are never deleted (void them). reviewer-critical PASS; billing 163.
+- LATER: failed/test email-log and skipped/failed outbox rows also block it (and the message says "emailed"); a direct
+  send racing a delete can email a just-deleted quote (billing_send takes no lock).
+
 ## Shipped 2026-12-03 (Claude): professional quote/invoice/receipt/statement PDFs + emails (FEATURE, owner 2026-12-03)
 - Owner: quotations "extremely professional detailing exactly what a user is getting"; quotes, emails, invoices "top notch".
 - app/pdf.php: Prepared for / by, Total investment + Valid until summary, items with "What's included" bullets, totals,

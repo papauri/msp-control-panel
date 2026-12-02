@@ -240,4 +240,26 @@ $sz = new ReflectionFunction('billing_settle_zero');
 $szSrc = implode('', array_slice(file($sz->getFileName()), $sz->getStartLine() - 1, $sz->getEndLine() - $sz->getStartLine() + 1));
 t_ok('settle zero passes lifetime 0 (R3)', strpos($szSrc, "['extend_months' => 0, 'lifetime' => 0] + \$doc") !== false);
 
+// Delete a draft quotation (owner 2026-12-03): only a never-sent draft quote with nothing pointing at it.
+$dq = ['kind' => 'quote', 'status' => 'draft', 'sent_at' => null];
+$none = ['emails' => 0, 'outbox' => 0, 'payments' => 0, 'invoices' => 0];
+t_eq('quote delete: clean draft quote may go', '', billing_quote_delete_error($dq, $none));
+t_ok('quote delete: missing document refused', billing_quote_delete_error(null, $none) !== '');
+t_ok('quote delete: invoice refused', billing_quote_delete_error(['kind' => 'invoice'] + $dq, $none) !== '');
+foreach (['sent', 'accepted', 'declined', 'expired', 'converted'] as $stt) {
+    t_ok("quote delete: status $stt refused", billing_quote_delete_error(['status' => $stt] + $dq, $none) !== '');
+}
+t_ok('quote delete: draft with sent_at refused', billing_quote_delete_error(['sent_at' => '2026-12-01 10:00:00'] + $dq, $none) !== '');
+foreach (array_keys($none) as $k) {
+    t_ok("quote delete: $k reference refused", billing_quote_delete_error($dq, [$k => 1] + $none) !== '');
+}
+$src = (string)file_get_contents(__DIR__ . '/../../app/billing.php');
+$fn = substr($src, (int)strpos($src, 'function billing_quote_delete(PDO'));
+$fn = substr($fn, 0, (int)strpos($fn, "\n}\n") + 2);
+t_ok('quote delete: row locked before checking', str_contains($fn, 'billing_doc_row($pdo, $docId, true)'));
+t_ok('quote delete: delete is guarded in SQL too', str_contains($fn, "WHERE id = ? AND kind = \\'quote\\' AND status = \\'draft\\' AND sent_at IS NULL")
+    && str_contains($fn, 'rowCount() !== 1') && strpos($fn, 'DELETE FROM cp_documents') < strpos($fn, 'DELETE FROM cp_document_items'));
+t_ok('quote delete: audited with lines', str_contains($fn, "'quote_deleted'") && str_contains($fn, "\$before['items']"));
+t_ok('quote delete: every DELETE has a WHERE', preg_match_all('/DELETE FROM \w+ WHERE/', $fn) === preg_match_all('/DELETE FROM/', $fn));
+
 t_done('billing_test');

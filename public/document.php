@@ -296,6 +296,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $err = billing_void($pdo, $postId, $adminId);
             flash_set($err === '' ? 'ok' : 'error', $err === '' ? 'Invoice voided. It no longer counts as owed.' : $err);
             doc_back($postId);
+        } elseif ($cur && $action === 'delete_quote') {
+            $err = billing_quote_delete($pdo, $postId, $adminId);
+            flash_set($err === '' ? 'ok' : 'error', $err === '' ? 'Draft quotation ' . (string)$cur['number'] . ' deleted.' : $err);
+            if ($err === '') {
+                header('Location: invoices.php?tab=quotes');
+                exit;
+            }
+            doc_back($postId);
         } elseif ($cur && $action === 'convert') {
             $newId = billing_quote_to_invoice($pdo, $postId, $adminId);
             flash_set('ok', 'Invoice created from the quotation. Check it, then send it.');
@@ -522,6 +530,11 @@ if (!$isNew) {
     if ($isInvoice && in_array($doc['status'], ['draft', 'sent'], true) && (float)$doc['amount_paid'] <= BILLING_TOLERANCE) {
         echo '<span class="doc-end"><form method="post" action="' . $post . '" class="inline" data-confirm="Void this invoice? It stays on record but no longer counts as owed. This cannot be undone.">' . $hidden
             . '<input type="hidden" name="action" value="void"><button type="submit" class="danger">Void invoice</button></form></span>';
+    }
+    // Draft quotation never sent: may be deleted (billing_quote_delete re-checks everything on the server).
+    if (!$isInvoice && $doc['status'] === 'draft' && empty($doc['sent_at'])) {
+        echo '<span class="doc-end"><form method="post" action="' . $post . '" class="inline" data-confirm="Delete this draft quotation? It is removed for good (the audit log keeps a copy).">' . $hidden
+            . '<input type="hidden" name="action" value="delete_quote"><button type="submit" class="danger">Delete draft</button></form></span>';
     }
     echo '</div></section>';
 }
