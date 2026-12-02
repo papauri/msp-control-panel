@@ -1,7 +1,7 @@
 // Screenshots of the LIVE licence panel, signed in, READ-ONLY (owner 2026-12-03: "full access to look at any
 // screenshots / redesigns"). Used by Claude to check how real pages look.
 //
-//   node .claude/tools/panel-shot.mjs [--width=1440] [--height=900] [--viewport] [--out=DIR] page.php "client.php?id=1" ...
+//   node .claude/tools/panel-shot.mjs [--width=1440] [--height=900] [--viewport] [--local-assets] [--out=DIR] page.php "client.php?id=1" ...
 //
 // - Signs in as the dedicated preview admin (claude-preview@...). Its password and 2-step code secret live ONLY in
 //   %LOCALAPPDATA%\msp-panel-preview\account.json (never in git, never printed). Delete the user on the Users page to
@@ -27,6 +27,10 @@ const opt = (k, d) => { const a = args.find((x) => x.startsWith(`--${k}=`)); ret
 const width = parseInt(opt('width', '1440'), 10);
 const height = parseInt(opt('height', '900'), 10);
 const viewportOnly = args.includes('--viewport');
+// --local-assets: the live pages, but with THIS repo's public/assets (CSS, JS, fonts): preview a style change before it is deployed.
+const localAssets = args.includes('--local-assets');
+const ASSETS = join(import.meta.dirname, '..', '..', 'public', 'assets');
+const MIME = { css: 'text/css', js: 'text/javascript', woff2: 'font/woff2', png: 'image/png', svg: 'image/svg+xml' };
 const outDir = opt('out', join(tmpdir(), 'panel-shots'));
 const pages = args.filter((a) => !a.startsWith('--'));
 if (!pages.length) { console.error('usage: node panel-shot.mjs [--width=1440] [--out=DIR] page.php ...'); process.exit(2); }
@@ -85,6 +89,13 @@ try {
     const own = u.host === BASE.host || u.protocol === 'data:';
     const ok = own && !/logout\.php/.test(u.pathname)
       && (p.request.method === 'GET' || (signingIn && p.request.method === 'POST' && /\/login\.php$/.test(u.pathname)));
+    const m = ok && localAssets && p.request.method === 'GET' && u.host === BASE.host ? u.pathname.match(/\/assets\/([A-Za-z0-9._\/-]+)$/) : null;
+    const local = m && !m[1].includes('..') ? join(ASSETS, m[1]) : '';
+    if (local && existsSync(local)) {
+      c.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, body: readFileSync(local).toString('base64'),
+        responseHeaders: [{ name: 'Content-Type', value: MIME[local.split('.').pop()] || 'application/octet-stream' }] });
+      return;
+    }
     c.send(ok ? 'Fetch.continueRequest' : 'Fetch.failRequest', ok ? { requestId: p.requestId } : { requestId: p.requestId, errorReason: 'BlockedByClient' });
   });
   const go = async (href) => { const l = c.once('Page.loadEventFired'); await c.send('Page.navigate', { url: href }); await l; };

@@ -233,8 +233,8 @@ td.nw, .nw { white-space: nowrap; }
 table.list td.col-name { max-width: 22ch; }
 table.list td.col-name a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 500; }
 table.list td.col-name a:hover { color: var(--accent); }
-table.list td.col-domain .trunc { max-width: 26ch; }
-table.list td.col-plan .trunc { max-width: 20ch; }
+table.list td.col-domain .trunc { max-width: 20ch; }
+table.list td.col-plan .trunc { max-width: 14ch; }
 table.list th, table.list td { padding-left: .5rem; padding-right: .5rem; }
 /* Status pills may wrap onto a second line (between pills, never inside one) so the list fits without sideways scroll. */
 table.list td.col-status { white-space: normal; }
