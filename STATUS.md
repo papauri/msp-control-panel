@@ -97,7 +97,12 @@ hotel DDL (two site_settings rows).
 - Owner 2026-12-04: a deleted hotel staff member's username and email stay reserved in that hotel.
 - PANEL SIDE SHIPPED (reviewer-critical PASS incl. licensing + security sign-off; 25 pure suites 0 failed): Sign out now /
   Delete tools on HMS staff (shown only when the hotel reports the kinds), check-in User column, Outbox > Sent tab
-  (newest 500 matching rows, then 10/25/50/All). Hotel side: Liwonde building; then review, push; then Rosalyn's port.
+  (newest 500 matching rows, then 10/25/50/All).
+- LIWONDE SHIPPED 477efd9 (reviewer-critical PASS + security sign-off; licence_staff 114/0, licence_extras 145/0).
+- ROSALYN'S PORT DONE, UNCOMMITTED in Rosalyns-hotel-2026 (9 files, same list as 477efd9 minus STATUS.md): content
+  identical to Liwonde's reviewed files (diff --strip-trailing-cr: 0 lines) except Rosalyn's own login hero image line;
+  php -l clean. Tests cannot run there (guard: LIVE DB), proof is Liwonde's identical copies. WAITING for the owner's
+  Liwonde test (sign out, deactivate+delete a test person, check-in User column) before commit + push of Rosalyn's.
 - LATER (panel review): licence_log could retry without checked_by if the insert fails; Sent search relies on `\` as
   LIKE escape (NO_BACKSLASH_ESCAPES would make % _ wildcards); the business filter matches l.tenant_id OR c.tenant_id but
   shows COALESCE, so disagreeing links can show another business; a rolled-back hotel keeps stale kinds until it reports.
