@@ -112,7 +112,9 @@ try {
     const get = p.request.method === 'GET';
     const signPost = /\/(login|setup)\.php$/.test(u.pathname);
     // A new licence key stops the hotel's current key (live hotel offline until it is installed): never from here.
-    const keyPost = /(^|&)action=regen_key(&|$)/.test(String(p.request.postData || ''));
+    // Fails closed: a post to the business page whose body the browser does not show us is refused too.
+    const keyPost = /(^|&)action=regen_key(&|$)/.test(String(p.request.postData || ''))
+      || (/\/tenant\.php$/.test(u.pathname) && !get && p.request.hasPostData && p.request.postData === undefined);
     const ok = own && !/logout\.php/.test(u.pathname) && (get
       || (signingIn && signPost)
       || (writes && !signPost && !keyPost && !BLOCKED_POST.test(u.pathname)));
