@@ -307,6 +307,23 @@ t_ok('invoice delete: audited with lines', str_contains($ifn, "'invoice_deleted'
 t_ok('invoice delete: number counter left alone (gap)', !str_contains($ifn, 'next_number') && !str_contains($ifn, 'cp_settings'));
 t_ok('invoice delete: every DELETE has a WHERE', preg_match_all('/DELETE FROM \w+ WHERE/', $ifn) === preg_match_all('/DELETE FROM/', $ifn));
 
+// LATER closed 2026-12-04: a draft cannot be deleted while billing_send is emailing it (named lock per document).
+foreach (['quote' => $fn, 'invoice' => $ifn] as $lk => $body) {
+    $lockAt = strpos($body, 'billing_doc_mail_lock($pdo, $docId, 0)');
+    t_ok("$lk delete: asks for the document's send lock without waiting, before the row lock",
+        $lockAt !== false && $lockAt < strpos($body, 'billing_doc_row($pdo, $docId, true)') && $lockAt < strpos($body, 'beginTransaction'));
+    t_ok("$lk delete: refuses with the being-emailed words", str_contains($body, 'BILLING_DELETE_SENDING'));
+    t_ok("$lk delete: lock released in finally", (bool)preg_match('/finally \{\s*billing_doc_mail_unlock\(\$pdo, \$docId\);/', $body));
+}
+$msrc = str_replace("\r\n", "\n", (string)file_get_contents(__DIR__ . '/../../app/billing_mail.php'));
+$sfn = substr($msrc, (int)strpos($msrc, 'function billing_send(PDO'));
+$sfn = substr($sfn, 0, (int)strpos($sfn, "\n}\n") + 2);
+t_ok('billing_send: takes the document lock before building the email', str_contains($sfn, 'billing_doc_mail_lock($pdo, $id, 10)')
+    && strpos($sfn, 'billing_doc_mail_lock') < strpos($sfn, 'billing_send_now('));
+t_ok('billing_send: lock covers every document kind', str_contains($sfn, "['invoice', 'quote', 'reminder', 'recurring_invoice', 'quote_accepted', 'thank_you_business']"));
+t_ok('billing_send: lock released in finally', (bool)preg_match('/finally \{\s*if \(\$lockId > 0\) \{\s*billing_doc_mail_unlock\(\$pdo, \$lockId\);/', $sfn));
+t_ok('billing_send: the work moved to billing_send_now unchanged in shape', str_contains($msrc, 'function billing_send_now(PDO $pdo, string $kind, int $id, array $opts, int $adminId): array'));
+
 // Delete a recurring schedule (owner 2026-12-03): the schedule only, row locked, audited (database function: source checked).
 $rsrc = str_replace("\r\n", "\n", (string)file_get_contents(__DIR__ . '/../../app/recurring.php')); // CRLF on a Windows checkout
 $rfn = substr($rsrc, (int)strpos($rsrc, 'function recurring_delete(PDO'));

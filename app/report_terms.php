@@ -450,6 +450,14 @@ function rt_terms_answer(PDO $pdo, array $tenant, int $now): ?array
             throw $e;
         }
         $accepted = rt_terms_acceptance($pdo, $tid, $ver) !== null;
+    } elseif ($accepted && (int)($tenant['terms_auto_accept'] ?? 0) === 1) {
+        // The first published version was already accepted (by the hotel or by hand): the flag is spent, so a later version
+        // is never accepted automatically. Cleared once (conditional UPDATE), audited.
+        $up = $pdo->prepare('UPDATE cp_tenants SET terms_auto_accept = 0 WHERE id = ? AND terms_auto_accept = 1');
+        $up->execute([$tid]);
+        if ($up->rowCount() === 1) {
+            audit_log($pdo, null, 'terms_auto_accept_cleared', $tid, ['terms_auto_accept' => 1], ['terms_auto_accept' => 0, 'version' => $ver, 'reason' => 'already accepted']);
+        }
     }
     return rt_terms_field($cur, $accepted);
 }
@@ -540,6 +548,14 @@ function rt_report_send_mail(PDO $pdo, int $id, int $adminId): array
                     $ok ? null : mb_substr((string)($m['error'] ?? ''), 0, 500, 'UTF-8'), 'problem report #' . $id, $adminId > 0 ? $adminId : null, date('Y-m-d H:i:s')]);
         } catch (Throwable $e) {
             error_log('report mail log: ' . get_class($e));
+        }
+        if ($adminId > 0) {
+            // A Send from the Problem reports page (the automatic send on arrival is covered by 'problem_reported').
+            try {
+                audit_log($pdo, $adminId, 'problem_report_emailed', (int)$r['tenant_id'], null, ['report' => $id, 'to' => $to, 'status' => $status]);
+            } catch (Throwable $e) {
+                error_log('report mail audit: ' . get_class($e));
+            }
         }
         return ['ok' => $ok, 'error' => $ok ? '' : (string)($m['error'] ?? 'not sent')];
     } catch (Throwable $e) {

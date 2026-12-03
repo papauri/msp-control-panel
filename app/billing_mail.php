@@ -620,6 +620,25 @@ function billing_mail_build(PDO $pdo, string $kind, int $id, array $opts, bool $
 
 function billing_send(PDO $pdo, string $kind, int $id, array $opts, int $adminId): array
 {
+    // An email about a document holds that document's lock (billing_doc_mail_lock) from reading it until sent_at is set,
+    // so the draft cannot be deleted halfway. It waits up to 10 seconds for a delete or another send of the same
+    // document, then sends without it (only when another send of it is still going after 10 seconds).
+    $lockId = 0;
+    if ($id > 0 && in_array($kind, ['invoice', 'quote', 'reminder', 'recurring_invoice', 'quote_accepted', 'thank_you_business'], true)) {
+        require_once __DIR__ . '/billing.php';
+        $lockId = billing_doc_mail_lock($pdo, $id, 10) ? $id : 0;
+    }
+    try {
+        return billing_send_now($pdo, $kind, $id, $opts, $adminId);
+    } finally {
+        if ($lockId > 0) {
+            billing_doc_mail_unlock($pdo, $lockId);
+        }
+    }
+}
+
+function billing_send_now(PDO $pdo, string $kind, int $id, array $opts, int $adminId): array
+{
     $b = billing_mail_build($pdo, $kind, $id, $opts, true);
     if (!$b['ok']) {
         $logId = $b['log'] ? billing_mail_log($pdo, $b['tenant_id'], $b['client_id'], $b['doc_id'], $kind, [], $b['subject'], 'failed', $b['error'], $b['names'], $adminId) : 0;

@@ -225,7 +225,13 @@ try {
     error_log('licence notices: ' . $e->getMessage());
 }
 // Keeps the answer under the hotel's 65536-byte cap: drops whats_new, then the terms text block, then notices if ever needed.
-$payload = rt_fit_answer($payload);
+// On a fault here the optional fields are all left out, so the signed answer itself still goes out.
+try {
+    $payload = rt_fit_answer($payload);
+} catch (Throwable $e) {
+    error_log('licence fit: ' . $e->getMessage());
+    unset($payload['whats_new'], $payload['terms'], $payload['notices']);
+}
 $token =signing_make_token($payload, $privateKey);
 if ($token === null) {
     error_log('licence: signing failed');

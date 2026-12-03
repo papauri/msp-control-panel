@@ -550,7 +550,7 @@ ul.au-sent li { margin: .15rem 0; overflow-wrap: anywhere; }
   .card.card-edit > details > summary { top: var(--s-4); right: var(--s-4); }
   .page-head { margin-bottom: var(--s-3); }
   h1 { font-size: 1.375rem; }
-  button.small, a.button.small, td button, td a.button { min-height: 36px; }
+  button.small, a.button.small, summary.button.small, td button, td a.button, td summary.button { min-height: 36px; }
   /* Tables become one compact card per row: two columns of label over value; the first cell is the title. */
   .scroll { border: 0; border-radius: 0; background: none; box-shadow: none; }
   table, thead, tbody { display: block; }

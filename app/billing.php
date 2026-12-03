@@ -1791,6 +1791,36 @@ function billing_void(PDO $pdo, int $docId, int $adminId): string
 }
 
 /**
+ * A named MySQL lock per document, held by billing_send while it emails that document (from reading it until sent_at is
+ * set) and by the draft delete while it deletes. So a draft cannot be deleted while it is being emailed: the delete asks
+ * with $wait = 0 and refuses; a send waits a few seconds for a delete or another send of the same document. A lock that
+ * cannot be asked for (an error) counts as not held. It ends with the connection anyway.
+ */
+function billing_doc_mail_lock(PDO $pdo, int $docId, int $wait): bool
+{
+    try {
+        $st = $pdo->prepare('SELECT GET_LOCK(?, ?)');
+        $st->execute(['cp_docmail_' . $docId, $wait]);
+        return (int)$st->fetchColumn() === 1;
+    } catch (Throwable $e) {
+        error_log('billing doc lock: ' . get_class($e));
+        return false;
+    }
+}
+
+function billing_doc_mail_unlock(PDO $pdo, int $docId): void
+{
+    try {
+        $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute(['cp_docmail_' . $docId]);
+    } catch (Throwable $e) {
+        error_log('billing doc unlock: ' . get_class($e));
+    }
+}
+
+/** The words a draft delete gives while the document is being emailed. */
+const BILLING_DELETE_SENDING = 'it is being emailed right now. Refresh the page in a minute and look again.';
+
+/**
  * Pure. Why a document may NOT be deleted ('' = it may). Owner 2026-12-03: "be able to get rid of draft quotations".
  * Only a quotation that is still a draft and never left the panel: never sent or emailed, nothing waiting in the
  * Outbox, no payment, no invoice made from it. Invoices: billing_invoice_delete_error (draft invoices only, owner 2026-12-03).
@@ -1818,6 +1848,9 @@ function billing_quote_delete_error(?array $doc, array $refs): string
 // with the full document and its lines. Returns '' when deleted, else the reason it was not.
 function billing_quote_delete(PDO $pdo, int $docId, int $adminId): string
 {
+    if (!billing_doc_mail_lock($pdo, $docId, 0)) {
+        return 'This quotation cannot be deleted: ' . BILLING_DELETE_SENDING;
+    }
     $own = !$pdo->inTransaction();
     if ($own) {
         $pdo->beginTransaction();
@@ -1870,6 +1903,8 @@ function billing_quote_delete(PDO $pdo, int $docId, int $adminId): string
             $pdo->rollBack();
         }
         throw $e;
+    } finally {
+        billing_doc_mail_unlock($pdo, $docId);
     }
 }
 
@@ -1915,6 +1950,9 @@ function billing_invoice_delete_error(?array $doc, array $refs): string
 // not touched. Returns '' when deleted, else the reason it was not.
 function billing_invoice_delete(PDO $pdo, int $docId, int $adminId): string
 {
+    if (!billing_doc_mail_lock($pdo, $docId, 0)) {
+        return 'This invoice cannot be deleted: ' . BILLING_DELETE_SENDING;
+    }
     $own = !$pdo->inTransaction();
     if ($own) {
         $pdo->beginTransaction();
@@ -1965,6 +2003,8 @@ function billing_invoice_delete(PDO $pdo, int $docId, int $adminId): string
             $pdo->rollBack();
         }
         throw $e;
+    } finally {
+        billing_doc_mail_unlock($pdo, $docId);
     }
 }
 

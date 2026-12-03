@@ -43,10 +43,11 @@
   function key(a) {
     return String(a).trim().toLowerCase();
   }
-  // A light check only: something@something, no space or separator. It lets through everything the server accepts
-  // (billing_parse_emails, PHP FILTER_VALIDATE_EMAIL); the server stays the judge and refuses the rest at the preview.
+  // A light check only: something@domain with a dot in the domain (PHP FILTER_VALIDATE_EMAIL refuses "a@b"), no space
+  // or separator. It lets through everything the server accepts (billing_parse_emails); the server stays the judge and
+  // refuses the rest at the preview.
   function valid(a) {
-    return a.length <= 190 && /^[^\s,;]+@[^\s,;@]+$/.test(a);
+    return a.length <= 190 && /^[^\s,;@]+@[^\s,;@]*\.[^\s,;@]+$/.test(a);
   }
   function el(tag, cls, text) {
     var n = document.createElement(tag);

@@ -1,7 +1,7 @@
 # STATUS: MSP licence control panel
 
 **Read this first.** Any agent (Claude, Cline, another provider) should be able to continue from this file alone. It is
-kept current during work, not only at the end. Last updated: **2026-12-01**.
+kept current during work, not only at the end. Last updated: **2026-12-04**.
 
 ## What this is
 This is a private PHP 8.3 / MySQL panel that licenses and bills the owner's hotel PMS / HMS installs. Each HMS calls
@@ -48,6 +48,26 @@ Everything up to commit `5022fe1` is live:
 - HMS staff and permissions from the panel, and modules enforced in the hotels (commit `df258c0` plus the follow-up).
 - The database has migrations up to **010** applied (009: the HMS staff tables; 010: the HMS staff-step error).
 
+## 2026-12-04 (PATCH, owner "continue with the small gaps"): the 2026-12-03 LATER lines closed or ruled out
+- FIXED: draft invoice/quote delete vs billing_send race: per-document MySQL named lock `cp_docmail_<id>`
+  (billing_doc_mail_lock in app/billing.php; billing_send waits 10 s then sends, its old body is billing_send_now; the
+  deletes ask with 0 s and refuse "being emailed right now"). terms_auto_accept is cleared (audited
+  'terms_auto_accept_cleared') when the current version is already accepted. licence.php: rt_fit_answer in try/catch (a
+  fault drops whats_new/terms/notices, the signed answer still goes). Problem report Send from the panel audited
+  ('problem_report_emailed'). tenant.php version sticky "Array". cc-picker needs a dot in the domain. app.css:
+  summary.button.small in the 36px phone tap-height rule. Pure tests: billing 206, report_terms 105, email 277,
+  automation 108, pdf 82, vendor 84, security 50. The lock itself is proven by review only (no --db suites: live DB).
+  reviewer-critical PASS. LATER: a second send of one document that gives up after 10 s sends without the lock; in
+  both deletes beginTransaction sits outside the try (a throw there keeps the lock until the connection ends); with an
+  outer transaction the lock is released before the outer commit (no caller does that today).
+- RULED OUT, with reason: version match case-insensitive (cp_release_notes has UNIQUE version, so one note per version);
+  "version with no valid date" (both version forms require a date; only a hand-edited DB row could do it); 017/018
+  comments (applied migrations, left as applied); pdf.php:1006 (spare space at worst, risky to touch).
+- NEEDS THE OWNER: (a) a cron to send "Not sent yet" problem reports is a new cron = FEATURE, needs your words;
+  (b) counting the problem-report send window from when the send started needs a new column (live DDL, needs your OK).
+  Today a second Send click on a report older than 10 min while the first is still sending can email the support inbox
+  twice (support inbox only).
+
 ## SHIPPED 2026-12-03 (reviewer-critical PASS): Delete on Outbox, problem reports, recurring schedules, draft invoices (FEATURE, owner 2026-12-03 "Also be able to delete things like outbox")
 - Outbox (Waiting cards + History rows, `outbox_delete`): whole row incl. dedupe_key, refused while sending. Problem
   report page (`rt_report_delete`): refused while its email is sending (<10 min). Schedule page (`recurring_delete`):
@@ -55,8 +75,8 @@ Everything up to commit `5022fe1` is live:
   All: one transaction, row locked, conditional DELETE + rowCount, audited with the full row. Migration 018's "Nothing is
   ever deleted" comment is now out of date (left as applied). Pure tests: billing 196, automation 108, report_terms 101.
 - Pushed; live after the owner's Update from Remote. Not tried in a browser before that (local .env = live DB).
-- LATER: billing_send could delete a draft between emailing it and setting sent_at (quote delete has the same gap).
-  LATER: the problem-report delete window counts from created_at, not from when the send started (support inbox only).
+- CLOSED 2026-12-04 (see top): billing_send could delete a draft between emailing it and setting sent_at (quote delete has the same gap).
+  OWNER (see top): the problem-report delete window counts from created_at, not from when the send started (support inbox only).
 
 ## SHIPPED 2026-12-03: handover items 2-4 together (Report a problem, Licence terms, What's new + banners)
 - Panel: app/report_terms.php, public/api/report.php (hotel -> panel, key+domain, 30/h IP, 20/h client, 16 KB), pages
@@ -68,7 +88,7 @@ Everything up to commit `5022fe1` is live:
 - Report emails go to Settings > Supplier and version > support email after the reply is finished (fastcgi/litespeed
   finish); if the host can't, the report shows "Not sent yet" and has a Send button.
 - reviewer-critical PASS (panel and hotel). Tests: report_terms 88, vendor 84, security 50, signing 24, email 277, hms 80.
-- LATER: a cron to send "Not sent yet" reports; terms_auto_accept stays 1 if that version was already accepted; wrap
+- 2026-12-04 (see top) closed or ruled out: a cron to send "Not sent yet" reports (owner); terms_auto_accept stays 1 if that version was already accepted; wrap
   rt_fit_answer in try/catch; version match is case-insensitive; the Send email action is not audit-logged.
 - SHIPPED same day (owner asked): panel-wide UI tidy in public/assets/app.css (32px controls, tighter cards/labels/action
   bar, short hints such as "Printed" are a small tag on the label line so grid fields line up) and Settings > Bank
@@ -81,7 +101,7 @@ Everything up to commit `5022fe1` is live:
   pills, tab counts, topbar aligned, businesses list fits 1280 with version under Last check-in, sidebar scrolls with
   Sign out pinned). reviewer-critical PASS; billing 168, pdf 82, security 50. PUSHED 9a3467c with the owner's "push" after
   the screenshots (scratchpad preview, made from copied markup: the live pages were not seen signed in).
-  LATER: summary.button.small in the 36px phone tap-height rule (app.css ~547).
+  CLOSED 2026-12-04: summary.button.small in the 36px phone tap-height rule (app.css ~547).
 
 - Live screenshots (owner 2026-12-03 "full access to look at any screenshots / redesigns"): `node .claude/tools/panel-shot.mjs
   --width=1280 --out=DIR page.php ...` signs in as panel admin claude-preview@promanaged-it.com (id 2; password + code secret
@@ -116,7 +136,7 @@ Everything up to commit `5022fe1` is live:
   cp-export-20261202-200105/-200107. --db suites not run (LIVE_TARGETS). reviewer-critical PASS; vendor_test 84;
   hotel cross-check (rh_system_info) 109/0.
 - OWNER: at each hotel release, update Settings > Supplier and version: the panel value now overrides the hotels' own
-  version constant. LATER: a version with no valid date shows the hotel's built-in date; 017 comment about semicolons
+  version constant. CLOSED/RULED OUT 2026-12-04: a version with no valid date shows the hotel's built-in date; 017 comment about semicolons
   is inaccurate; tenant.php sticky value shows "Array" for a posted array.
 - NEXT, one per session in this order (owner chose all three 2026-12-03): (2) Report a problem, (3) Licence terms
   acceptance: OWNER: "automatically accept terms for Rosalyn's because they are live already", (4) What's new after
@@ -125,7 +145,7 @@ Everything up to commit `5022fe1` is live:
   fixed (tabs/breadcrumb/notes, cc-picker keys and click, quote delete counts only sent emails + pending/sent/held
   outbox, PDF Acceptance/closed-quote/statement currency, one-page invoice test, em_value no auto-link, BILLING.md).
   reviewer-critical PASS; billing 168, pdf 82, email 277. LATER: pdf.php:1006 details box measured before paddings
-  reset (spare space at worst); cc-picker accepts "a@b" (server refuses at preview).
+  reset (spare space at worst, ruled out 2026-12-04); cc-picker accepts "a@b" (CLOSED 2026-12-04).
 
 ## In progress 2026-11-23 (ClaudeWorkTwo): maintenance windows, Deployments page, backup review
 **Owner asked (2026-11-23):** (1) put the HMS offline for maintenance (admin, guest site or both) on a scheduled window,

@@ -707,7 +707,7 @@ if ($tenant) {
         . '<label>Who may report<select name="report_who"><option value="all"' . ($xWho === 'all' ? ' selected' : '') . '>All signed-in staff</option>'
         . '<option value="managers"' . ($xWho === 'managers' ? ' selected' : '') . '>Managers and administrators</option></select></label>'
         . '<label class="check"><input type="checkbox" name="terms_auto_accept" value="1"' . ($xAuto ? ' checked' : '') . '> Record acceptance of the next published terms automatically '
-        . view_q('For a business that was live before the terms were published: at its next check-in after a version is published (or now, if that version is not yet accepted), an acceptance is recorded as "Recorded automatically" and this box clears itself. Only once.') . '</label>'
+        . view_q('For a business that was live before the terms were published: at its next check-in after a version is published (or now, if that version is not yet accepted), an acceptance is recorded as "Recorded automatically" and this box clears itself. Only once. If the business has already accepted the current version, the box clears at its next check-in and records nothing.') . '</label>'
         . '<div class="actionbar"><button type="submit">' . view_icon('save') . 'Save</button></div></fieldset></form></section>';
 
     // Go-live introduction email (owner 2026-11-09): sent by hand when the business is ready to go live.
@@ -894,8 +894,8 @@ if ($tenant) {
     $vEff = vendor_effective_version($vSet, $tenant);
     $vOk = vendor_override_supported($tenant);
     $vSticky = ($action ?? '') === 'version_override' && $errors;
-    $vVer = $vSticky ? (string)($_POST['system_version'] ?? '') : (string)($vOk ? ($tenant['system_version'] ?? '') : '');
-    $vRel = $vSticky ? (string)($_POST['system_released'] ?? '') : ($vOk && $tenant['system_released'] !== null ? substr((string)$tenant['system_released'], 0, 10) : '');
+    $vVer = $vSticky ? (is_string($_POST['system_version'] ?? null) ? $_POST['system_version'] : '') : (string)($vOk ? ($tenant['system_version'] ?? '') : '');
+    $vRel = $vSticky ? (is_string($_POST['system_released'] ?? null) ? $_POST['system_released'] : '') : ($vOk && $tenant['system_released'] !== null ? substr((string)$tenant['system_released'], 0, 10) : '');
     $vWords = $vEff['version'] === null ? 'No valid version is set: the business shows its own built-in version.'
         : ($vEff['source'] === 'override' ? 'Override: ' . $vEff['version'] : 'Using the global version ' . $vEff['version'])
             . ($vEff['released'] !== null ? ' (released ' . $vEff['released'] . ')' : '') . '.';

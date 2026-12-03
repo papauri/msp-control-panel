@@ -184,4 +184,21 @@ t_ok('report delete: DELETE guarded in SQL', str_contains($dFn, "DELETE FROM cp_
     && str_contains($dFn, 'rowCount() !== 1'));
 t_ok('report delete: audited with the row', str_contains($dFn, "'problem_report_deleted'") && str_contains($dFn, '$r, null'));
 
+// LATER lines closed 2026-12-04.
+$tFn = substr($dSrc, (int)strpos($dSrc, 'function rt_terms_answer(PDO'));
+$tFn = substr($tFn, 0, (int)strpos($tFn, "\n}\n") + 2);
+t_ok('terms: flag cleared when the version is already accepted, conditionally and audited',
+    str_contains($tFn, '} elseif ($accepted && (int)($tenant[\'terms_auto_accept\'] ?? 0) === 1) {')
+    && substr_count($tFn, 'UPDATE cp_tenants SET terms_auto_accept = 0 WHERE id = ? AND terms_auto_accept = 1') === 2
+    && str_contains($tFn, "'terms_auto_accept_cleared'"));
+t_ok('terms: nothing published leaves the flag alone (returns first)',
+    strpos($tFn, 'return null;') < strpos($tFn, 'terms_auto_accept'));
+$sFn = substr($dSrc, (int)strpos($dSrc, 'function rt_report_send_mail(PDO'));
+$sFn = substr($sFn, 0, (int)strpos($sFn, "\n}\n") + 2);
+t_ok('report send: a Send from the panel is audited, the automatic one is not', str_contains($sFn, "if (\$adminId > 0) {")
+    && str_contains($sFn, "'problem_report_emailed'"));
+$lSrc = str_replace("\r\n", "\n", (string)file_get_contents(__DIR__ . '/../../public/api/licence.php'));
+t_ok('licence: rt_fit_answer guarded, a fault drops the optional fields',
+    (bool)preg_match('/try \{\s*\$payload = rt_fit_answer\(\$payload\);\s*\} catch \(Throwable \$e\) \{[^}]*unset\(\$payload\[\'whats_new\'\], \$payload\[\'terms\'\], \$payload\[\'notices\'\]\);/', $lSrc));
+
 t_done('report_terms');
