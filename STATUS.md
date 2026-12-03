@@ -93,8 +93,14 @@ Plan: `.claude/STAFF_SIGNOUT_PLAN.md` (spec-check CHANGES: 3 blockers written in
 hotel DDL (two site_settings rows).
 - Owner OK 2026-12-04 (exact): migration 020 on the LIVE panel DB
   `ALTER TABLE cp_licence_checks ADD COLUMN checked_by VARCHAR(255) NULL DEFAULT NULL AFTER result_status`, applied
-  BEFORE the panel code ships (export first). Not yet applied: waits for spec-check PASS.
+  BEFORE the panel code ships. APPLIED 2026-12-04 (export before: database/cp-export-20261203-225421.sql, after: -225430).
 - Owner 2026-12-04: a deleted hotel staff member's username and email stay reserved in that hotel.
+- PANEL SIDE SHIPPED (reviewer-critical PASS incl. licensing + security sign-off; 25 pure suites 0 failed): Sign out now /
+  Delete tools on HMS staff (shown only when the hotel reports the kinds), check-in User column, Outbox > Sent tab
+  (newest 500 matching rows, then 10/25/50/All). Hotel side: Liwonde building; then review, push; then Rosalyn's port.
+- LATER (panel review): licence_log could retry without checked_by if the insert fails; Sent search relies on `\` as
+  LIKE escape (NO_BACKSLASH_ESCAPES would make % _ wildcards); the business filter matches l.tenant_id OR c.tenant_id but
+  shows COALESCE, so disagreeing links can show another business; a rolled-back hotel keeps stale kinds until it reports.
 
 ## NEXT FEATURE (owner 2026-12-04, queued; one feature per session): business monitoring + system health page
 Owner: "Using advanced analytics models be able to monitor business activity that can offer better insight regarding

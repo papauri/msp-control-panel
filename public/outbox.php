@@ -11,7 +11,12 @@ if (is_file(__DIR__ . '/../app/clients.php')) {
     require_once __DIR__ . '/../app/clients.php';
 }
 
-$tab = isset($_GET['tab']) && $_GET['tab'] === 'history' ? 'history' : 'waiting';
+require_once __DIR__ . '/../app/email_log.php';
+
+$tab = 'waiting';
+if (isset($_GET['tab']) && is_string($_GET['tab']) && in_array($_GET['tab'], ['history', 'sent'], true)) {
+    $tab = $_GET['tab'];
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_require();
@@ -83,7 +88,8 @@ echo view_page_head('Outbox', 'Emails the automations prepared, waiting for you 
     '<a class="button secondary" href="automations.php">' . view_icon('automations') . 'Automations</a>');
 view_flash();
 echo '<nav class="tabs"><a href="outbox.php"' . ($tab === 'waiting' ? ' class="active"' : '') . '>Waiting (' . (int)($counts['pending'] + $counts['failed']) . ')</a>'
-    . '<a href="outbox.php?tab=history"' . ($tab === 'history' ? ' class="active"' : '') . '>History</a></nav>';
+    . '<a href="outbox.php?tab=history"' . ($tab === 'history' ? ' class="active"' : '') . '>History</a>'
+    . '<a href="outbox.php?tab=sent"' . ($tab === 'sent' ? ' class="active"' : '') . '>Sent</a></nav>';
 
 if ($tab === 'waiting') {
     $rows = outbox_list($pdo, ['pending', 'failed'], 50, true);
@@ -129,6 +135,62 @@ if ($tab === 'waiting') {
             . $deleteForm($o, 'waiting')
             . '</section>';
     }
+} elseif ($tab === 'sent') {
+    // Read-only log of every email the panel recorded (cp_email_log). No buttons: nothing here sends or deletes.
+    $kinds = email_log_kinds($pdo);
+    $flt = email_log_filter($_GET, array_map('strval', array_keys($kinds)));
+    $log = email_log_list($pdo, $flt);
+    $filtered = $flt['q'] !== '' || $flt['business'] !== '' || $flt['kind'] !== '';
+    $selOpt = static fn(string $cur, string $val): string => $cur === $val ? ' selected' : '';
+    echo '<section class="card"><h2>Sent</h2><p class="muted">Every email this panel has recorded as sent, failed or sent in test mode, newest first: '
+        . 'invoices, quotations, receipts, reminders, statements, maintenance notices, problem reports and password mails. '
+        . 'Key emails are never recorded. This list is read-only.</p>';
+    echo '<form method="get" action="outbox.php" class="bill-filter"><input type="hidden" name="tab" value="sent">'
+        . '<label>Search<input type="text" name="q" maxlength="' . (int)EMAIL_LOG_Q_MAX . '" value="' . e($flt['q']) . '" placeholder="Email address or subject"></label>'
+        . '<label>Business<select name="business"><option value="">Any</option>'
+        . '<option value="none"' . $selOpt($flt['business'], 'none') . '>None (not linked to a business)</option>';
+    foreach (email_log_businesses($pdo) as $b) {
+        echo '<option value="' . (int)$b['id'] . '"' . $selOpt($flt['business'], (string)$b['id']) . '>' . e($b['name']) . '</option>';
+    }
+    echo '</select></label><label>Kind<select name="kind"><option value="">Any</option>';
+    foreach ($kinds as $k => $label) {
+        echo '<option value="' . e($k) . '"' . $selOpt($flt['kind'], (string)$k) . '>' . e($label) . '</option>';
+    }
+    echo '</select></label><button type="submit" class="secondary">' . view_icon('search') . 'Show</button>'
+        . ($filtered ? ' <a class="button secondary" href="outbox.php?tab=sent">Clear</a>' : '') . '</form>';
+    if (!$log['rows']) {
+        echo '<p class="empty">' . ($filtered ? 'No recorded emails match.' : 'No emails have been recorded yet.') . '</p>';
+    } else {
+        $shown = count($log['rows']);
+        echo '<p class="muted">' . ($log['total'] > $shown
+            ? 'Showing the newest ' . (int)$shown . ' of ' . (int)$log['total'] . ' matching emails. Narrow the search to reach older ones.'
+            : (int)$log['total'] . ' matching ' . ($log['total'] === 1 ? 'email' : 'emails') . '.') . '</p>';
+        echo '<div class="scroll"><table data-paginate><thead><tr>'
+            . view_th('When', 'When the panel logged the email (date and time).')
+            . view_th('Kind', 'What kind of email it was. A link opens the invoice or quotation it was about, when there is one.')
+            . view_th('To', 'The address or addresses the email was meant for, including copies. For a Test row the email itself went only to the test address.')
+            . view_th('Subject', 'The subject line of the email.')
+            . view_th('Business / client', 'The business (licence) and the client the email was for. Empty for emails not about either, such as password mails.')
+            . view_th('Result', 'Sent, Test (test mode: sent to the test address only) or Failed (with the reason).')
+            . '</tr></thead><tbody>';
+        foreach ($log['rows'] as $l) {
+            $pill = ['sent' => 'active', 'test' => 'grace', 'failed' => 'suspended'][(string)$l['status']] ?? 'read_only';
+            $word = ['sent' => 'Sent', 'test' => 'Test', 'failed' => 'Failed'][(string)$l['status']] ?? (string)$l['status'];
+            $biz = !empty($l['business_id']) && (string)$l['business_name'] !== ''
+                ? '<a href="tenant.php?id=' . (int)$l['business_id'] . '">' . e((string)$l['business_name']) . '</a>' : '';
+            $cli = (string)($l['client_name'] ?? '') !== '' ? $clientLink($l) : '';
+            echo '<tr><td data-label="When" class="nw">' . e(billing_date((string)$l['created_at'])) . ' ' . e(substr((string)$l['created_at'], 11, 5)) . '</td>'
+                . '<td data-label="Kind">' . e(email_log_kind_label((string)$l['kind'])) . ($docLink($l) !== '' ? '<br><small>' . $docLink($l) . '</small>' : '') . '</td>'
+                . '<td data-label="To">' . view_trunc($l['to_email']) . '</td>'
+                . '<td data-label="Subject">' . view_trunc($l['subject']) . '</td>'
+                . '<td data-label="Business / client">' . ($biz !== '' ? $biz : '') . ($biz !== '' && $cli !== '' ? '<br><small>' . $cli . '</small>' : $cli)
+                . ($biz === '' && $cli === '' ? view_empty() : '') . '</td>'
+                . '<td data-label="Result"><span class="pill pill-' . e($pill) . '">' . e($word) . '</span>'
+                . ((string)($l['error'] ?? '') !== '' ? '<br><small class="muted">' . e((string)$l['error']) . '</small>' : '') . '</td></tr>';
+        }
+        echo '</tbody></table></div>';
+    }
+    echo '</section>';
 } else {
     $rows = outbox_list($pdo, ['sent', 'skipped', 'failed'], 200);
     if (!$rows) {

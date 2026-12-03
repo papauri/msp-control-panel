@@ -996,6 +996,8 @@ if ($tenant) {
         echo '<div class="scroll"><table data-paginate><thead><tr>'
             . view_th('When', 'Time the customer system contacted this panel.', 'Time of contact')
             . view_th('Result', 'The status it was given, or "denied" if the key or domain was wrong.', 'Status given')
+            . view_th('User', 'The hotel staff member whose page visit made this check-in, as the hotel system reported it. '
+                . 'Blank: an automatic check, or an older hotel system that does not send it.')
             . view_th('Domain reported', 'The website address the customer system said it was running on.', 'Address it reported')
             . view_th('Version', 'Software version reported.')
             . view_th('IP', 'Address the request came from.', 'Request address')
@@ -1003,6 +1005,7 @@ if ($tenant) {
         foreach ($checks as $c) {
             echo '<tr><td data-label="When" class="nw">' . e($c['checked_at']) . '</td>'
                 . '<td data-label="Result">' . e($c['result_status']) . '</td>'
+                . '<td data-label="User">' . ((string)($c['checked_by'] ?? '') !== '' ? view_trunc((string)$c['checked_by']) : view_empty()) . '</td>'
                 . '<td data-label="Domain reported">' . (($c['domain_reported'] ?? '') !== '' ? view_trunc($c['domain_reported']) : view_empty()) . '</td>'
                 . '<td data-label="Version" class="nw">' . (($c['pms_version'] ?? '') !== '' ? e($c['pms_version']) : view_empty()) . '</td>'
                 . '<td data-label="IP" class="nw">' . (($c['ip'] ?? '') !== '' ? e($c['ip']) : view_empty()) . '</td></tr>';

@@ -134,6 +134,62 @@ t_eq('create: name too long in bytes', 'The full name is required (at most 255 c
 t_eq('create: email required', 'A valid email is required: the HMS sends the invitation there.', $v('create', ['username' => 'abc', 'full_name' => 'X', 'email' => '', 'role' => 'manager'])[0]);
 t_eq('invite needs an email', 'This person has no valid email in the HMS.', $v('invite', ['username' => 'old'])[0]);
 
+// --- Sign out now and Delete (keep history), 2026-12-04 ---
+t_eq('old catalog: no kinds key', false, array_key_exists('kinds', $cat));
+$catK = hms_clean_catalog($catalogIn + ['kinds' => ['deactivate', 'activate', 'role', 'permissions', 'create', 'invite', 'ai_setup', 'signout', 'remove', 'remove', 'BAD KIND', 7, ['x']]]);
+t_eq('kinds cleaned (valid keys, unique, in order)', ['deactivate', 'activate', 'role', 'permissions', 'create', 'invite', 'ai_setup', 'signout', 'remove'], $catK['kinds']);
+t_eq('kinds never make a catalog usable on their own', null, hms_clean_catalog(['roles' => $catalogIn['roles'], 'permissions' => [], 'kinds' => ['signout']]));
+t_eq('kinds not a list: left out', false, array_key_exists('kinds', hms_clean_catalog($catalogIn + ['kinds' => 'signout'])));
+t_eq('kinds capped at 50', 50, count(hms_clean_catalog($catalogIn + ['kinds' => array_map(static fn($i) => 'k' . $i, range(1, 80))])['kinds']));
+$rt = hms_catalog(['hms_catalog' => json_encode(hms_clean_catalog($catalogIn + ['kinds' => ['deactivate', 'signout', 'remove']]), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]);
+t_eq('round trip: report -> clean -> stored JSON -> hms_catalog keeps kinds', ['deactivate', 'signout', 'remove'], $rt['kinds']);
+t_eq('supported: original kinds on an old catalog', [true, true, true], [hms_kind_supported($cat, 'deactivate'), hms_kind_supported($cat, 'invite'), hms_kind_supported($cat, 'create')]);
+t_eq('supported: signout / remove not on an old catalog', [false, false], [hms_kind_supported($cat, 'signout'), hms_kind_supported($cat, 'remove')]);
+t_eq('supported: signout / remove when listed', [true, true], [hms_kind_supported($catK, 'signout'), hms_kind_supported($catK, 'remove')]);
+t_eq('supported: only signout listed', [true, false], [hms_kind_supported(['kinds' => ['signout']] + $cat, 'signout'), hms_kind_supported(['kinds' => ['signout']] + $cat, 'remove')]);
+t_eq('supported: no catalog, unknown kind', [false, false], [hms_kind_supported(null, 'deactivate'), hms_kind_supported($catK, 'delete')]);
+$upd = 'This hotel\'s system must be updated before it can do this.';
+t_eq('unsupported hotel: signout refused', $upd, $v('signout', ['username' => 'jbanda'])[0]);
+t_eq('unsupported hotel: remove refused', $upd, $v('remove', ['username' => 'old'])[0]);
+$vk = static fn(string $k, array $in, array $list) => hms_validate_command($k, $in, $catK, $list);
+[$e, $r] = $vk('signout', ['username' => 'JBanda'], $staff);
+t_eq('signout ok for an active person', ['', 'signout', 'jbanda', 2, []], [$e, $r['kind'], $r['username'], $r['pms_user_id'], $r['data']]);
+t_eq('signout summary', 'Sign out J Banda (jbanda) now (they may sign straight back in)', $r['summary']);
+t_eq('signout travels with empty data as an object', '{}', json_encode(hms_command_payload(['id' => 1, 'kind' => 'signout', 'username' => 'jbanda', 'pms_user_id' => 2, 'data' => json_encode($r['data'])])['data']));
+t_eq('signout refused for a deactivated person', 'They are deactivated, so they are already signed out.', $vk('signout', ['username' => 'old'], $staff)[0]);
+t_eq('signout refused for the last active admin', 'This is the hotel\'s last active administrator: they cannot be signed out from here.', $vk('signout', ['username' => 'boss'], $staff)[0]);
+t_eq('signout allowed for an admin when another is active', '', $vk('signout', ['username' => 'boss'], $two)[0]);
+t_eq('signout: unknown person', 'That person is not in the last staff list from this HMS.', $vk('signout', ['username' => 'nobody'], $staff)[0]);
+[$e, $r] = $vk('remove', ['username' => 'old'], $staff);
+t_eq('remove ok for a deactivated person', ['', 'remove', 'old', 3, []], [$e, $r['kind'], $r['username'], $r['pms_user_id'], $r['data']]);
+t_eq('remove summary', 'Delete old (old) (history kept, never signs in again)', $r['summary']);
+t_eq('remove refused while active', 'Deactivate them first: only a deactivated person can be deleted.', $vk('remove', ['username' => 'jbanda'], $staff)[0]);
+t_eq('remove refused for the active last admin (still active)', 'Deactivate them first: only a deactivated person can be deleted.', $vk('remove', ['username' => 'boss'], $staff)[0]);
+$supK = static fn(string $k, string $u) => hms_validate_command($k, ['username' => $u], $catK, $sup)[0];
+t_eq('super admin: signout refused', $superMsg, $supK('signout', 'owner'));
+t_eq('inactive super admin: remove refused', $superMsg, $supK('remove', 'oldboss'));
+t_eq('super admin refused first, even on an old catalog', $superMsg, hms_validate_command('signout', ['username' => 'owner'], $cat, $sup)[0]);
+t_eq('limited admin: signout allowed (not the last admin)', '', $supK('signout', 'gm'));
+t_eq('the existing kinds still work on a new catalog', ['', ''], [$vk('deactivate', ['username' => 'jbanda'], $staff)[0], $vk('activate', ['username' => 'old'], $staff)[0]]);
+t_eq('delete is still an unknown kind (never the hotel\'s hard delete)', 'Unknown change.', $vk('delete', ['username' => 'old'], $staff)[0]);
+
+// --- Who made a check-in (hms_checkin_user), 2026-12-04 ---
+t_eq('check-in user: missing', null, hms_checkin_user(null));
+t_eq('check-in user: wrong type', [null, null, null], [hms_checkin_user('jbanda'), hms_checkin_user(5), hms_checkin_user(true)]);
+t_eq('check-in user: wrong field types', null, hms_checkin_user(['username' => ['x'], 'name' => 1.5]));
+t_eq('check-in user: blank', null, hms_checkin_user(['username' => '  ', 'name' => "\t"]));
+t_eq('check-in user: name and username', 'J Banda (jbanda)', hms_checkin_user(['username' => 'jbanda', 'name' => 'J Banda']));
+t_eq('check-in user: username only', 'jbanda', hms_checkin_user(['username' => 'jbanda']));
+t_eq('check-in user: name only', 'J Banda', hms_checkin_user(['name' => 'J Banda', 'username' => '']));
+t_eq('check-in user: same name and username shown once', 'jbanda', hms_checkin_user(['username' => 'jbanda', 'name' => 'jbanda']));
+t_eq('check-in user: control characters become spaces', 'J  Banda (j banda)', hms_checkin_user(['username' => "j\x00banda", 'name' => "J\r\nBanda\x7F"]));
+t_eq('check-in user: invalid UTF-8 dropped', 'jbanda', hms_checkin_user(['username' => 'jbanda', 'name' => "Bad\xC3\x28"]));
+t_eq('check-in user: invalid UTF-8 only = blank', null, hms_checkin_user(['username' => "\xFF\xFE"]));
+$long = hms_checkin_user(['username' => str_repeat('u', 300), 'name' => str_repeat('é', 300)]);
+t_eq('check-in user: each part capped at 100 characters', str_repeat('é', 100) . ' (' . str_repeat('u', 100) . ')', $long);
+t_ok('check-in user: at most 255 characters and fits VARCHAR(255)', mb_strlen($long) <= 255);
+t_eq('check-in user: extra fields ignored', 'J Banda (jbanda)', hms_checkin_user(['username' => 'jbanda', 'name' => 'J Banda', 'id' => 99, 'role' => 'admin']));
+
 // --- How a change travels and reads ---
 $p = hms_command_payload(['id' => 7, 'kind' => 'role', 'username' => 'jbanda', 'pms_user_id' => 2, 'data' => '{"role":"manager"}']);
 t_eq('payload', ['id' => 7, 'kind' => 'role', 'username' => 'jbanda', 'user_id' => 2, 'data' => ['role' => 'manager']], $p);

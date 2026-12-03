@@ -159,6 +159,23 @@ if ($catalog === null) {
                 . '<input type="hidden" name="kind" value="activate"><h3>Reactivate</h3><p class="muted">They can sign in again with their own password.</p>'
                 . '<div class="tool-fields"></div><button type="submit">' . view_icon('check') . 'Reactivate</button></form>';
         }
+        // Sign out now (active people) and Delete (deactivated people), 2026-12-04: only when this HMS can run them.
+        $outKind = (int)$p['is_active'] === 1 ? 'signout' : 'remove';
+        if (!hms_kind_supported($catalog, $outKind)) {
+            echo '<div class="tool"><h3>' . ($outKind === 'signout' ? 'Sign out now' : 'Delete') . '</h3><p class="muted">This hotel\'s system must be updated before it can do this. '
+                . 'After the update, ask for a fresh staff list above.</p><div class="tool-fields"></div>'
+                . '<button type="button" class="secondary" disabled>' . ($outKind === 'signout' ? 'Sign out now' : 'Delete') . '</button></div>';
+        } elseif ($outKind === 'signout') {
+            echo '<form method="post" action="' . $act . '" class="tool js-once" data-confirm="Sign ' . e($p['username']) . ' out now? They can sign straight back in with their own password.">' . $uHidden
+                . '<input type="hidden" name="kind" value="signout"><h3>Sign out now</h3><p class="muted">Ends their open sessions at their next click. '
+                . 'They can sign straight back in; to stop that, deactivate them.</p><div class="tool-fields"></div>'
+                . '<button type="submit" class="secondary">' . view_icon('logout') . 'Sign out now</button></form>';
+        } else {
+            echo '<form method="post" action="' . $act . '" class="tool tool-warn js-once" data-confirm="Delete ' . e($p['username']) . '? They disappear from the hotel\'s staff lists and can never sign in again. Their history is kept.">' . $uHidden
+                . '<input type="hidden" name="kind" value="remove"><h3>Delete</h3><p class="muted">Removes them from the hotel\'s staff lists for good. Their old records still show their name, '
+                . 'and their username and email stay taken in this hotel. It cannot be undone from here.</p><div class="tool-fields"></div>'
+                . '<button type="submit" class="danger">' . view_icon('trash') . 'Delete</button></form>';
+        }
         if ($limited) {
             echo '<div class="tool"><h3>Role</h3><p class="muted">A super admin has switched off some of this administrator\'s permissions, so only a super admin '
                 . 'can change their role, on the hotel\'s Users page.</p><div class="tool-fields"></div>'

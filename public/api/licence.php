@@ -12,6 +12,9 @@
 // (2026-12-03, app/vendor.php), read by the hotel's includes/system-info.php.
 // It also carries report_problem, terms, whats_new and notices (2026-12-03, app/report_terms.php); the request may carry
 // terms_accepted {version, by, at} (.claude/SPEC_2026-12-03_report-terms-whatsnew.md).
+// The request may carry user {username, name} (2026-12-04, .claude/STAFF_SIGNOUT_PLAN.md design 7): the hotel staff member whose
+// page visit made this check-in, absent for an automatic check. Cleaned by hms_checkin_user (app/hms.php) and stored as
+// cp_licence_checks.checked_by (migration 020) on the authenticated log row only. Shown only; it never changes the answer.
 // Response: {"payload": base64url(JSON), "sig": base64url(DER ECDSA P-256/SHA-256 over the JSON bytes)}
 
 require_once __DIR__ . '/../../app/bootstrap.php';
@@ -33,13 +36,22 @@ function licence_denied(): void
     licence_reply(403, ['error' => 'denied']);
 }
 
-function licence_log(PDO $pdo, ?int $tenantId, string $domain, string $version, string $result): void
+/** $by: the cleaned check-in user (hms_checkin_user), passed only on the authenticated row. null leaves checked_by out. */
+function licence_log(PDO $pdo, ?int $tenantId, string $domain, string $version, string $result, ?string $by = null): void
 {
     try {
-        $st = $pdo->prepare(
-            'INSERT INTO cp_licence_checks (tenant_id, ip, domain_reported, pms_version, result_status) VALUES (?, ?, ?, ?, ?)'
-        );
-        $st->execute([$tenantId, client_ip(), substr($domain, 0, 255), substr($version, 0, 40), substr($result, 0, 20)]);
+        $vals = [$tenantId, client_ip(), substr($domain, 0, 255), substr($version, 0, 40), substr($result, 0, 20)];
+        if ($by !== null && $by !== '') {
+            $st = $pdo->prepare(
+                'INSERT INTO cp_licence_checks (tenant_id, ip, domain_reported, pms_version, result_status, checked_by) VALUES (?, ?, ?, ?, ?, ?)'
+            );
+            $vals[] = mb_substr($by, 0, 255);
+        } else {
+            $st = $pdo->prepare(
+                'INSERT INTO cp_licence_checks (tenant_id, ip, domain_reported, pms_version, result_status) VALUES (?, ?, ?, ?, ?)'
+            );
+        }
+        $st->execute($vals);
     } catch (Throwable $e) {
         error_log('licence_log: ' . $e->getMessage());
     }
@@ -237,5 +249,5 @@ if ($token === null) {
     error_log('licence: signing failed');
     licence_reply(503, ['error' => 'unavailable']);
 }
-licence_log($pdo, (int)$tenant['id'], $domainIn, $version, $status);
+licence_log($pdo, (int)$tenant['id'], $domainIn, $version, $status, hms_checkin_user($in['user'] ?? null));
 licence_reply(200, $token);

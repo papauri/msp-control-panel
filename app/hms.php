@@ -15,6 +15,11 @@
 //   permissions             {overrides: {permission_key: 0|1}}  replaces ALL of the user's own permission changes
 //   create                  {full_name, email, role}  the HMS emails its own invitation link (no password ever travels)
 //   invite                  {}  a fresh invitation link
+//   signout                 {}  signs them out of the HMS at once; they may sign straight back in (2026-12-04, active people)
+//   remove                  {}  "Delete (keep history)": only once deactivated; they leave the hotel's staff lists and can never sign
+//                               in again, their old records keep their name, their username and email stay taken (2026-12-04)
+// signout and remove are queued only when the HMS lists them in its catalog's `kinds` (an older HMS drops a kind it does
+// not know, and such a change would wait forever). Never the hotel's own hard delete.
 // The HMS refuses what would lock the hotel out (the last active admin) and anything for a user that no longer matches.
 // A super admin (hotel migration 080, owner 2026-11-11) is changed only by another super admin on the hotel's Users page,
 // never from here; a super admin may switch permissions off for a plain administrator (reported as that admin's denies),
@@ -23,7 +28,9 @@
 const HMS_KINDS = [
     'deactivate' => 'Deactivate', 'activate' => 'Reactivate', 'role' => 'Change role',
     'permissions' => 'Change permissions', 'create' => 'Add staff member', 'invite' => 'Send invitation',
+    'signout' => 'Sign out now', 'remove' => 'Delete (keep history)',
 ];
+const HMS_KINDS_NEED_SUPPORT = ['signout', 'remove']; // queued only when the HMS's catalog lists them in `kinds`
 const HMS_MAX_IN_ANSWER = 10;      // commands per licence answer (the rest follow at the next check-in)
 const HMS_COMMAND_DAYS = 14;       // a change not picked up in this many days lapses: it is never applied late
 const HMS_REPORT_MAX_BYTES = 524288;
@@ -74,8 +81,10 @@ function hms_clean_keys($list, int $max = 500): array
 }
 
 /**
- * The HMS's roles and permissions as reported, cleaned. null when unusable.
- * @return array{roles:array<string,array{label:string,level:int,defaults:?array}>,permissions:array<string,array{label:string,category:string}>}|null
+ * The HMS's roles and permissions as reported, cleaned. null when unusable (roles and permissions decide that, never kinds).
+ * kinds (2026-12-04): the staff command kinds this HMS can run, kept only when it reports them; an older HMS sends none,
+ * and then hms_kind_supported() is false for signout / remove.
+ * @return array{roles:array<string,array{label:string,level:int,defaults:?array}>,permissions:array<string,array{label:string,category:string}>,kinds?:string[]}|null
  */
 function hms_clean_catalog($c): ?array
 {
@@ -100,7 +109,51 @@ function hms_clean_catalog($c): ?array
         }
         $perms[$p['key']] = ['label' => hms_str($p['label'] ?? $p['key'], 120) ?: $p['key'], 'category' => hms_str($p['category'] ?? '', 60) ?: 'Other'];
     }
-    return ($roles && $perms) ? ['roles' => $roles, 'permissions' => $perms] : null;
+    if (!$roles || !$perms) {
+        return null;
+    }
+    $out = ['roles' => $roles, 'permissions' => $perms];
+    if (isset($c['kinds']) && is_array($c['kinds'])) {
+        $out['kinds'] = hms_clean_keys($c['kinds'], 50);
+    }
+    return $out;
+}
+
+/** True when this HMS can run this kind of change: the original kinds always; signout / remove only when its catalog lists them. */
+function hms_kind_supported(?array $catalog, string $kind): bool
+{
+    if (!isset(HMS_KINDS[$kind]) || $catalog === null) {
+        return false;
+    }
+    if (!in_array($kind, HMS_KINDS_NEED_SUPPORT, true)) {
+        return true;
+    }
+    return is_array($catalog['kinds'] ?? null) && in_array($kind, $catalog['kinds'], true);
+}
+
+/**
+ * The hotel staff member whose page visit made this check-in, from the request's optional user {username, name}
+ * (2026-12-04, hotel includes/licence.php). "Full name (username)", "username" or "Full name"; null when missing, the wrong
+ * type or blank after cleaning (an automatic check, or an older hotel). Plain text, at most 255 characters. Pure.
+ */
+function hms_checkin_user($v): ?string
+{
+    if (!is_array($v)) {
+        return null;
+    }
+    $username = hms_str($v['username'] ?? '', 100);
+    $name = hms_str($v['name'] ?? '', 100);
+    if ($username === '' && $name === '') {
+        return null;
+    }
+    if ($username === '') {
+        $out = $name;
+    } elseif ($name === '' || $name === $username) {
+        $out = $username;
+    } else {
+        $out = $name . ' (' . $username . ')';
+    }
+    return mb_substr($out, 0, 255);
 }
 
 /** The staff list as reported, cleaned (at most 1000 people). Rows without a usable id or username are dropped. */
@@ -306,6 +359,25 @@ function hms_validate_command(string $kind, array $in, ?array $catalog, array $s
                 return ['Already active.', null];
             }
             return ['', $row + ['summary' => 'Reactivate ' . $who]];
+        case 'signout':
+            if (!hms_kind_supported($catalog, 'signout')) {
+                return ['This hotel\'s system must be updated before it can do this.', null];
+            }
+            if ((int)$s['is_active'] !== 1) {
+                return ['They are deactivated, so they are already signed out.', null];
+            }
+            if ($lastAdmin) {
+                return ['This is the hotel\'s last active administrator: they cannot be signed out from here.', null];
+            }
+            return ['', $row + ['summary' => 'Sign out ' . $who . ' now (they may sign straight back in)']];
+        case 'remove':
+            if (!hms_kind_supported($catalog, 'remove')) {
+                return ['This hotel\'s system must be updated before it can do this.', null];
+            }
+            if ((int)$s['is_active'] === 1) {
+                return ['Deactivate them first: only a deactivated person can be deleted.', null];
+            }
+            return ['', $row + ['summary' => 'Delete ' . $who . ' (history kept, never signs in again)']];
         case 'role':
             $role = (string)($in['role'] ?? '');
             if (!isset($catalog['roles'][$role])) {
