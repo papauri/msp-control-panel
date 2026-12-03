@@ -81,7 +81,7 @@ Everything up to commit `5022fe1` is live:
   no-price item via the edit form is refused; .bill-adjust CSS unused; recurring editor lets a no-price line be set to
   "Follows the Catalog" on screen (save refuses); public/ai.php:158 still says "Catalog page". Old: a line following the monthly fee bills 0.00 when that fee is 0; billing.php ~715 reads RECURRING_FOLLOW without defined() (safe: only recurring posts follow).
 
-## IN PROGRESS 2026-12-04 (Claude): HMS staff Sign out / Delete, check-in User column, Outbox Sent tab (FEATURE)
+## SHIPPED 2026-12-04 (Claude): HMS staff Sign out / Delete, check-in User column, Outbox Sent tab (FEATURE) - panel e2a5db1 + 9a459f6, Liwonde 477efd9, Rosalyn's fed77cf
 Owner 2026-12-04: "Be able to log a user out from the msp control and show the user column in checkins. Also be able to
 delete users and in history or somewhere else show correspondence that has gone out". Owner answers:
 - Users = HOTEL staff (HMS staff page): "Sign out now" (can sign straight back in) and "Delete".
@@ -105,10 +105,7 @@ hotel DDL (two site_settings rows).
   LATER: one sleeping worker per POST (could GET_LOCK one per business); tenant.php also waits after a failed save;
   sleep keys off the finish function existing, not its return value.
 - LIWONDE SHIPPED 477efd9 (reviewer-critical PASS + security sign-off; licence_staff 114/0, licence_extras 145/0).
-- ROSALYN'S PORT DONE, UNCOMMITTED in Rosalyns-hotel-2026 (9 files, same list as 477efd9 minus STATUS.md): content
-  identical to Liwonde's reviewed files (diff --strip-trailing-cr: 0 lines) except Rosalyn's own login hero image line;
-  php -l clean. Tests cannot run there (guard: LIVE DB), proof is Liwonde's identical copies. WAITING for the owner's
-  Liwonde test (sign out, deactivate+delete a test person, check-in User column) before commit + push of Rosalyn's.
+- ROSALYN'S SHIPPED fed77cf after the owner's Liwonde test ("Liwonde works", 2026-12-04); identical to Liwonde's reviewed files.
 - LATER (panel review): licence_log could retry without checked_by if the insert fails; Sent search relies on `\` as
   LIKE escape (NO_BACKSLASH_ESCAPES would make % _ wildcards); the business filter matches l.tenant_id OR c.tenant_id but
   shows COALESCE, so disagreeing links can show another business; a rolled-back hotel keeps stale kinds until it reports.
