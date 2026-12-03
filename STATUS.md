@@ -78,6 +78,10 @@ Everything up to commit `5022fe1` is live:
 - Polish 206640f pushed (chevron disclosures, wider table text, nav "What's new", no gap above Draft/Publish). NOT live at
   10:02: the panel host had not pulled it; the owner updates the panel's live copy (pushing alone did not deploy it).
 
+- Owner 2026-12-03 "better font and color palette": three looks previewed on the live pages (panel-shot --css-append);
+  owner chose C: Manrope (self-hosted .ttf + OFL), warm grey neutrals, ProManaged navy sidebar + navy-blue accent, red
+  logo mark (as on the invoices). Inter removed. Needs the owner's Update from Remote of the panel to go live.
+
 ### Was in progress (kept for the record)
 - Owner 2026-12-03: "Do all these 3 in 1 session" (overrides one-feature-per-session). Owner answers: apply migration 018
   on the live panel DB (export before/after); Rosalyn's terms acceptance recorded automatically for the FIRST published

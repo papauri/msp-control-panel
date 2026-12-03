@@ -1,12 +1,12 @@
 /* Licence panel design system (owner 2026-12-03): a quiet, modern admin tool.
-   Near-black slim sidebar, light content, soft 1px lines, one accent (blue). Green / amber / red only for status.
-   No gradients, glows, shimmer or blur. Font: Inter, self-hosted in assets/fonts (CSP is self only; licence beside it).
+   Brand look (owner chose 2026-12-03): ProManaged navy sidebar, warm greys, one accent (navy blue), red logo mark. Green / amber / red only for status.
+   No gradients, glows, shimmer or blur. Font: Manrope, self-hosted in assets/fonts (CSP is self only; licence beside it).
    Every class name the pages use is kept.
    Sections: tokens, base, shell, page header, cards, forms, buttons, messages, tables, pills, tabs / pager / action bar,
    command bar, page-specific layouts (billing, tools, reports, automations), phone, print. */
 
-/* ---- Font: Inter variable (SIL Open Font License, assets/fonts/Inter-LICENSE.txt) ---- */
-@font-face { font-family: "InterVariable"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("fonts/InterVariable.woff2") format("woff2"); }
+/* ---- Font: Manrope variable (SIL Open Font License, assets/fonts/Manrope-OFL.txt) ---- */
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 200 800; font-display: swap; src: url("fonts/Manrope.ttf") format("truetype"); }
 
 /* ---- Tokens ---- */
 :root {
@@ -15,23 +15,23 @@
   --gutter: 1rem;
   /* type scale */
   --fs-xs: .75rem; --fs-s: .8125rem; --fs-m: .875rem; --fs-l: .9375rem; --fs-xl: 1.125rem; --fs-2xl: 1.5rem;
-  /* slate neutral ramp */
-  --n-0: #fff; --n-25: #fafbfc; --n-50: #f6f7f9; --n-100: #eff1f4; --n-150: #e6e9ee; --n-200: #dbdfe6; --n-300: #c6ccd6; --n-400: #98a1af;
-  --n-500: #6b7686; --n-600: #556070; --n-700: #3b4554; --n-800: #232b37; --n-900: #151b24; --n-950: #0f141b;
+  /* warm grey (stone) neutral ramp */
+  --n-0: #fff; --n-25: #fcfbfa; --n-50: #f7f6f3; --n-100: #f1efeb; --n-150: #e8e5e0; --n-200: #ddd9d3; --n-300: #c9c4bc; --n-400: #a19b93;
+  --n-500: #78716b; --n-600: #5a544e; --n-700: #44403c; --n-800: #292524; --n-900: #1c1917; --n-950: #100e0d;
   --ink: var(--n-900); --ink-2: var(--n-700); --muted: var(--n-600);
-  /* the one accent */
-  --accent: #2358dc; --accent-dark: #1a45b6; --accent-darker: #153a9a; --accent-soft: #eaf0fd; --accent-line: #c9d8f7;
+  /* the one accent: ProManaged navy blue; brand red only for the logo mark */
+  --accent: #1f5a96; --accent-dark: #1a4c80; --accent-darker: #153f6a; --accent-soft: #edf3fa; --accent-line: #c2d5ea; --brand-red: #d40000;
   --danger: #b42323; --danger-soft: #fdecec; --danger-line: #efc3c3;
-  --bg: #f8f9fb; --surface: var(--n-0); --surface-2: var(--n-25);
-  --line: var(--n-150); --line-soft: #f0f2f5; --field-line: var(--n-300);
+  --bg: #f8f7f4; --surface: var(--n-0); --surface-2: var(--n-25);
+  --line: var(--n-150); --line-soft: #f2f0ec; --field-line: var(--n-300);
   --radius: 8px; --radius-s: 6px; --control-h: 32px; --field-gap: .625rem; --field-max: 30rem;
   --shadow: none;
   --side-w: 220px; --top-h: 52px;
-  /* sidebar */
-  --side-bg: var(--n-950); --side-line: #232b37; --side-text: #a3adbb; --side-text-hi: #fff; --side-head: #667284;
-  --side-hover: #19202a; --side-active: #222c3a;
-  --font: "InterVariable", Inter, "Segoe UI Variable Text", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: var(--font);   /* Inter picks its display shapes by size on its own (optical size axis) */
+  /* sidebar: ProManaged navy */
+  --side-bg: #13283f; --side-line: #1f3a57; --side-text: #a9b8c9; --side-text-hi: #fff; --side-head: #7389a1;
+  --side-hover: #183252; --side-active: #20406a;
+  --font: "Manrope", "Segoe UI Variable Text", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font);
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
@@ -70,7 +70,7 @@ kbd, .kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px 
 .sidebar { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; background: var(--side-bg); color: var(--side-text); padding: var(--s-3) var(--s-2) var(--s-2); }
 .side-brand { display: flex; align-items: center; gap: 10px; padding: var(--s-1) var(--s-2) var(--s-4); font-weight: 600; font-size: .9375rem; letter-spacing: -.011em; color: var(--side-text-hi); }
 .side-brand:hover { text-decoration: none; }
-.brand-mark { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--accent); color: #fff; font-size: .8rem; font-weight: 700; }
+.brand-mark { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--brand-red); color: #fff; font-size: .8rem; font-weight: 700; }
 .side-nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2c3645 transparent; }
 .side-group { margin: 0 0 var(--s-2); }
 .side-h { margin: 0; padding: var(--s-1) var(--s-2); font-size: var(--fs-xs); font-weight: 500; color: var(--side-head); }
@@ -264,7 +264,7 @@ th:last-child .q::after, th.num .q::after, .num .q::after { left: auto; right: -
 .pill-grace { background: #fdf2d3; color: #86560a; }
 .pill-read_only { background: #fde7d3; color: #94430a; }
 .pill-suspended { background: #fce5e5; color: #a52222; }
-.pill-trial { background: var(--accent-soft); color: #1f469e; }
+.pill-trial { background: var(--accent-soft); color: var(--accent-darker); }
 .pill-trial-ended { background: #fce5e5; color: #a52222; }
 /* A neutral label ("Company", "hosted", "override"): a soft grey pill without a border. */
 .tag { display: inline-flex; align-items: center; padding: 0 .55rem; border-radius: 999px; background: var(--n-100); color: var(--n-700); font-size: var(--fs-xs); font-weight: 500; line-height: 20px; white-space: nowrap; vertical-align: 1px; }
@@ -616,3 +616,7 @@ ul.au-sent li { margin: .15rem 0; overflow-wrap: anywhere; }
 /* Document page: the Send / Payments / Email history tabs sit a little below the editor's action bar. */
 .bill-editor + [data-tabs] { margin-top: var(--s-5); }
 table.bill-lines td.line-total { padding-top: .875rem; }
+
+/* Manrope spacing (owner's brand look 2026-12-03): overrides the tighter tracking set above for the old font. */
+body, button, a.button, summary.button, input, select, textarea, h1, h2, h3, .side-brand, form label, .bill-stats strong, .tabs a, .tabs [data-tab] { letter-spacing: 0; word-spacing: .06em; }
+body { font-weight: 450; }   /* Manrope's 400 reads thin on screen */

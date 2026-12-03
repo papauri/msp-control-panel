@@ -1,7 +1,7 @@
 // Screenshots of the LIVE licence panel, signed in, READ-ONLY (owner 2026-12-03: "full access to look at any
 // screenshots / redesigns"). Used by Claude to check how real pages look.
 //
-//   node .claude/tools/panel-shot.mjs [--width=1440] [--height=900] [--viewport] [--local-assets] [--out=DIR] page.php "client.php?id=1" ...
+//   node .claude/tools/panel-shot.mjs [--width=1440] [--height=900] [--viewport] [--local-assets] [--css-append=FILE] [--out=DIR] page.php "client.php?id=1" ...
 //
 // - Signs in as the dedicated preview admin (claude-preview@...). Its password and 2-step code secret live ONLY in
 //   %LOCALAPPDATA%\msp-panel-preview\account.json (never in git, never printed). Delete the user on the Users page to
@@ -28,7 +28,8 @@ const width = parseInt(opt('width', '1440'), 10);
 const height = parseInt(opt('height', '900'), 10);
 const viewportOnly = args.includes('--viewport');
 // --local-assets: the live pages, but with THIS repo's public/assets (CSS, JS, fonts): preview a style change before it is deployed.
-const localAssets = args.includes('--local-assets');
+const cssAppend = opt('css-append', ''); // --css-append=FILE: extra CSS added to the end of app.css (try a theme); implies --local-assets
+const localAssets = args.includes('--local-assets') || cssAppend !== '';
 const ASSETS = join(import.meta.dirname, '..', '..', 'public', 'assets');
 const MIME = { css: 'text/css', js: 'text/javascript', woff2: 'font/woff2', png: 'image/png', svg: 'image/svg+xml' };
 const outDir = opt('out', join(tmpdir(), 'panel-shots'));
@@ -92,7 +93,7 @@ try {
     const m = ok && localAssets && p.request.method === 'GET' && u.host === BASE.host ? u.pathname.match(/\/assets\/([A-Za-z0-9._\/-]+)$/) : null;
     const local = m && !m[1].includes('..') ? join(ASSETS, m[1]) : '';
     if (local && existsSync(local)) {
-      c.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, body: readFileSync(local).toString('base64'),
+      c.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, body: (/app\.css$/.test(local) && cssAppend ? Buffer.concat([readFileSync(local), Buffer.from([10]), readFileSync(cssAppend)]) : readFileSync(local)).toString('base64'),
         responseHeaders: [{ name: 'Content-Type', value: MIME[local.split('.').pop()] || 'application/octet-stream' }] });
       return;
     }
@@ -101,6 +102,16 @@ try {
   const go = async (href) => { const l = c.once('Page.loadEventFired'); await c.send('Page.navigate', { url: href }); await l; };
   const evalJs = async (expression) => (await c.send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
 
+  // Reuse the last session (saved next to the account file) so repeated runs do not sign in each time: the panel allows
+  // only 10 sign-ins per 15 minutes from one address.
+  const SESSION_FILE = join(ACC_DIR, 'session.json');
+  if (existsSync(SESSION_FILE)) {
+    try {
+      for (const ck of JSON.parse(readFileSync(SESSION_FILE, 'utf8'))) {
+        await c.send('Network.setCookie', { name: ck.name, value: ck.value, url: BASE.href, secure: ck.secure, httpOnly: ck.httpOnly, sameSite: ck.sameSite });
+      }
+    } catch { /* a bad file: sign in again */ }
+  }
   // Sign in inside the browser (the browser uses the PC's normal connection). A 2-step code works once per 30 s step,
   // so a failed try waits for the next step and tries once more.
   for (let attempt = 0; ; attempt++) {
@@ -119,6 +130,8 @@ try {
     if (attempt >= 1) throw new Error('sign-in failed (account removed, locked, or too many tries)');
     await new Promise((r) => setTimeout(r, 31000 - (Date.now() % 30000)));
   }
+  const { cookies } = await c.send('Network.getCookies', { urls: [BASE.href] });
+  writeFileSync(SESSION_FILE, JSON.stringify(cookies.map(({ name, value, secure, httpOnly, sameSite }) => ({ name, value, secure, httpOnly, sameSite }))));
   await c.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
   for (const pg of pages) {
     const url = new URL(pg, BASE);

@@ -95,7 +95,7 @@ function view_head(string $title, bool $nav = true): void
         . '<meta name="viewport" content="width=device-width, initial-scale=1">'
         . '<meta name="robots" content="noindex,nofollow">'
         . '<title>' . e($title) . ' - Licence panel</title>'
-        . '<link rel="preload" href="assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>'
+        . '<link rel="preload" href="assets/fonts/Manrope.ttf" as="font" type="font/ttf" crossorigin>'
         . '<link rel="stylesheet" href="assets/app.css"><script src="assets/app.js" defer></script></head><body>';
     view_shell_state($nav);
     if ($nav) {
