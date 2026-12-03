@@ -60,3 +60,5 @@ audit log records it under this name. Secrets stay in `%LOCALAPPDATA%\msp-panel-
 - Delete (owner 2026-12-03): only drafts that never left the panel, as BILLING.md "Delete" says. Everything else is voided.
 - Every money change runs in one transaction with the row locked and is audited.
 - The Bank details tab saves only payment_details and thank_you (owner 2026-12-03).
+- Saved items may have no price (owner 2026-12-04): unit_price 0 = no price, typed on the document; never billed as a
+  plan, licence subscription or recurring line; an empty line price is refused (typed 0 = a free line).

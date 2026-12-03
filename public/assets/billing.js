@@ -242,11 +242,20 @@
         var dm = copt.getAttribute('data-domain') || '';
         if (dm) { desc = desc.replace('<domain>', dm); }
       }
-      addLine('1', opt.getAttribute('data-item') || '', desc, opt.getAttribute('data-price') || '', opt.getAttribute('data-cost') || '', opt.value, 'plan');
+      // A saved item with no price (owner 2026-12-04): the unit price stays empty for the owner to type, and on a
+      // schedule the line is a fixed price (it never follows a price of 0). The server refuses an empty price on save.
+      var price = opt.getAttribute('data-price') || '';
+      var noPrice = price === '' || !(num(price) > 0);
+      addLine('1', opt.getAttribute('data-item') || '', desc, noPrice ? '' : price, opt.getAttribute('data-cost') || '', opt.value, noPrice ? '' : 'plan');
       if (opt.getAttribute('data-lifetime') === '1') { setLifetime(true); } // a lifetime saved item: the licence becomes lifetime, not months
       var rows = body.querySelectorAll('tr.line');
-      var last = rows.length ? rows[rows.length - 1].querySelector('.in-item') : null;
+      var lastRow = rows.length ? rows[rows.length - 1] : null;
+      var last = lastRow ? lastRow.querySelector('.in-item') : null;
       if (last) { last.setAttribute('data-picked', last.value); }
+      if (noPrice && lastRow) {
+        var pIn = lastRow.querySelector('.in-price');
+        if (pIn) { pIn.placeholder = 'Type the price'; pIn.focus(); }
+      }
       pick.selectedIndex = 0;
     });
   }
@@ -268,6 +277,14 @@
         if (subMsg) {
           subMsg.textContent = 'The monthly fee is in ' + feeCur + ' but this document is in ' + currency()
             + '. Change the currency, or the business\'s currency on its page, first.';
+          subMsg.hidden = false;
+        }
+        return;
+      }
+      // No monthly fee set: never a 0.00 licence line (owner 2026-12-04); the fee is set on the business's page.
+      if (!(num(opt.getAttribute('data-sub-price')) > 0)) {
+        if (subMsg) {
+          subMsg.textContent = 'This business has no monthly fee yet. Set it on the business\'s page first, or add a line and type the price.';
           subMsg.hidden = false;
         }
         return;

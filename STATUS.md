@@ -61,7 +61,15 @@ Everything up to commit `5022fe1` is live:
   mode OFF on the live panel (emails reach clients); Always CC empty; company phone empty; Rosalyn's client contact
   "Mr & Mrs Msukwa". First Rosalyn's message: type not yet chosen by the owner.
 - Owner chose: saved items may have NO price ("Blank allowed, keep prices": 0 = no price, line left empty to type);
-  Lines card "one toolbar + totals box" (VAT/discount inside the totals box). Builder: panel-billing-lead (uncommitted).
+  Lines card "one toolbar + totals box" (VAT/discount inside the totals box). SHIPPED (see git log 2026-12-04):
+  0 = "No price (typed on the document)"; picker leaves Unit price empty; an empty price on a named line is refused
+  (typed 0 = free line); a recurring line following the monthly fee/discount may stay empty (price made at the run);
+  Add licence subscription / plans / recurring never bill a no-price item ("Set a price on the saved item first"; the
+  daily run rolls back, next_date unchanged). Live had no recurring schedules on 2026-12-04, so nothing stopped.
+  reviewer-critical PASS; all 24 pure suites 0 failed (billing 230). Needs the owner's Update from Remote to go live.
+  LATER: the 0 monthly-fee refusal on Add licence subscription is browser-only; pausing a schedule that follows a
+  no-price item via the edit form is refused; .bill-adjust CSS unused; recurring editor lets a no-price line be set to
+  "Follows the Catalog" on screen (save refuses); public/ai.php:158 still says "Catalog page".
 
 ## 2026-12-04 (PATCH, owner "continue with the small gaps"): the 2026-12-03 LATER lines closed or ruled out
 - FIXED: draft invoice/quote delete vs billing_send race: per-document MySQL named lock `cp_docmail_<id>`

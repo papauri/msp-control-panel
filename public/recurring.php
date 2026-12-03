@@ -299,17 +299,19 @@ if ($catalog) {
         echo '<optgroup label="' . e($cats[$cat] ?? $cat) . '">';
         foreach ($group as $c) {
             echo '<option value="' . (int)$c['id'] . '" data-item="' . e($c['item']) . '" data-desc="' . e((string)$c['description'])
-                . '" data-price="' . e(number_format((float)$c['unit_price'], 2, '.', '')) . '" data-cost="' . e($c['cost_price'] !== null ? number_format((float)$c['cost_price'], 2, '.', '') : '')
-                . '">' . e($c['item']) . ' (' . e(billing_money((float)$c['unit_price'], $c['currency'])) . ')</option>';
+                // no price (owner 2026-12-04): added as a fixed-price line with the unit price empty, never following 0
+                . '" data-price="' . e(billing_catalog_pick_price($c)) . '" data-cost="' . e($c['cost_price'] !== null ? number_format((float)$c['cost_price'], 2, '.', '') : '')
+                . '">' . e($c['item']) . ' (' . (billing_catalog_has_price($c) ? e(billing_money((float)$c['unit_price'], $c['currency'])) : 'no price, typed here') . ')</option>';
         }
         echo '</optgroup>';
     }
     echo '</select></label><button type="button" class="secondary" id="add-catalog">' . view_icon('plus') . 'Add</button></div>';
 }
-echo '<div class="bill-add-group" id="sub-wrap"' . ($selHosted ? '' : ' hidden') . '><label class="inline-label">Months<input type="number" id="sub-months" min="1" max="60" value="1"></label>'
-    . '<button type="button" class="secondary" id="add-sub">' . view_icon('plus') . 'Add licence subscription</button></div>'
+echo '</div><div class="bill-licence" id="sub-wrap"' . ($selHosted ? '' : ' hidden') . '><span class="bill-licence-name">Licence</span>'
+    . '<label class="bill-months"><input type="number" id="sub-months" min="1" max="60" value="1"><span>months</span></label>'
+    . '<button type="button" class="secondary" id="add-sub">' . view_icon('plus') . 'Add licence subscription</button>'
     . '<span class="muted add-msg" id="sub-msg" hidden>Choose a hosted business as the client first.</span></div>'
-    . '<div class="bill-totals"><p class="grand"><span>Total before tax' . view_q('All line totals added up (quantity times unit price), at today\'s prices, before any tax. Updates as you type.') . '</span><strong id="t-sub">' . e(billing_money(0, $cur)) . '</strong></p>'
+    . '<div class="bill-totals bill-totals-box"><p class="grand"><span>Total before tax' . view_q('All line totals added up (quantity times unit price), at today\'s prices, before any tax. Updates as you type.') . '</span><strong id="t-sub">' . e(billing_money(0, $cur)) . '</strong></p>'
     . '<p class="muted"><span>Profit (yours)' . view_q('Lines with a cost price: their total minus their cost. Only you see it; it is never printed.') . '</span><strong id="t-profit">' . view_empty() . '</strong></p></div></section>'
     . '<section class="card" id="sec-notes"><h2><span class="sec-n" aria-hidden="true">3</span>Notes and status</h2><div class="bill-grid">'
     . '<label class="span-all">Notes<small class="hint">Printed on each invoice</small><textarea name="notes" rows="3" maxlength="2000">' . e($fv('notes')) . '</textarea></label>'

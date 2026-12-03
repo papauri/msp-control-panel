@@ -703,28 +703,33 @@ if ($mode === 'none') {
         foreach (billing_catalog_grouped($catalog) as $cat => $group) {
             echo '<optgroup label="' . e($cats[$cat] ?? $cat) . '">';
             foreach ($group as $c) {
+                // a saved item with no price (owner 2026-12-04) leaves the line's unit price empty for the owner to type
                 echo '<option value="' . (int)$c['id'] . '" data-item="' . e($c['item']) . '" data-desc="' . e((string)$c['description'])
-                    . '" data-price="' . e(number_format((float)$c['unit_price'], 2, '.', '')) . '" data-cost="'
+                    . '" data-price="' . e(billing_catalog_pick_price($c)) . '" data-cost="'
                     . e($c['cost_price'] !== null ? number_format((float)$c['cost_price'], 2, '.', '') : '') . '" data-lifetime="' . ((int)($c['lifetime'] ?? 0) === 1 ? '1' : '0') . '">' . e($c['item'])
                     . (($c['sku'] ?? '') !== '' ? ' [' . e($c['sku']) . ']' : '')
-                    . ' (' . e(billing_money((float)$c['unit_price'], $c['currency'])) . (($c['unit'] ?? '') !== '' ? ' / ' . e($c['unit']) : '') . ')</option>';
+                    . ' (' . (billing_catalog_has_price($c) ? e(billing_money((float)$c['unit_price'], $c['currency'])) . (($c['unit'] ?? '') !== '' ? ' / ' . e($c['unit']) : '') : 'no price, typed here') . ')</option>';
             }
             echo '</optgroup>';
         }
         echo '</select></label><button type="button" class="secondary" id="add-catalog">' . view_icon('plus') . 'Add</button></div>';
     }
-    echo '<div class="bill-add-group" id="sub-wrap"' . ($selHosted ? '' : ' hidden') . '><label class="inline-label">Months<input type="number" id="sub-months" min="1" max="60" value="1"></label>'
-        . '<button type="button" class="secondary" id="add-sub" title="Adds the chosen hosted business\'s licence at its monthly fee">' . view_icon('plus') . 'Add licence subscription</button></div>'
+    // Licence row (owner 2026-12-04 layout): only for a hosted client, as before (billing.js shows/hides #sub-wrap).
+    echo '</div><div class="bill-licence" id="sub-wrap"' . ($selHosted ? '' : ' hidden') . '><span class="bill-licence-name">Licence</span>'
+        . '<label class="bill-months"><input type="number" id="sub-months" min="1" max="60" value="1"><span>months</span></label>'
+        . '<button type="button" class="secondary" id="add-sub" title="Adds the chosen hosted business\'s licence at its monthly fee">' . view_icon('plus') . 'Add licence subscription</button>'
         . '<span class="muted add-msg" id="sub-msg" hidden>Choose a hosted business as the client first.</span></div>';
 
-    // Tax and discount sit beside the totals they change.
-    echo '<div class="bill-foot"><div class="bill-grid bill-adjust">'
-        . '<label>' . e(billing_setting('tax_label')) . ' rate (%)<input type="text" name="tax_rate" id="tax_rate" inputmode="decimal" value="' . e($num($fv('tax_rate'))) . '"' . $dis . '></label>'
-        . '<label>Discount (amount)<input type="text" name="discount" id="discount" inputmode="decimal" value="' . e($fv('discount') === '' ? '0' : $num($fv('discount'))) . '"' . $dis . '></label></div>'
-        . '<div class="bill-totals" id="totals" data-tax-label="' . e(billing_setting('tax_label')) . '">'
+    // Totals box (owner 2026-12-04 layout): right-aligned, with the discount and tax inputs inside, beside what they change.
+    $taxLabel = billing_setting('tax_label');
+    echo '<div class="bill-foot"><div class="bill-totals bill-totals-box" id="totals" data-tax-label="' . e($taxLabel) . '">'
         . '<p><span>Subtotal' . view_q('All line totals added up (quantity times unit price), before discount and tax. Updates as you type; the server works it out again when you save.') . '</span><strong id="t-sub">' . e(billing_money((float)$doc['subtotal'], $cur)) . '</strong></p>'
-        . '<p><span>Discount' . view_q('The discount amount typed beside these totals, taken off the subtotal.') . '</span><strong id="t-disc">' . e(billing_money((float)$doc['discount'], $cur)) . '</strong></p>'
-        . '<p><span>' . e(billing_setting('tax_label')) . view_q('The tax rate typed beside these totals, applied to the subtotal after the discount.') . '</span><strong id="t-tax">' . e(billing_money((float)$doc['tax'], $cur)) . '</strong></p>'
+        . '<div class="bill-tot-adj"><span class="bill-tot-name"><label for="discount">Discount</label>' . view_q('An amount (not a percentage) taken off the subtotal. 0 = no discount.') . '</span>'
+        . '<input type="text" name="discount" id="discount" inputmode="decimal" aria-label="Discount (amount)" value="' . e($fv('discount') === '' ? '0' : $num($fv('discount'))) . '"' . $dis . '>'
+        . '<strong id="t-disc">' . e(billing_money((float)$doc['discount'], $cur)) . '</strong></div>'
+        . '<div class="bill-tot-adj"><span class="bill-tot-name"><label for="tax_rate">' . e($taxLabel) . ' %</label>' . view_q('The ' . $taxLabel . ' rate in percent, applied to the subtotal after the discount. 0 = no ' . $taxLabel . '.') . '</span>'
+        . '<input type="text" name="tax_rate" id="tax_rate" inputmode="decimal" aria-label="' . e($taxLabel) . ' rate (%)" value="' . e($num($fv('tax_rate'))) . '"' . $dis . '>'
+        . '<strong id="t-tax">' . e(billing_money((float)$doc['tax'], $cur)) . '</strong></div>'
         . '<p class="grand"><span>Total' . view_q('Subtotal minus discount plus tax: the amount the client is asked to pay.') . '</span><strong id="t-total">' . e(billing_money((float)$doc['total'], $cur)) . '</strong></p>'
         . '<p class="muted"><span>Profit (yours)' . view_q('Lines with a cost price: their total minus their cost, after the discount. Only you see it; it is never printed.') . '</span><strong id="t-profit">' . view_empty() . '</strong></p></div></div></section>';
 

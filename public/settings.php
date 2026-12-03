@@ -197,7 +197,8 @@ echo '<section class="tab-panel" data-tab-panel="bank"' . ($bankErrors ? ' data-
 $items = billing_catalog($pdo, false);
 echo '<section class="tab-panel" data-tab-panel="items"' . ($itemErrors ? ' data-tab-open' : '') . '><section class="card" id="items"><h2>Saved items</h2>'
     . '<p class="muted">Products and services you sell often (hosting, hardware, software…). Pick them on an invoice or quotation with "Saved item". '
-    . 'The cost price is what one costs you: it is copied to the invoice line and gives the profit (never printed). Untick Active to hide one without losing it.</p>';
+    . 'The cost price is what one costs you: it is copied to the invoice line and gives the profit (never printed). Leave the unit price empty when it differs each time: '
+    . 'the line then waits for you to type it. Untick Active to hide one without losing it.</p>';
 $itemForm = static function (?array $it): string {
     $id = $it ? (int)$it['id'] : 0;
     $cat = (string)($it['category'] ?? 'service');
@@ -211,7 +212,7 @@ $itemForm = static function (?array $it): string {
         . '<label>SKU / code<small class="hint hint-tag">Optional</small><input type="text" name="sku" maxlength="60" value="' . e($it['sku'] ?? '') . '"></label>'
         . '<label class="span-2">Item<input type="text" name="item" required maxlength="190" value="' . e($it['item'] ?? '') . '"></label>'
         . '<label class="span-all">Description<textarea name="description" rows="2" maxlength="2000">' . e($it['description'] ?? '') . '</textarea></label>'
-        . '<label>Unit price<input type="text" name="unit_price" inputmode="decimal" required value="' . e($it ? number_format((float)$it['unit_price'], 2, '.', '') : '') . '"></label>'
+        . '<label>Unit price<small class="hint">Empty = no price: typed on each document</small><input type="text" name="unit_price" inputmode="decimal" value="' . e($it ? billing_catalog_pick_price($it) : '') . '"></label>'
         . '<label>Unit<small class="hint">For example month, piece, hour</small><input type="text" name="unit" maxlength="20" value="' . e($it['unit'] ?? '') . '"></label>'
         . '<label>Cost price<small class="hint hint-tag">Yours, optional</small><input type="text" name="cost_price" inputmode="decimal" value="' . e($it && $it['cost_price'] !== null ? number_format((float)$it['cost_price'], 2, '.', '') : '') . '"></label>'
         . '<label>Currency<input type="text" name="currency" required maxlength="3" value="' . e($it['currency'] ?? billing_setting('default_currency')) . '"></label>'
@@ -228,7 +229,7 @@ if ($items) {
     $cats = billing_catalog_categories();
     echo '<div class="scroll"><table data-paginate><thead><tr>' . view_th('Category', 'Kind of product or service.') . view_th('Item', 'Name printed in the Item column.')
         . view_th('SKU', 'Your product code.') . view_th('Description', 'Printed beside the item.')
-        . view_th('Unit price', 'Price of one.') . view_th('Cost', 'What one costs you (never printed).')
+        . view_th('Unit price', 'Price of one. "No price" = left empty: the price is typed on each invoice or quotation line.') . view_th('Cost', 'What one costs you (never printed).')
         . view_th('Plan', 'A plan is billed every 1, 3 or 12 months: pick it with Subscribe on a client page, or when converting a free trial.', 'Billed every')
         . view_th('Lifetime', 'Yes when adding this item to an invoice ticks "Lifetime licence when paid in full" (paid once, never runs out).')
         . view_th('Active', 'Shown in the Saved item list.') . view_th('', 'Change this item.', 'Edit')
@@ -237,7 +238,9 @@ if ($items) {
         echo '<tr><td data-label="Category">' . e($cats[$it['category']] ?? $it['category']) . '</td><td data-label="Item">' . e($it['item']) . '</td>'
             . '<td data-label="SKU" class="nw">' . (($it['sku'] ?? '') !== '' ? e($it['sku']) : view_empty()) . '</td>'
             . '<td data-label="Description">' . (($it['description'] ?? '') !== '' ? view_trunc($it['description']) : view_empty()) . '</td>'
-            . '<td data-label="Unit price" class="nw num">' . e(billing_money((float)$it['unit_price'], $it['currency'])) . (($it['unit'] ?? '') !== '' ? ' <span class="muted">/ ' . e($it['unit']) . '</span>' : '') . '</td>'
+            . '<td data-label="Unit price" class="nw num">' . (billing_catalog_has_price($it)
+                ? e(billing_money((float)$it['unit_price'], $it['currency'])) . (($it['unit'] ?? '') !== '' ? ' <span class="muted">/ ' . e($it['unit']) . '</span>' : '')
+                : '<span class="muted">' . e(billing_catalog_price_label($it)) . '</span>') . '</td>'
             . '<td data-label="Cost" class="nw num">' . ($it['cost_price'] !== null ? e(billing_money((float)$it['cost_price'], $it['currency'])) : view_empty()) . '</td>'
             . '<td data-label="Plan" class="nw">' . ($it['billing_interval'] !== null ? e(PLAN_INTERVALS[(int)$it['billing_interval']] ?? plan_interval_words((int)$it['billing_interval'])) : view_empty()) . '</td>'
             . '<td data-label="Lifetime">' . ((int)($it['lifetime'] ?? 0) === 1 ? 'Yes' : view_empty()) . '</td>'

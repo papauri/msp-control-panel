@@ -331,7 +331,7 @@ function plan_lines(array $plan, bool $yearly, float $discountPct): array
 function plan_price_problem(array $plan): string
 {
     if (round((float)($plan['unit_price'] ?? 0), 2) <= BILLING_TOLERANCE) {
-        return 'The plan "' . (string)($plan['item'] ?? '') . '" has no price yet. Set its price on the Catalog page first.';
+        return 'The plan "' . (string)($plan['item'] ?? '') . '" has no price yet. Set a price on the saved item first (Settings > Saved items).';
     }
     return '';
 }
@@ -675,7 +675,7 @@ function plan_list(PDO $pdo, bool $activeOnly = true): array
 function plan_label(array $p): string
 {
     if (plan_price_problem($p) !== '') {
-        return (string)$p['item'] . ': no price yet (set it on the Catalog page)';
+        return (string)$p['item'] . ': no price yet (set it under Settings > Saved items)';
     }
     return (string)$p['item'] . ': ' . billing_money((float)$p['unit_price'], (string)$p['currency']) . ' ' . plan_interval_words((int)$p['billing_interval']);
 }

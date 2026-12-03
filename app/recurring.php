@@ -59,7 +59,10 @@ function recurring_price_items(array $items, string $currency, array $catalog, ?
         if ($f === 'plan') {
             $c = $catalog[(int)($it['catalog_item_id'] ?? 0)] ?? null;
             if ($c && (int)($c['is_active'] ?? 1) === 1) {
-                if (strtoupper((string)$c['currency']) !== $currency) {
+                if (!billing_catalog_has_price($c)) {
+                    // owner 2026-12-04: a saved item with no price is never followed at 0 (the price last stored stays shown)
+                    $err = recurring_no_price_words($c);
+                } elseif (strtoupper((string)$c['currency']) !== $currency) {
                     $err = 'The saved item "' . (string)$c['item'] . '" is priced in ' . strtoupper((string)$c['currency']) . ' but this schedule bills in '
                         . $currency . '. Change the schedule\'s currency, or set that line to a fixed price.';
                 } else {
@@ -100,6 +103,31 @@ function recurring_price_items(array $items, string $currency, array $catalog, ?
         $out[$i]['cost_price'] = $costKnown ? 0.0 : null;
     }
     return ['items' => array_values($out), 'error' => $err];
+}
+
+/** Pure. Why a line cannot follow a saved item that has no price. */
+function recurring_no_price_words(array $c): string
+{
+    return 'The saved item "' . (string)($c['item'] ?? '') . '" has no price. Set a price on the saved item first (Settings > Saved items), '
+        . 'or set that line to a fixed price and type it.';
+}
+
+/**
+ * Pure. '' when no line follows a saved item that has no price (owner 2026-12-04), else why not. $catalog: [id => row].
+ * Only active items count, as in recurring_price_items (a switched-off or deleted item keeps the price last stored).
+ */
+function recurring_no_price_problem(array $items, array $catalog): string
+{
+    foreach ($items as $it) {
+        if (!is_array($it) || (string)($it['follow'] ?? '') !== 'plan') {
+            continue;
+        }
+        $c = $catalog[(int)($it['catalog_item_id'] ?? 0)] ?? null;
+        if ($c && (int)($c['is_active'] ?? 1) === 1 && !billing_catalog_has_price($c)) {
+            return recurring_no_price_words($c);
+        }
+    }
+    return '';
 }
 
 /**
@@ -396,6 +424,24 @@ function recurring_save(PDO $pdo, array $r, int $adminId): int
             if (($it['follow'] ?? '') === 'monthly_fee' && $tenantId === null) {
                 throw new InvalidArgumentException('The line "' . $it['item'] . '" follows the business\'s monthly fee, but ' . $client['name']
                     . ' has no hosted business. Set it to a fixed price.');
+            }
+        }
+        // owner 2026-12-04: a line never follows a saved item that has no price (each invoice would bill it at 0.00)
+        $planIds = [];
+        foreach ($items as $it) {
+            if (($it['follow'] ?? '') === 'plan' && !empty($it['catalog_item_id'])) {
+                $planIds[(int)$it['catalog_item_id']] = true;
+            }
+        }
+        if ($planIds) {
+            $cs = $pdo->prepare('SELECT * FROM cp_catalog_items WHERE id IN (' . implode(',', array_fill(0, count($planIds), '?')) . ')');
+            $cs->execute(array_keys($planIds));
+            $cat = [];
+            foreach ($cs->fetchAll() as $c) {
+                $cat[(int)$c['id']] = $c;
+            }
+            if (($np = recurring_no_price_problem($items, $cat)) !== '') {
+                throw new InvalidArgumentException($np);
             }
         }
         if ($tenantId !== null) {

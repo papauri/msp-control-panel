@@ -630,3 +630,30 @@ details.bill-printed > p.muted { margin: 0; font-size: var(--fs-s); }
 .bill-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--s-3) var(--s-6); margin-top: var(--s-4); }
 .bill-foot > .bill-adjust { flex: 0 1 26rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .bill-foot > .bill-totals { flex: 0 1 400px; margin: 0 0 0 auto; }
+
+/* Lines card (owner 2026-12-04 layout): add row, a licence row for a hosted client, then a right-aligned totals box
+   holding the discount and tax inputs beside the amounts they change. Stacks at phone width. */
+.bill-licence { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin: var(--s-3) 0 0; }
+.bill-licence-name { font-size: var(--fs-s); font-weight: 600; color: var(--ink); }
+form label.bill-months { display: inline-flex; align-items: center; gap: var(--s-2); margin: 0; font-weight: 400; color: var(--muted); }
+form label.bill-months input[type=number] { width: 4.5rem; min-width: 0; margin: 0; color: var(--ink); }
+.bill-licence .add-msg { flex: 1 1 100%; margin: 0; }
+.bill-foot > .bill-totals-box { flex: 0 1 420px; margin: 0 0 0 auto; }
+.bill-totals-box { width: 100%; max-width: 420px; padding: var(--s-3) var(--s-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.bill-totals-box p { margin: .3rem 0; }
+.bill-tot-adj { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem minmax(7.5rem, auto); align-items: center; gap: var(--s-1) var(--s-3); margin: .3rem 0; font-variant-numeric: tabular-nums; }
+.bill-tot-name { display: inline-flex; align-items: center; }
+form .bill-tot-adj label { display: inline; margin: 0; font-size: inherit; font-weight: inherit; color: inherit; }
+form .bill-tot-adj input[type=text] { width: 100%; max-width: none; margin: 0; text-align: right; }
+.bill-tot-adj > strong { text-align: right; }
+@media (min-width: 641px) {
+  #sec-lines .bill-add :is(button, select), .bill-licence :is(button, input), .bill-tot-adj input { min-height: 36px; }
+}
+@media (max-width: 640px) {
+  .bill-totals-box { max-width: none; }
+  .bill-foot > .bill-totals-box { flex: 1 1 100%; }
+  .bill-tot-adj { grid-template-columns: minmax(0, 1fr) auto; }
+  form .bill-tot-adj input[type=text] { grid-column: 1 / -1; grid-row: 2; text-align: left; }
+  .bill-licence { flex-direction: column; align-items: stretch; }
+  form label.bill-months input[type=number] { flex: 1 1 auto; width: auto; }
+}

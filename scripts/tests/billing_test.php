@@ -334,4 +334,53 @@ t_ok('recurring delete: only the schedule row', preg_match_all('/DELETE FROM/', 
     && !str_contains($rfn, 'cp_documents'));
 t_ok('recurring delete: rowCount checked and audited', str_contains($rfn, 'rowCount() !== 1') && str_contains($rfn, "'recurring_deleted'"));
 
+// Saved items with no price (owner 2026-12-04: "Blank allowed, keep prices"; 0 = no price, typed on the document).
+$np = ['id' => 9, 'item' => 'Website design', 'unit_price' => '0.00', 'currency' => 'MWK', 'is_active' => 1];
+$wp = ['id' => 8, 'item' => 'Hosting', 'unit_price' => '150000.00', 'currency' => 'MWK', 'is_active' => 1];
+[$e, $c] = billing_catalog_validate(['item' => 'Website design', 'unit_price' => '', 'currency' => 'MWK']);
+t_eq('no price: a blank unit price saves (as 0 = no price)', [[], '0'], [$e, $c['unit_price']]);
+[$e, $c] = billing_catalog_validate(['item' => 'Hosting', 'unit_price' => '150000', 'currency' => 'MWK']);
+t_eq('no price: a priced item still saves its price', [[], '150000'], [$e, $c['unit_price']]);
+t_ok('no price: a bad price is still refused', billing_catalog_validate(['item' => 'X', 'unit_price' => 'abc', 'currency' => 'MWK'])[0] !== []);
+t_eq('no price: has_price', [false, true, false, false], [billing_catalog_has_price($np), billing_catalog_has_price($wp),
+    billing_catalog_has_price(['unit_price' => '0.004']), billing_catalog_has_price([])]);
+t_eq('no price: picker price empty, priced item 2 dp', ['', '150000.00'], [billing_catalog_pick_price($np), billing_catalog_pick_price($wp)]);
+t_eq('no price: list words, priced item the amount', ['No price (typed on the document)', 'MWK150,000.00'], [billing_catalog_price_label($np), billing_catalog_price_label($wp)]);
+[$e, $it] = billing_lines_validate([['qty' => '1', 'item' => 'Website design', 'unit_price' => '', 'catalog_item_id' => '9']]);
+t_ok('no price: a line left with an empty unit price is refused (no silent 0)', (bool)array_filter($e, static fn($m) => strpos($m, 'type the unit price') !== false));
+[$e, $it] = billing_lines_validate([['qty' => '1', 'item' => 'Website design', 'unit_price' => '0', 'catalog_item_id' => '9']]);
+t_eq('no price: a typed 0 is still a free line', [[], 0.0], [$e, $it[0]['unit_price']]);
+if (!defined('RECURRING_FOLLOW')) { require_once __DIR__ . '/../../app/recurring.php'; }
+[$e, $it] = billing_lines_validate([['qty' => '1', 'item' => 'PMS licence', 'unit_price' => '', 'follow' => 'monthly_fee']]);
+t_eq('no price: a recurring line that follows the monthly fee may leave the price empty', [[], 'monthly_fee'], [$e, $it[0]['follow'] ?? null]);
+[$e, $it] = billing_lines_validate([['qty' => '1', 'item' => 'PMS licence', 'unit_price' => '', 'follow' => 'bogus']]);
+t_ok('no price: an unknown follow value does not excuse an empty price', (bool)array_filter($e, static fn($m) => strpos($m, 'type the unit price') !== false));
+[$e, $it] = billing_lines_validate([['qty' => '1', 'item' => '', 'description' => '', 'unit_price' => ''], ['qty' => '2', 'item' => 'Website design', 'unit_price' => '250000']]);
+t_eq('no price: a blank line is still dropped, the typed price kept', [[], 1, 250000.0], [$e, count($it), $it[0]['unit_price']]);
+[$e] = billing_doc_validate(['kind' => 'invoice', 'customer_name' => 'A', 'issue_date' => '2026-12-04', 'currency' => 'MWK'],
+    [['qty' => '1', 'item' => 'Website design', 'unit_price' => '']]);
+t_ok('no price: the document save refuses the empty price', (bool)array_filter($e, static fn($m) => strpos($m, 'type the unit price') !== false));
+$plan = [['qty' => 1.0, 'item' => 'Website design', 'unit_price' => 0.0, 'cost_price' => null, 'catalog_item_id' => 9, 'follow' => 'plan']];
+t_ok('no price: a schedule line cannot follow it', strpos(recurring_no_price_problem($plan, [9 => $np]), 'Set a price on the saved item first') !== false);
+t_eq('no price: following a priced item is fine', '', recurring_no_price_problem([['follow' => 'plan', 'catalog_item_id' => 8]], [8 => $wp]));
+t_eq('no price: a fixed line from it is fine', '', recurring_no_price_problem([['follow' => '', 'catalog_item_id' => 9]], [9 => $np]));
+t_eq('no price: a switched-off item keeps the price last stored', '', recurring_no_price_problem($plan, [9 => ['is_active' => 0] + $np]));
+$pr = recurring_price_items([['qty' => 1.0, 'item' => 'Website design', 'unit_price' => 90000.0, 'cost_price' => null, 'catalog_item_id' => 9, 'follow' => 'plan']], 'MWK', [9 => $np], null, 0);
+t_ok('no price: a run following it makes no invoice (error), never a 0.00 line', $pr['error'] !== '' && $pr['items'][0]['unit_price'] === 90000.0);
+$pr = recurring_price_items([['qty' => 1.0, 'item' => 'Hosting', 'unit_price' => 1.0, 'cost_price' => null, 'catalog_item_id' => 8, 'follow' => 'plan']], 'MWK', [8 => $wp], null, 0);
+t_eq('no price: a priced item is still followed', ['', 150000.0], [$pr['error'], $pr['items'][0]['unit_price']]);
+t_ok('no price: a plan at 0 still cannot be subscribed', plan_price_problem(['item' => 'P', 'unit_price' => '0.00']) !== '');
+$sv = str_replace("\r\n", "\n", (string)file_get_contents(__DIR__ . '/../../app/recurring.php'));
+$sv = substr($sv, (int)strpos($sv, 'function recurring_save(PDO'));
+$sv = substr($sv, 0, (int)strpos($sv, "\n}\n") + 2);
+t_ok('no price: recurring_save refuses a line following it (inside its transaction, before the write)', str_contains($sv, 'recurring_no_price_problem($items, $cat)')
+    && strpos($sv, 'recurring_no_price_problem') > strpos($sv, 'beginTransaction') && strpos($sv, 'recurring_no_price_problem') < strpos($sv, 'INSERT INTO cp_recurring'));
+foreach (['document.php', 'recurring.php'] as $pg) {
+    $ps = (string)file_get_contents(__DIR__ . '/../../public/' . $pg);
+    t_ok('no price: ' . $pg . ' picker uses the empty price', str_contains($ps, 'data-price="\' . e(billing_catalog_pick_price($c))'));
+}
+$js = (string)file_get_contents(__DIR__ . '/../../public/assets/billing.js');
+t_ok('no price: billing.js adds it as a fixed line with an empty price', str_contains($js, "noPrice ? '' : price") && str_contains($js, "noPrice ? '' : 'plan'"));
+t_ok('no price: billing.js refuses a licence line at a 0 monthly fee', str_contains($js, "!(num(opt.getAttribute('data-sub-price')) > 0)"));
+
 t_done('billing_test');

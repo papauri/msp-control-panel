@@ -712,10 +712,14 @@ function billing_lines_validate(array $lines): array
             $err[] = 'Line ' . $n . ': quantity must be a number above 0, for example 1 or 2.5.';
             $qty = '1';
         }
-        if ($price === '') {
+        $followsPrice = array_key_exists('follow', $l) && $g('follow', 20) !== '' && isset(RECURRING_FOLLOW[$g('follow', 20)]);
+        if ($price === '' && $followsPrice) {
+            $price = '0'; // recurring line whose price is worked out at each run (read-only, empty box on screen)
+        } elseif ($price === '') {
+            // owner 2026-12-04: a saved item may have no price; the line then waits for one, never a silent 0
+            $err[] = 'Line ' . $n . ($item !== '' ? ' (' . $item . ')' : '') . ': type the unit price (0 for a free line).';
             $price = '0';
-        }
-        if (!preg_match('/^-?\d{1,11}(\.\d{1,2})?$/', $price)) {
+        } elseif (!preg_match('/^-?\d{1,11}(\.\d{1,2})?$/', $price)) {
             $err[] = 'Line ' . $n . ': unit price must be an amount, for example 100000.';
             $price = '0';
         }
@@ -2354,6 +2358,28 @@ function billing_seed_catalog(PDO $pdo, int $adminId = 0): void
     }
 }
 
+/**
+ * Pure. A saved item has a price unless it is 0 (owner 2026-12-04: "Blank allowed, keep prices"; the column is NOT NULL,
+ * so 0 means no price). A no-price item fills a document line with an empty unit price for the owner to type, and is
+ * never followed by a schedule or billed as a plan.
+ */
+function billing_catalog_has_price(array $c): bool
+{
+    return round((float)($c['unit_price'] ?? 0), 2) > BILLING_TOLERANCE;
+}
+
+/** Pure. A saved item's price for lists and pickers: the amount, or the plain words for no price. */
+function billing_catalog_price_label(array $c): string
+{
+    return billing_catalog_has_price($c) ? billing_money((float)$c['unit_price'], (string)($c['currency'] ?? '')) : 'No price (typed on the document)';
+}
+
+/** Pure. The price a picker puts on a new line: '' for a no-price item (the owner types it), else the amount, 2 dp. */
+function billing_catalog_pick_price(array $c): string
+{
+    return billing_catalog_has_price($c) ? number_format(round((float)$c['unit_price'], 2), 2, '.', '') : '';
+}
+
 // Pure. Returns [errors, clean] for a saved item.
 function billing_catalog_validate(array $in): array
 {
@@ -2388,7 +2414,7 @@ function billing_catalog_validate(array $in): array
         $err[] = 'The item name is required.';
     }
     if ($c['unit_price'] === '') {
-        $c['unit_price'] = '0';
+        $c['unit_price'] = '0'; // no price (owner 2026-12-04): typed on each document, see billing_catalog_has_price
     }
     if (!preg_match('/^\d{1,11}(\.\d{1,2})?$/', $c['unit_price'])) {
         $err[] = 'Unit price must be an amount, for example 100000.';
