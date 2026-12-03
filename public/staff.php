@@ -30,7 +30,7 @@ function staff_back(int $tenantId, string $query = '', bool $nudge = false): voi
         } elseif (function_exists('litespeed_finish_request')) {
             litespeed_finish_request();
         }
-        tenant_nudge(db(), $tenantId);
+        tenant_nudge_settled(db(), $tenantId); // a second change within a minute still lands (app/tenants.php)
     }
     exit;
 }

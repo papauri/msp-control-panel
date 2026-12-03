@@ -120,10 +120,27 @@ function tenant_validate(array $in, bool $isNew): array
  */
 function tenant_nudge(PDO $pdo, int $tenantId): void
 {
+    tenant_nudge_domain(tenant_nudge_target($pdo, $tenantId));
+}
+
+/** The business's checked domain to nudge, or '' when there is none (or the lookup failed). */
+function tenant_nudge_target(PDO $pdo, int $tenantId): string
+{
     try {
         $t = tenant_find($pdo, $tenantId);
         $domain = $t ? licence_normalise_domain((string)$t['domain']) : '';
-        if ($domain === '' || !licence_domain_valid($domain) || !function_exists('curl_init')) {
+        return $domain !== '' && licence_domain_valid($domain) ? $domain : '';
+    } catch (Throwable $e) {
+        error_log('tenant_nudge: ' . $e->getMessage());
+        return '';
+    }
+}
+
+/** The nudge itself: no database (so it still works after a long wait, whatever MySQL's wait_timeout). */
+function tenant_nudge_domain(string $domain): void
+{
+    try {
+        if ($domain === '' || !function_exists('curl_init')) {
             return;
         }
         $ch = curl_init('https://' . $domain . '/api/licence-ping.php');
@@ -141,6 +158,46 @@ function tenant_nudge(PDO $pdo, int $tenantId): void
         curl_close($ch);
     } catch (Throwable $e) {
         error_log('tenant_nudge: ' . $e->getMessage());
+    }
+}
+
+/**
+ * Seconds before a nudge to a business that checked in $age seconds ago is no longer ignored. A business checks in at
+ * most once a minute after a nudge (its api/licence-ping.php), so a nudge sent under a minute after its last check-in
+ * is dropped and the change waited for its hourly check. 0 = nudge now. A null age (never checked in) is 0.
+ */
+function tenant_nudge_wait(?int $age): int
+{
+    if ($age === null || $age < 0 || $age >= 60) {
+        return 0;
+    }
+    return 62 - $age; // two seconds spare for the clocks of the two servers
+}
+
+/**
+ * Only after the response is sent (it can wait up to about a minute): nudge the business now and, if it checked in
+ * under a minute ago (so it ignores this nudge), nudge it again once that minute is over. Owner 2026-12-04: a second
+ * change made straight after another (sign out, then deactivate) took up to an hour; now it lands within about a minute.
+ */
+function tenant_nudge_settled(PDO $pdo, int $tenantId): void
+{
+    $wait = 0;
+    try {
+        $st = $pdo->prepare('SELECT TIMESTAMPDIFF(SECOND, MAX(checked_at), NOW()) FROM cp_licence_checks WHERE tenant_id = ?');
+        $st->execute([$tenantId]);
+        $age = $st->fetchColumn();
+        $wait = tenant_nudge_wait($age === null || $age === false ? null : (int)$age);
+    } catch (Throwable $e) {
+        error_log('tenant_nudge_settled: ' . $e->getMessage());
+    }
+    $domain = tenant_nudge_target($pdo, $tenantId); // looked up once, before any wait
+    tenant_nudge_domain($domain);
+    // Wait only when the reply has really gone (FastCGI / LiteSpeed): otherwise the owner would wait the minute too.
+    if ($wait > 0 && $domain !== '' && (function_exists('fastcgi_finish_request') || function_exists('litespeed_finish_request'))) {
+        @ignore_user_abort(true);
+        @set_time_limit($wait + 30);
+        sleep($wait);
+        tenant_nudge_domain($domain);
     }
 }
 

@@ -199,6 +199,16 @@ t_eq('state: sent', 'Sent to the HMS, waiting for it to confirm', hms_command_st
 t_eq('state: done', 'Done', hms_command_state(['result' => 'ok', 'result_message' => '']));
 t_eq('state: failed', 'Not done: last admin', hms_command_state(['result' => 'failed', 'result_message' => 'last admin']));
 
+// Nudge after a recent check-in (owner 2026-12-04: a second change within a minute waited for the hourly check).
+require_once __DIR__ . '/../../app/tenants.php';
+t_eq('nudge wait: never checked in', 0, tenant_nudge_wait(null));
+t_eq('nudge wait: a minute ago', 0, tenant_nudge_wait(60));
+t_eq('nudge wait: an hour ago', 0, tenant_nudge_wait(3600));
+t_eq('nudge wait: just now', 62, tenant_nudge_wait(0));
+t_eq('nudge wait: 20 s ago', 42, tenant_nudge_wait(20));
+t_eq('nudge wait: 59 s ago', 3, tenant_nudge_wait(59));
+t_eq('nudge wait: clock ahead (negative age)', 0, tenant_nudge_wait(-5));
+
 if (in_array('--db', $argv, true)) {
     require __DIR__ . '/../../app/bootstrap.php';
     $pdo = db();

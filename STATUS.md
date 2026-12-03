@@ -98,6 +98,12 @@ hotel DDL (two site_settings rows).
 - PANEL SIDE SHIPPED (reviewer-critical PASS incl. licensing + security sign-off; 25 pure suites 0 failed): Sign out now /
   Delete tools on HMS staff (shown only when the hotel reports the kinds), check-in User column, Outbox > Sent tab
   (newest 500 matching rows, then 10/25/50/All).
+- PATCH (owner test 2026-12-04: "logged the test user out, but deactivate is not instant, taking a while"): the hotel
+  ignores a nudge under 60 s after its last check (rh_licence_nudge), so a 2nd change waited for the hourly check.
+  Panel now nudges, and if the business checked in under a minute ago nudges again once the minute is over
+  (tenant_nudge_settled, after the reply is sent; staff page + business page). reviewer-critical PASS; hms_test 131/0.
+  LATER: one sleeping worker per POST (could GET_LOCK one per business); tenant.php also waits after a failed save;
+  sleep keys off the finish function existing, not its return value.
 - LIWONDE SHIPPED 477efd9 (reviewer-critical PASS + security sign-off; licence_staff 114/0, licence_extras 145/0).
 - ROSALYN'S PORT DONE, UNCOMMITTED in Rosalyns-hotel-2026 (9 files, same list as 477efd9 minus STATUS.md): content
   identical to Liwonde's reviewed files (diff --strip-trailing-cr: 0 lines) except Rosalyn's own login hero image line;
