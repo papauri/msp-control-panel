@@ -159,3 +159,20 @@ OPEN QUESTIONS FOR THE OWNER:
 2. A deleted person's username and email stay taken in that hotel (so old records never point at a new person with the
    same name). Adding a new staff member with the same username or email is then refused by the hotel. Keep it that way
    (recommended), or free them?
+
+## Spec-check 2026-12-04: CHANGES, 3 blockers (fixed in this plan; builders MUST do these)
+1. H4: `rh_licence_request_json` (Liwonde includes/licence.php:935) calls json_encode without INVALID_UTF8 flags; a name
+   cut by bytes or a bad byte makes it return false -> empty body -> panel 400 (public/api/licence.php:69) -> every
+   check-in that person triggers is lost. Build the user value with `mb_scrub` + `mb_substr` (never byte cuts). Tests: a
+   multibyte name at the cap, and a name with an invalid byte, both give a body that json_encodes.
+2. H1: `rh_licence_staff_set` ignores keys not in `rh_licence_staff_setting_keys` (licence-staff.php:93-103). Add BOTH new
+   keys there; test that they are in the list.
+3. H1: if the existing `licence_staff_removed` row is present but cannot be parsed, the `remove` handler FAILS (never
+   treat it as {} and overwrite: that would drop everyone removed earlier). Test it.
+Spec-check confirmed: every staff entry point goes through the guard (admin-init.php:80, api-init.php:53, station APIs);
+no remember-me cookies or staff API tokens; forgot-password needs is_active; super admin refused first
+(licence-staff.php:156, hms.php:290); staff.php CSRF + double-submit (42, 55); migration 020 before code (hms.php:407);
+2-day prune safe vs the 8h idle limit.
+LATER (do if cheap, else STATUS LATER lines): run the `remove` effects before writing the removed row, and have "already
+deleted" void the links again; refuse the hotel's own `delete_user` for removed ids; a hotel rolled back to an older
+copy leaves sent commands stuck; the guard fails open on a DB fault (licence-guard.php:552, existing).

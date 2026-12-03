@@ -89,7 +89,7 @@ delete users and in history or somewhere else show correspondence that has gone 
   once deactivated.
 - Check-ins "User" column = the hotel staff member signed in whose visit triggered the check-in (blank for automatic).
 - Sent emails = one full list on Outbox > Sent tab (search, filter by business/kind, 10 per page).
-Plan: `.claude/STAFF_SIGNOUT_PLAN.md` (planner done; spec-check running). Hotel side Liwonde first, then Rosalyn's. No
+Plan: `.claude/STAFF_SIGNOUT_PLAN.md` (spec-check CHANGES: 3 blockers written into the plan; building: Liwonde H1-H4, panel P1-P4, panel P5 Sent tab, in parallel; nothing committed yet). Hotel side Liwonde first, then Rosalyn's. No
 hotel DDL (two site_settings rows).
 - Owner OK 2026-12-04 (exact): migration 020 on the LIVE panel DB
   `ALTER TABLE cp_licence_checks ADD COLUMN checked_by VARCHAR(255) NULL DEFAULT NULL AFTER result_status`, applied
