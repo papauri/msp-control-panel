@@ -57,6 +57,7 @@ Everything up to commit `5022fe1` is live:
   (text/shot/run; refuses posts to users/account/keys/logout; logs posts to actions.log). Agent rules in
   `.claude/agents/panel-billing-lead.md`: client emails, payments, voids, deletes only with the owner's OK per document.
   Revoke: Users > remove billing@promanaged-it.com, delete that folder.
+  DONE 2026-12-04: owner added the user; set-up finished by the tool (TEMP-PASSWORD.txt deleted); sign-in and read checked.
 - Live look 2026-12-04 (preview account): no invoices or quotations yet; next quote Q-1003, next invoice 170134; test
   mode OFF on the live panel (emails reach clients); Always CC empty; company phone empty; Rosalyn's client contact
   "Mr & Mrs Msukwa". First Rosalyn's message: type not yet chosen by the owner.
