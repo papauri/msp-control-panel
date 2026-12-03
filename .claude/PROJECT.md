@@ -30,4 +30,4 @@ KEY FILES:
 - scripts/tests/ - test suites (_harness.php shared)
 - .claude/DEPLOY_HOTEL_SPEC.md - hotel side of Update from Remote
 CONVENTIONS: no Composer, no sodium, no build step; migrations applied by the agent, then `php scripts/export-db.php` refreshes database/ (git-ignored).
-DEEPER MAPS: BILLING.md (billing design) | STATUS.md (live state)
+DEEPER MAPS: BILLING.md (billing design) | STATUS.md (live state) | .claude/DEPARTMENTS.md (department leads: panel-billing/licensing/hms/messages/operations/support/security-lead, 2026-12-03)
