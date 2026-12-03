@@ -22,6 +22,13 @@ const RT_REPORT_LIMITS = ['subject' => 120, 'message' => 4000, 'page' => 255, 'b
     'role' => 40, 'email' => 120, 'version' => 20, 'error' => 300, 'errors' => 10, 'by' => 120];
 const RT_AUTO_BY = 'Recorded by the supplier: live before the terms were published';
 const RT_MAIL_STATUSES = ['pending', 'sending', 'sent', 'test', 'failed', 'no_address'];
+const RT_MAIL_STUCK = 600;            // seconds after mail_started_at that a 'sending' report counts as stuck
+// The cron scripts/report-mail.php (owner 2026-12-04): reports up to 7 days old that are not sent yet; a failed one is tried
+// again at most once an hour and only while fewer than 3 failed sends of it are in the email log; at most 10 per run.
+const RT_CRON_MAX_AGE = 7 * 86400;
+const RT_CRON_RETRY_AFTER = 3600;
+const RT_CRON_MAX_FAILED = 3;
+const RT_CRON_BATCH = 10;
 
 // ── Pure: cleaning and checks ───────────────────────────────────────────────
 
@@ -510,13 +517,15 @@ function rt_report_find(PDO $pdo, int $id): ?array
 function rt_report_send_mail(PDO $pdo, int $id, int $adminId): array
 {
     try {
-        // A send stuck in 'sending' for 10 minutes is marked failed first: 'sending' -> 'sending' changes no row in MySQL.
-        $stale = date('Y-m-d H:i:s', time() - 600);
-        $pdo->prepare("UPDATE cp_problem_reports SET mail_status = 'failed' WHERE id = ? AND mail_status = 'sending' AND created_at < ?")
+        // A send stuck in 'sending' for 10 minutes (from when it STARTED, migration 019; created_at for a row claimed before
+        // 019) is marked failed first: 'sending' -> 'sending' changes no row in MySQL.
+        $stale = date('Y-m-d H:i:s', time() - RT_MAIL_STUCK);
+        $pdo->prepare("UPDATE cp_problem_reports SET mail_status = 'failed' WHERE id = ? AND mail_status = 'sending'
+            AND COALESCE(mail_started_at, created_at) < ?")
             ->execute([$id, $stale]);
-        $claim = $pdo->prepare("UPDATE cp_problem_reports SET mail_status = 'sending' WHERE id = ?
+        $claim = $pdo->prepare("UPDATE cp_problem_reports SET mail_status = 'sending', mail_started_at = ? WHERE id = ?
             AND mail_status IN ('pending', 'failed', 'no_address')");
-        $claim->execute([$id]);
+        $claim->execute([date('Y-m-d H:i:s'), $id]);
         if ($claim->rowCount() !== 1) {
             return ['ok' => false, 'error' => 'This email is already sent or being sent.'];
         }
@@ -569,6 +578,96 @@ function rt_report_send_mail(PDO $pdo, int $id, int $adminId): array
     }
 }
 
+/**
+ * Pure. Whether the cron (scripts/report-mail.php) should send this report now. Only reports up to 7 days old.
+ * 'pending' and 'no_address' (called only once a support address is set): yes. 'failed': only an hour or more after its
+ * last try started and while fewer than 3 failed sends of it are in the email log ($failedSends), so a mail server that
+ * took the email but answered late, or one that always refuses it, cannot fill the support inbox. Anything else: no.
+ */
+function rt_report_cron_due(array $r, int $failedSends, int $now): bool
+{
+    $created = strtotime((string)($r['created_at'] ?? ''));
+    if ($created === false || $now - $created > RT_CRON_MAX_AGE) {
+        return false;
+    }
+    $s = (string)($r['mail_status'] ?? '');
+    if ($s === 'pending' || $s === 'no_address') {
+        return true;
+    }
+    if ($s !== 'failed' || $failedSends >= RT_CRON_MAX_FAILED) {
+        return false;
+    }
+    $last = strtotime((string)(($r['mail_started_at'] ?? null) ?: $r['created_at']));
+    return $last !== false && $now - $last >= RT_CRON_RETRY_AFTER;
+}
+
+/**
+ * The cron run (scripts/report-mail.php, owner 2026-12-04): emails the problem reports that are not sent yet
+ * (rt_report_cron_due), at most RT_CRON_BATCH, oldest first, each through rt_report_send_mail (its claim makes a report
+ * go once even if a Send click comes at the same moment). Nothing is claimed while no valid support address is set.
+ * One run at a time (named lock). $dry: only lists what it would send, changes nothing.
+ * Returns ['ok' => bool, 'summary' => string, 'due' => int, 'sent' => int, 'failed' => int].
+ */
+function rt_report_cron_run(PDO $pdo, int $now, bool $dry = false): array
+{
+    $out = ['ok' => true, 'summary' => '', 'due' => 0, 'sent' => 0, 'failed' => 0];
+    if (vendor_valid_email(vendor_settings_load($pdo)['vendor_support_email'] ?? null) === null) {
+        $out['summary'] = 'no valid support email on Settings > Supplier and version: nothing sent';
+        return $out;
+    }
+    $st = $pdo->prepare('SELECT GET_LOCK(?, 0)');
+    $st->execute(['cp_report_mail_cron']);
+    if ((int)$st->fetchColumn() !== 1) {
+        return ['ok' => false, 'summary' => 'another run is still going: nothing done'] + $out;
+    }
+    try {
+        if (!$dry) {
+            // A send stuck 10 minutes becomes 'failed', so it waits its hour like any failed send (it may have gone out).
+            $pdo->prepare("UPDATE cp_problem_reports SET mail_status = 'failed' WHERE mail_status = 'sending'
+                AND COALESCE(mail_started_at, created_at) < ?")->execute([date('Y-m-d H:i:s', $now - RT_MAIL_STUCK)]);
+        }
+        $rows = $pdo->prepare("SELECT id, mail_status, mail_started_at, created_at FROM cp_problem_reports
+            WHERE mail_status IN ('pending', 'no_address', 'failed') AND created_at >= ? ORDER BY mail_status = 'failed', id LIMIT 100"); // never-tried first
+        $rows->execute([date('Y-m-d H:i:s', $now - RT_CRON_MAX_AGE)]);
+        $fails = $pdo->prepare("SELECT COUNT(*) FROM cp_email_log WHERE kind = 'problem_report' AND attachment = ? AND status = 'failed'");
+        $ids = [];
+        foreach ($rows->fetchAll() as $r) {
+            $fails->execute(['problem report #' . (int)$r['id']]);
+            if (rt_report_cron_due($r, (int)$fails->fetchColumn(), $now)) {
+                $ids[] = (int)$r['id'];
+                if (count($ids) >= RT_CRON_BATCH) {
+                    break;
+                }
+            }
+        }
+        $out['due'] = count($ids);
+        if ($dry) {
+            $out['summary'] = $ids ? 'would send ' . count($ids) . ': #' . implode(', #', $ids) : 'nothing to send';
+            return $out;
+        }
+        $errors = [];
+        foreach ($ids as $id) {
+            @set_time_limit(60);
+            $res = rt_report_send_mail($pdo, $id, 0);
+            if (!empty($res['ok'])) {
+                $out['sent']++;
+            } elseif (($res['error'] ?? '') !== 'This email is already sent or being sent.') {
+                $out['failed']++;
+                $errors[] = '#' . $id . ': ' . (string)($res['error'] ?? 'not sent');
+            }
+        }
+        $out['ok'] = $out['failed'] === 0;
+        $out['summary'] = $ids ? 'sent ' . $out['sent'] . ' of ' . count($ids) . ($errors ? ' (' . implode('; ', $errors) . ')' : '') : 'nothing to send';
+        return $out;
+    } finally {
+        try {
+            $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute(['cp_report_mail_cron']);
+        } catch (Throwable $e) {
+            error_log('report cron: release lock: ' . get_class($e)); // the lock ends with the connection anyway
+        }
+    }
+}
+
 /** Close or reopen a report with an optional note, audited. Returns '' or an error. */
 function rt_report_set_status(PDO $pdo, int $id, bool $close, string $note, int $adminId): string
 {
@@ -592,17 +691,18 @@ function rt_report_set_status(PDO $pdo, int $id, bool $close, string $note, int 
 
 /**
  * Pure. Why a problem report may NOT be deleted ('' = it may). Owner 2026-12-03: reports may be deleted. Refused only
- * while its email is being sent: mail_status 'sending' less than 10 minutes after created_at, the same window after
- * which rt_report_send_mail treats a send as stuck.
+ * while its email is being sent: mail_status 'sending' less than 10 minutes (RT_MAIL_STUCK) after the send started
+ * (mail_started_at, migration 019; created_at for a row claimed before 019), the same window after which
+ * rt_report_send_mail treats a send as stuck.
  */
 function rt_report_delete_error(?array $r, ?int $now = null): string
 {
     if ($r === null) {
         return 'That report no longer exists.';
     }
-    $at = strtotime((string)($r['created_at'] ?? ''));
+    $at = strtotime((string)(($r['mail_started_at'] ?? null) ?: ($r['created_at'] ?? '')));
     $now = $now ?? time();
-    if ((string)($r['mail_status'] ?? '') === 'sending' && ($at === false || $now - $at < 600)) {
+    if ((string)($r['mail_status'] ?? '') === 'sending' && ($at === false || $now - $at < RT_MAIL_STUCK)) {
         return 'Its email is being sent right now. Refresh the page in a minute.';
     }
     return '';
@@ -622,8 +722,8 @@ function rt_report_delete(PDO $pdo, int $id, int $adminId): string
         $r = $st->fetch() ?: null;
         $err = rt_report_delete_error($r);
         if ($err === '') {
-            $del = $pdo->prepare("DELETE FROM cp_problem_reports WHERE id = ? AND NOT (mail_status = 'sending' AND created_at > ?)");
-            $del->execute([$id, date('Y-m-d H:i:s', time() - 600)]);
+            $del = $pdo->prepare("DELETE FROM cp_problem_reports WHERE id = ? AND NOT (mail_status = 'sending' AND COALESCE(mail_started_at, created_at) > ?)");
+            $del->execute([$id, date('Y-m-d H:i:s', time() - RT_MAIL_STUCK)]);
             if ($del->rowCount() !== 1) {
                 $err = 'This report changed while it was being deleted. Nothing was deleted; open it again.';
             }

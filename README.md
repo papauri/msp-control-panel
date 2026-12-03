@@ -12,6 +12,7 @@ Private panel for recording who has paid for the hotel PMS. Each PMS calls `api/
 6. Create your login: `php scripts/create-admin.php you@example.com`. Add the printed TOTP secret to an authenticator app (manual entry). There is no web sign-up; further users are added by an admin on the Users page.
 7. Sign in at the subdomain, add each hotel, copy its API key (shown once) into that hotel's `.env`.
 8. Recommended: a daily cron job for backups (cPanel > Cron Jobs, once a day): `cd /home/USER/msp-control-panel && php scripts/backup-all.php >> logs/backup-cron.log 2>&1`. Without it the daily backup starts at the first sign-in of the day.
+9. Recommended: a cron job for problem reports whose email did not go (cPanel > Cron Jobs, every 15 minutes): `cd /home/USER/msp-control-panel && /usr/local/bin/php scripts/report-mail.php >> logs/report-mail.log 2>&1`. It sends reports up to 7 days old that are not sent yet (10 per run); a failed one again at most once an hour, stopping after 3 failed sends. `--dry-run` only lists them. Without it, unsent reports wait for Send the email on Problem reports.
 
 Rate limits and sessions clean themselves up.
 

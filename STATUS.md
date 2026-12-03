@@ -63,10 +63,18 @@ Everything up to commit `5022fe1` is live:
 - RULED OUT, with reason: version match case-insensitive (cp_release_notes has UNIQUE version, so one note per version);
   "version with no valid date" (both version forms require a date; only a hand-edited DB row could do it); 017/018
   comments (applied migrations, left as applied); pdf.php:1006 (spare space at worst, risky to touch).
-- NEEDS THE OWNER: (a) a cron to send "Not sent yet" problem reports is a new cron = FEATURE, needs your words;
-  (b) counting the problem-report send window from when the send started needs a new column (live DDL, needs your OK).
-  Today a second Send click on a report older than 10 min while the first is still sending can email the support inbox
-  twice (support inbox only).
+- SHIPPED 2026-12-04 (FEATURE, owner "add the column and the cron for unsent reports"): migration 019 APPLIED
+  (cp_problem_reports.mail_started_at, PHP clock, stamped by the claim; exports before/after cp-export-20261203-183503 /
+  -183506). Stuck send, delete window and DELETE guard count from COALESCE(mail_started_at, created_at). Cron
+  scripts/report-mail.php (rt_report_cron_run): reports up to 7 days old, pending/no_address first, failed again only 1 h
+  after its last start and while < 3 failed sends are in cp_email_log, 10 per run, GET_LOCK one run at a time, nothing
+  claimed without a support email, --dry-run (ran on the live DB: "nothing to send"). reviewer-critical PASS;
+  report_terms 130, billing 206, email 277, vendor 84, security 50, automation 108.
+  OWNER: add the cPanel cron line (README item 9 / Guide 16d): every 15 min,
+  cd /home/USER/msp-control-panel && /usr/local/bin/php scripts/report-mail.php >> logs/report-mail.log 2>&1
+  LATER: a send that dies after SMTP took it leaves no email-log row, so it never counts toward the 3 (hourly retries
+  until 7 days, about 168 at worst); the cron checks "due" before claiming, so a manual Send failing in between gets
+  one extra immediate try.
 
 ## SHIPPED 2026-12-03 (reviewer-critical PASS): Delete on Outbox, problem reports, recurring schedules, draft invoices (FEATURE, owner 2026-12-03 "Also be able to delete things like outbox")
 - Outbox (Waiting cards + History rows, `outbox_delete`): whole row incl. dedupe_key, refused while sending. Problem

@@ -109,7 +109,7 @@ if (isset($_GET['id'])) {
     if (!in_array((string)$r['mail_status'], ['sent', 'test'], true)) {
         echo '<form method="post" action="problems.php" class="card" data-confirm="Send this report to the support address now?">' . csrf_field()
             . '<input type="hidden" name="id" value="' . (int)$r['id'] . '"><input type="hidden" name="action" value="send_mail">'
-            . '<h2>Email not sent</h2><p class="muted">' . e(rt_mail_words((string)$r['mail_status'])) . '. Send it to the support address on Settings > Supplier and version now.</p>'
+            . '<h2>Email not sent</h2><p class="muted">' . e(rt_mail_words((string)$r['mail_status'])) . '. The panel tries again by itself for 7 days, at most 3 failed tries (once its cron job is set up, Guide section 16d), or send it to the support address on Settings > Supplier and version now.</p>'
             . '<button type="submit" class="secondary">' . view_icon('mail') . 'Send the email</button></form>';
     }
     if (rt_report_delete_error($r) === '') {
@@ -184,7 +184,7 @@ $link = static function (array $over) use ($view, $fTenant, $perIn, $page): stri
     <?= view_th('Page', 'The page in their system they were on when they opened Report a problem.') ?>
     <?= view_th('Version', 'The system version their system showed when they sent it.') ?>
     <?= view_th('Received', 'When this panel received it (panel time zone).') ?>
-    <?= view_th('Email', 'Whether the report went by email to the support address on Settings > Supplier and version. Not sent: open it and press Send the email.') ?>
+    <?= view_th('Email', 'Whether the report went by email to the support address on Settings > Supplier and version. Not sent: the panel tries again by itself for 7 days, at most 3 failed tries (Guide section 16d), or open it and press Send the email.') ?>
 </tr></thead><tbody>
 <?php foreach ($shown as $r):
     $who = trim($r['reporter_name'] . ($r['reporter_username'] !== '' ? ' (' . $r['reporter_username'] . ')' : '') . ($r['reporter_role'] !== '' ? ', ' . $r['reporter_role'] : '')); ?>

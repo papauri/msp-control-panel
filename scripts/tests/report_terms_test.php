@@ -180,7 +180,7 @@ $dSrc = str_replace("\r\n", "\n", (string)file_get_contents(__DIR__ . '/../../ap
 $dFn = substr($dSrc, (int)strpos($dSrc, 'function rt_report_delete(PDO'));
 $dFn = substr($dFn, 0, (int)strpos($dFn, "\n}\n") + 2);
 t_ok('report delete: row locked', str_contains($dFn, 'FROM cp_problem_reports WHERE id = ? FOR UPDATE'));
-t_ok('report delete: DELETE guarded in SQL', str_contains($dFn, "DELETE FROM cp_problem_reports WHERE id = ? AND NOT (mail_status = 'sending' AND created_at > ?)")
+t_ok('report delete: DELETE guarded in SQL', str_contains($dFn, "DELETE FROM cp_problem_reports WHERE id = ? AND NOT (mail_status = 'sending' AND COALESCE(mail_started_at, created_at) > ?)")
     && str_contains($dFn, 'rowCount() !== 1'));
 t_ok('report delete: audited with the row', str_contains($dFn, "'problem_report_deleted'") && str_contains($dFn, '$r, null'));
 
@@ -200,5 +200,49 @@ t_ok('report send: a Send from the panel is audited, the automatic one is not', 
 $lSrc = str_replace("\r\n", "\n", (string)file_get_contents(__DIR__ . '/../../public/api/licence.php'));
 t_ok('licence: rt_fit_answer guarded, a fault drops the optional fields',
     (bool)preg_match('/try \{\s*\$payload = rt_fit_answer\(\$payload\);\s*\} catch \(Throwable \$e\) \{[^}]*unset\(\$payload\[\'whats_new\'\], \$payload\[\'terms\'\], \$payload\[\'notices\'\]\);/', $lSrc));
+
+// Migration 019 + cron (owner 2026-12-04): the send window counts from when the send started.
+t_eq('report delete: an old report whose send started 2 minutes ago is refused', true,
+    rt_report_delete_error(['created_at' => '2026-12-01 09:00:00', 'mail_started_at' => '2026-12-03 11:58:00'] + $dRep, $dNow) !== '');
+t_eq('report delete: a send started over 10 minutes ago may go', '',
+    rt_report_delete_error(['created_at' => '2026-12-03 11:59:00', 'mail_started_at' => '2026-12-03 11:49:59'] + $dRep, $dNow));
+$sFn2 = substr($dSrc, (int)strpos($dSrc, 'function rt_report_send_mail(PDO'));
+$sFn2 = substr($sFn2, 0, (int)strpos($sFn2, "\n}\n") + 2);
+t_ok('report send: stuck counted from mail_started_at', str_contains($sFn2, 'AND COALESCE(mail_started_at, created_at) < ?'));
+t_ok('report send: the claim stamps mail_started_at with PHP time', str_contains($sFn2, "SET mail_status = 'sending', mail_started_at = ? WHERE id = ?")
+    && str_contains($sFn2, 'execute([date(\'Y-m-d H:i:s\'), $id])'));
+$cNow = strtotime('2026-12-04 12:00:00');
+$cr = static fn(array $x): array => $x + ['mail_status' => 'pending', 'created_at' => '2026-12-04 11:00:00', 'mail_started_at' => null];
+t_ok('cron: pending is due', rt_report_cron_due($cr([]), 0, $cNow));
+t_ok('cron: no_address is due (only called once an address is set)', rt_report_cron_due($cr(['mail_status' => 'no_address']), 0, $cNow));
+foreach (['sent', 'test', 'sending', ''] as $ms) {
+    t_ok("cron: $ms is not due", !rt_report_cron_due($cr(['mail_status' => $ms]), 0, $cNow));
+}
+t_ok('cron: older than 7 days is not due', !rt_report_cron_due($cr(['created_at' => '2026-11-27 11:59:59']), 0, $cNow));
+t_ok('cron: exactly 7 days old is due', rt_report_cron_due($cr(['created_at' => '2026-11-27 12:00:00']), 0, $cNow));
+t_ok('cron: unreadable created_at is not due', !rt_report_cron_due($cr(['created_at' => '']), 0, $cNow));
+$cf = $cr(['mail_status' => 'failed', 'created_at' => '2026-12-04 08:00:00', 'mail_started_at' => '2026-12-04 11:00:00']);
+t_ok('cron: failed, tried an hour ago, 2 failed sends: due', rt_report_cron_due($cf, 2, $cNow));
+t_ok('cron: failed with 3 failed sends logged: never again by itself', !rt_report_cron_due($cf, 3, $cNow));
+t_ok('cron: failed, tried 59 minutes ago: not yet', !rt_report_cron_due(['mail_started_at' => '2026-12-04 11:01:00'] + $cf, 0, $cNow));
+t_ok('cron: failed before 019 (no start time) spaces from created_at', rt_report_cron_due(['mail_started_at' => null] + $cf, 0, $cNow)
+    && !rt_report_cron_due(['mail_started_at' => null, 'created_at' => '2026-12-04 11:30:00'] + $cf, 0, $cNow));
+$cFn = substr($dSrc, (int)strpos($dSrc, 'function rt_report_cron_run(PDO'));
+$cFn = substr($cFn, 0, (int)strpos($cFn, "\n}\n") + 2);
+t_ok('cron run: no support address = return before anything is claimed', strpos($cFn, 'vendor_valid_email(') < strpos($cFn, 'GET_LOCK')
+    && strpos($cFn, 'nothing sent') < strpos($cFn, 'rt_report_send_mail('));
+t_ok('cron run: one run at a time, lock released in finally', str_contains($cFn, "'cp_report_mail_cron'") && (bool)preg_match('/finally \{\s*try \{\s*\$pdo->prepare\(' . preg_quote("'SELECT RELEASE_LOCK(?)'", '/') . '/', $cFn));
+t_ok('cron run: dry run returns before the stuck UPDATE and before sending', str_contains($cFn, 'if (!$dry) {')
+    && strpos($cFn, 'if ($dry) {') < strpos($cFn, 'rt_report_send_mail('));
+t_ok('cron run: sends through rt_report_send_mail with no admin (not audited per send)', str_contains($cFn, 'rt_report_send_mail($pdo, $id, 0)'));
+t_ok('cron run: failed sends counted from the email log by kind and report', str_contains($cFn, "WHERE kind = 'problem_report' AND attachment = ? AND status = 'failed'")
+    && str_contains($cFn, '\'problem report #\' . (int)$r[\'id\']'));
+t_ok('cron run: at most RT_CRON_BATCH per run', str_contains($cFn, 'count($ids) >= RT_CRON_BATCH'));
+$scr = (string)file_get_contents(__DIR__ . '/../../scripts/report-mail.php');
+t_ok('cron script: CLI only, dry-run flag, exit code', str_contains($scr, "PHP_SAPI !== 'cli'") && str_contains($scr, "'--dry-run'") && str_contains($scr, 'exit($r['));
+$mig = (string)file_get_contents(__DIR__ . '/../../migrations/019_report_mail_started.sql');
+$migSql = preg_replace('/^\s*--.*$/m', '', str_replace("\r\n", "\n", $mig));
+t_eq('migration 019: one additive statement', ["ALTER TABLE cp_problem_reports\n  ADD COLUMN mail_started_at DATETIME NULL DEFAULT NULL AFTER mail_status"],
+    array_values(array_filter(array_map('trim', explode(';', $migSql)))));
 
 t_done('report_terms');

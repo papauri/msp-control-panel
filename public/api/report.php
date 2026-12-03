@@ -77,7 +77,7 @@ try {
 
 report_reply(200, ['ok' => true, 'ref' => $id], true);
 // Let the hotel go first. When this server cannot do that, the email is not sent now: the report stays "Not sent yet" and
-// the owner sends it from Problem reports (the hotel's answer must never wait for mail).
+// the cron scripts/report-mail.php sends it, or the owner does from Problem reports (the hotel's answer must never wait for mail).
 if (backup_finish_response()) {
     @set_time_limit(60);
     rt_report_send_mail($pdo, $id, 0);
