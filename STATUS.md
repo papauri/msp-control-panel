@@ -58,6 +58,11 @@ Everything up to commit `5022fe1` is live:
   `.claude/agents/panel-billing-lead.md`: client emails, payments, voids, deletes only with the owner's OK per document.
   Revoke: Users > remove billing@promanaged-it.com, delete that folder.
   DONE 2026-12-04: owner added the user; set-up finished by the tool (TEMP-PASSWORD.txt deleted); sign-in and read checked.
+- Rosalyn's first message (owner 2026-12-04: full system for life MWK 4,000,000 software only; domain paid by the hotel
+  when ready to migrate; set-up + training included and given; support 6 months at no price): DRAFT quotation Q-1003
+  made by Billing Lead (3 lines: lifetime item, description edited to match; set-up/training 0; support 6 months 0;
+  notes; lifetime ticked). NOT SENT: waiting on the owner (Gym is listed but not licensed at Rosalyn's today; issue
+  date shows 03/12/2026; personal note wording). Goes to the client's saved email + its saved copy address.
 - Live look 2026-12-04 (preview account): no invoices or quotations yet; next quote Q-1003, next invoice 170134; test
   mode OFF on the live panel (emails reach clients); Always CC empty; company phone empty; Rosalyn's client contact
   "Mr & Mrs Msukwa". First Rosalyn's message: type not yet chosen by the owner.

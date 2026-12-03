@@ -15,6 +15,8 @@
 //   {"goto": "document.php?kind=quote"},                 open a page
 //   {"fill": "input[name=customer_name]", "value": "x"}, set a field (input/textarea/select)
 //   {"check": "input[name=x]", "value": true},           tick / untick
+//   {"pick": "#catalog-pick", "option": "option[data-lifetime='1']"},  choose a select option by a selector
+//   {"replace": "textarea.x", "find": "old words", "with": "new words"},  change one exact piece of a field's text
 //   {"click": "button[name=action][value=save]"},        click (a submit button posts its form; waits for the next page)
 //   {"text": true}, {"shot": "name"} ]}                  print the page text / save a screenshot of where it stands
 //
@@ -221,6 +223,29 @@ try {
           const r = await evalJs(`(() => { const el = document.querySelector(${sel}); if (!el) return 'missing';
             el.value = ${JSON.stringify(String(s.value ?? ''))}; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); return 'ok'; })()`);
           if (r !== 'ok') throw new Error(`step ${i + 1}: field not found ${sel}`);
+        } else if (s.replace) {
+          // change one exact piece of text inside a field, keeping the rest (refuses when the piece is not there once)
+          const r = await evalJs(`(() => { const el = document.querySelector(${JSON.stringify(s.replace)}); if (!el) return 'missing';
+            const v = el.value, f = ${JSON.stringify(String(s.find || ''))}; if (!f || v.split(f).length !== 2) return 'text not found once';
+            el.value = v.replace(f, () => ${JSON.stringify(String(s.with ?? ''))}); el.dispatchEvent(new Event('input', {bubbles:true})); return 'ok'; })()`);
+          if (r !== 'ok') throw new Error(`step ${i + 1}: ${r} in ${s.replace}`);
+        } else if (s.download) {
+          // save a file the page links to (GET only, own host): {"download": "a[href*='part=pdf']", "as": "name.pdf"}
+          const b64 = await evalJs(`(async () => { const el = document.querySelector(${JSON.stringify(s.download)}); if (!el) return 'missing';
+            const u = new URL(el.getAttribute('href') || el.getAttribute('src') || el.getAttribute('data') || '', location.href);
+            if (u.host !== location.host) return 'missing';
+            const r = await fetch(u, { credentials: 'same-origin' }); if (!r.ok) return 'missing';
+            const a = new Uint8Array(await r.arrayBuffer()); let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192));
+            return btoa(s); })()`);
+          if (b64 === 'missing') throw new Error(`step ${i + 1}: nothing to download at ${s.download}`);
+          const file = join(outDir, String(s.as || 'download.bin').replace(/[^a-z0-9._-]+/gi, '_'));
+          writeFileSync(file, Buffer.from(b64, 'base64')); console.log(file);
+        } else if (s.pick) {
+          // choose the option matching s.option (a CSS selector inside the select), e.g. option[data-lifetime='1']
+          const r = await evalJs(`(() => { const el = document.querySelector(${JSON.stringify(s.pick)}); if (!el) return 'missing';
+            const o = el.querySelector(${JSON.stringify(String(s.option || ''))}); if (!o) return 'no option';
+            el.value = o.value; el.dispatchEvent(new Event('change', {bubbles:true})); return 'ok'; })()`);
+          if (r !== 'ok') throw new Error(`step ${i + 1}: ${r} for ${s.pick} ${s.option}`);
         } else if (s.check) {
           const r = await evalJs(`(() => { const el = document.querySelector(${sel}); if (!el) return 'missing';
             if (el.checked !== ${!!s.value}) el.click(); return 'ok'; })()`);
