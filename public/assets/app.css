@@ -168,7 +168,7 @@ form fieldset legend { font-weight: 600; font-size: var(--fs-s); padding: 0 var(
 form label small { font-weight: 400; color: var(--muted); }
 input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0 var(--s-2) 0 0; vertical-align: -3px; }
 /* A card form whose fields are direct labels (Maintenance, My account): fields share one aligned grid; long things span the row. */
-:is(form.card, .card > form):not(.bill-editor, .inline, .bill-filter, .rep-period, .tool):has(> label) { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); column-gap: var(--s-4); align-items: start; }
+:is(form.card, .card > form):not(.bill-editor, .inline, .bill-filter, .rep-period, .tool):has(> label) { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); column-gap: var(--s-4); align-items: end; }   /* a label that wraps to two lines keeps its box level with the others */
 :is(form.card, .card > form):not(.bill-editor, .inline, .bill-filter, .rep-period, .tool):has(> label) > * { grid-column: 1 / -1; }
 :is(form.card, .card > form):not(.bill-editor, .inline, .bill-filter, .rep-period, .tool):has(> label) > label:not(.check):not(:has(textarea)) { grid-column: auto; }
 :is(form.card, .card > form):not(.bill-editor, .inline, .bill-filter, .rep-period, .tool):has(> label) > button, :is(form.card, .card > form):not(.bill-editor, .inline, .bill-filter, .rep-period, .tool):has(> label) > a { justify-self: start; }
