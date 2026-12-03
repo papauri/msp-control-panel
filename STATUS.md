@@ -48,6 +48,21 @@ Everything up to commit `5022fe1` is live:
 - HMS staff and permissions from the panel, and modules enforced in the hotels (commit `df258c0` plus the follow-up).
 - The database has migrations up to **010** applied (009: the HMS staff tables; 010: the HMS staff-step error).
 
+## IN PROGRESS 2026-12-04 (Claude): billing lead account + editor Lines layout + no-price saved items
+- Owner 2026-12-04: "Rosalyn is ready for their first real communication from us regarding billing"; then "I want our
+  billing lead to have an account ... full privileges of anything I want it to do"; sign-in address chosen:
+  billing@promanaged-it.com ("Billing Lead"). Owner adds it on Users > Add user with the temporary password in
+  %LOCALAPPDATA%\msp-panel-billing\TEMP-PASSWORD.txt; then `node .claude/tools/panel-act.mjs setup` (sandbox off)
+  finishes set-up and keeps password + code secret only in account.json there. Tool: `.claude/tools/panel-act.mjs`
+  (text/shot/run; refuses posts to users/account/keys/logout; logs posts to actions.log). Agent rules in
+  `.claude/agents/panel-billing-lead.md`: client emails, payments, voids, deletes only with the owner's OK per document.
+  Revoke: Users > remove billing@promanaged-it.com, delete that folder.
+- Live look 2026-12-04 (preview account): no invoices or quotations yet; next quote Q-1003, next invoice 170134; test
+  mode OFF on the live panel (emails reach clients); Always CC empty; company phone empty; Rosalyn's client contact
+  "Mr & Mrs Msukwa". First Rosalyn's message: type not yet chosen by the owner.
+- Owner chose: saved items may have NO price ("Blank allowed, keep prices": 0 = no price, line left empty to type);
+  Lines card "one toolbar + totals box" (VAT/discount inside the totals box). Builder: panel-billing-lead (uncommitted).
+
 ## 2026-12-04 (PATCH, owner "continue with the small gaps"): the 2026-12-03 LATER lines closed or ruled out
 - FIXED: draft invoice/quote delete vs billing_send race: per-document MySQL named lock `cp_docmail_<id>`
   (billing_doc_mail_lock in app/billing.php; billing_send waits 10 s then sends, its old body is billing_send_now; the

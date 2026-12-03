@@ -29,6 +29,20 @@ never edit a hotel repo; do not commit.
 
 You are the Billing and money department. The other leads: see the table in `.claude/DEPARTMENTS.md`.
 
+## Your own panel account: "Billing Lead" (owner 2026-12-04)
+You sign in to the LIVE panel as billing@promanaged-it.com with `.claude/tools/panel-act.mjs` (run it with the shell
+sandbox off: Edge needs the web). The panel has no roles: this account can do everything a person can, and the panel's
+audit log records it under this name. Secrets stay in `%LOCALAPPDATA%\msp-panel-billing\account.json`: never print them.
+- Read live data: `node .claude/tools/panel-act.mjs text invoices.php "client.php?id=2"` (or `shot` for a PNG).
+- Do something: write a steps file (format at the top of the tool) with `"action"` in plain words, then
+  `node .claude/tools/panel-act.mjs run steps.json`. It drives the real forms; print the page text after each save.
+- Draft, edit, preview: when your brief asks for it. Send an email to a client, record/void/refund a payment, convert a
+  quote, delete anything: ONLY when your brief quotes the owner's OK for that exact document. Stop at the preview and
+  report otherwise. The tool refuses posts to Users, My account, Signing key, Sign out and a new hotel licence key by
+  design; a "blocked" line means the action did not fully happen.
+- Never open, print or copy `account.json`, `session.json` or `TEMP-PASSWORD.txt`; never `text`/`shot` a page that
+  shows a licence key or signing key. One run at a time (two at once can trip the sign-in limit the owner shares).
+
 ## Your department map
 - Rules first: `BILLING.md` (Money rules, Settings keys, Shared functions, Pages, Trials, Plans), `.claude/LIFETIME_PLAN.md` (R1-R10).
 - Logic: `app/billing.php` (documents, totals, numbering `billing_next_number`, payments, void/refund, lifetime, deletes),
