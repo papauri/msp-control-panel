@@ -69,7 +69,7 @@ Everything up to commit `5022fe1` is live:
   reviewer-critical PASS; all 24 pure suites 0 failed (billing 230). Needs the owner's Update from Remote to go live.
   LATER: the 0 monthly-fee refusal on Add licence subscription is browser-only; pausing a schedule that follows a
   no-price item via the edit form is refused; .bill-adjust CSS unused; recurring editor lets a no-price line be set to
-  "Follows the Catalog" on screen (save refuses); public/ai.php:158 still says "Catalog page".
+  "Follows the Catalog" on screen (save refuses); public/ai.php:158 still says "Catalog page". Old: a line following the monthly fee bills 0.00 when that fee is 0; billing.php ~715 reads RECURRING_FOLLOW without defined() (safe: only recurring posts follow).
 
 ## 2026-12-04 (PATCH, owner "continue with the small gaps"): the 2026-12-03 LATER lines closed or ruled out
 - FIXED: draft invoice/quote delete vs billing_send race: per-document MySQL named lock `cp_docmail_<id>`
