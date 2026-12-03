@@ -81,6 +81,31 @@ Everything up to commit `5022fe1` is live:
   no-price item via the edit form is refused; .bill-adjust CSS unused; recurring editor lets a no-price line be set to
   "Follows the Catalog" on screen (save refuses); public/ai.php:158 still says "Catalog page". Old: a line following the monthly fee bills 0.00 when that fee is 0; billing.php ~715 reads RECURRING_FOLLOW without defined() (safe: only recurring posts follow).
 
+## IN PROGRESS 2026-12-04 (Claude): HMS staff Sign out / Delete, check-in User column, Outbox Sent tab (FEATURE)
+Owner 2026-12-04: "Be able to log a user out from the msp control and show the user column in checkins. Also be able to
+delete users and in history or somewhere else show correspondence that has gone out". Owner answers:
+- Users = HOTEL staff (HMS staff page): "Sign out now" (can sign straight back in) and "Delete".
+- Delete = remove, keep history: gone from staff lists, never signs in again, old records still show who did what; only
+  once deactivated.
+- Check-ins "User" column = the hotel staff member signed in whose visit triggered the check-in (blank for automatic).
+- Sent emails = one full list on Outbox > Sent tab (search, filter by business/kind, 10 per page).
+Plan: `.claude/STAFF_SIGNOUT_PLAN.md` (planner, being written). Hotel side Liwonde first, then Rosalyn's. Any DDL waits for
+the owner's exact OK.
+
+## NEXT FEATURE (owner 2026-12-04, queued; one feature per session): business monitoring + system health page
+Owner: "Using advanced analytics models be able to monitor business activity that can offer better insight regarding
+issues or trends of sorts. Simple page that also monitors health of the business system thoroughly. Picking up issues on
+the go in a friendly manner for a lifetime of issues and future issues". Owner answers:
+- Watch BOTH each hotel's trading (bookings, occupancy, revenue, restaurant/bar sales, stock; summary numbers sent at
+  check-in, no guest names) AND ProManaged's own billing (income, overdue, renewals, trials ending, clients at risk).
+- Health checks: check-ins and licence; backups and updates; errors and problems (hotel PHP errors, failed emails,
+  open problem reports, staff-change errors); unusual activity (drops/spikes, many voids/refunds, failed sign-ins).
+- Alerts: a plain traffic-light page + one short morning email of new issues (panel's own SMTP).
+- Analytics = plain statistics only (week-on-week, moving averages, "far from normal" flags in plain sentences); no
+  paid AI, nothing sent outside.
+- Overlaps "Task, not started: HMS security and system health" below (that one stays on the NON-work device for the
+  security-sample parts); reuse its rule-id / alert-only design. Start with planner in a fresh session.
+
 ## 2026-12-04 (PATCH, owner "continue with the small gaps"): the 2026-12-03 LATER lines closed or ruled out
 - FIXED: draft invoice/quote delete vs billing_send race: per-document MySQL named lock `cp_docmail_<id>`
   (billing_doc_mail_lock in app/billing.php; billing_send waits 10 s then sends, its old body is billing_send_now; the
