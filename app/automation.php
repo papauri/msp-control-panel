@@ -497,6 +497,61 @@ function outbox_decide(PDO $pdo, int $id, string $action, int $adminId, string $
     return ['ok' => true, 'error' => '', 'status' => 'skipped'];
 }
 
+/**
+ * Pure. Why an Outbox row may NOT be deleted ('' = it may). Owner 2026-12-03: Waiting and History rows may be deleted,
+ * the whole row with its dedupe_key, so the same email may be prepared again if its event happens again. Only a row
+ * being sent right now is refused (an interrupted send may go).
+ */
+function outbox_delete_error(?array $row, ?int $now = null): string
+{
+    if (!$row) {
+        return 'That Outbox item no longer exists.';
+    }
+    if (outbox_send_state($row, $now) === 'sending') {
+        return 'This email is being sent right now. Refresh the page in a minute.';
+    }
+    return '';
+}
+
+// Deletes one Outbox row (outbox_delete_error decides). One transaction, row locked, the DELETE carries the same
+// "not being sent" guard as the send/skip claims, audited 'outbox_deleted' with the full row. Returns '' or the reason.
+function outbox_delete(PDO $pdo, int $id, int $adminId): string
+{
+    $own = !$pdo->inTransaction();
+    if ($own) {
+        $pdo->beginTransaction();
+    }
+    try {
+        $st = $pdo->prepare('SELECT * FROM cp_outbox WHERE id = ? FOR UPDATE');
+        $st->execute([$id]);
+        $row = $st->fetch() ?: null;
+        $err = outbox_delete_error($row);
+        if ($err === '') {
+            $del = $pdo->prepare('DELETE FROM cp_outbox WHERE id = ? AND ' . outbox_not_sending_sql());
+            $del->execute(array_merge([$id], outbox_not_sending_args()));
+            if ($del->rowCount() !== 1) {
+                $err = 'This email is being handled right now. Nothing was deleted; refresh the page.';
+            }
+        }
+        if ($err !== '') {
+            if ($own) {
+                $pdo->rollBack();
+            }
+            return $err;
+        }
+        audit_log($pdo, $adminId > 0 ? $adminId : null, 'outbox_deleted', null, $row, null);
+        if ($own) {
+            $pdo->commit();
+        }
+        return '';
+    } catch (Throwable $e) {
+        if ($own && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
 /** Outbox rows with the client's name, newest first (waiting: oldest first). */
 function outbox_list(PDO $pdo, array $statuses, int $limit = 100, bool $oldestFirst = false): array
 {

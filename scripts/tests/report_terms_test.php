@@ -165,4 +165,23 @@ t_ok('business name escaped', strpos($m['html'], 'Liwonde <Sun>') === false);
 t_ok('errors escaped', strpos($m['html'], '<b>err</b>') === false && strpos($m['html'], '&lt;b&gt;err') !== false);
 t_ok('text part carries the message', strpos($m['text'], "a & b\n<img src=x>") !== false);
 
+// ── delete a report (owner 2026-12-03) ──
+$dNow = strtotime('2026-12-03 12:00:00');
+$dRep = ['id' => 5, 'tenant_id' => 2, 'mail_status' => 'sending', 'created_at' => '2026-12-03 11:55:00'];
+t_ok('report delete: missing refused', rt_report_delete_error(null, $dNow) !== '');
+t_ok('report delete: email being sent refused', str_contains(rt_report_delete_error($dRep, $dNow), 'being sent right now'));
+t_eq('report delete: send stuck over 10 minutes may go', '', rt_report_delete_error(['created_at' => '2026-12-03 11:49:59'] + $dRep, $dNow));
+t_ok('report delete: 1 second inside the window still refused', rt_report_delete_error(['created_at' => '2026-12-03 11:50:01'] + $dRep, $dNow) !== '');
+t_ok('report delete: sending with an unreadable time refused', rt_report_delete_error(['created_at' => ''] + $dRep, $dNow) !== '');
+foreach (['pending', 'sent', 'test', 'failed', 'no_address'] as $ms) {
+    t_eq("report delete: mail $ms may go", '', rt_report_delete_error(['mail_status' => $ms] + $dRep, $dNow));
+}
+$dSrc = str_replace("\r\n", "\n", (string)file_get_contents(__DIR__ . '/../../app/report_terms.php')); // CRLF on a Windows checkout
+$dFn = substr($dSrc, (int)strpos($dSrc, 'function rt_report_delete(PDO'));
+$dFn = substr($dFn, 0, (int)strpos($dFn, "\n}\n") + 2);
+t_ok('report delete: row locked', str_contains($dFn, 'FROM cp_problem_reports WHERE id = ? FOR UPDATE'));
+t_ok('report delete: DELETE guarded in SQL', str_contains($dFn, "DELETE FROM cp_problem_reports WHERE id = ? AND NOT (mail_status = 'sending' AND created_at > ?)")
+    && str_contains($dFn, 'rowCount() !== 1'));
+t_ok('report delete: audited with the row', str_contains($dFn, "'problem_report_deleted'") && str_contains($dFn, '$r, null'));
+
 t_done('report_terms');

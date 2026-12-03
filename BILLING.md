@@ -35,6 +35,13 @@ Database: the tables below already exist (migration 004 applied). NO other schem
   "Record payment" does in `public/tenant.php` (from max(paid_until, today)), one transaction, audited.
 - Void: only an invoice with `amount_paid = 0`. Paid/void invoices are not editable. Sent invoices are editable only in
   their lines while unpaid (re-sending is the owner's choice).
+- Delete (owner 2026-12-03): a draft quotation (`billing_quote_delete`) or a draft invoice (`billing_invoice_delete`) that
+  never left the panel: never sent, no sent email, no Outbox row waiting/sent/mid-send, no payment row of any kind. An
+  invoice made from a quotation (`source_id`) or still a schedule's `last_document_id` is refused (void it). The number
+  is not given back (a gap). Also deletable, row locked + audited: Outbox rows (`outbox_delete`, not while sending; the
+  dedupe_key goes too, so the email may be prepared again), problem reports (`rt_report_delete`, not while its email is
+  sending; migration 018's "Nothing is ever deleted" comment is out of date) and recurring schedules (`recurring_delete`,
+  the schedule only; its invoices stay).
 - Quote → invoice: copies customer + lines into a new draft invoice, quote status `converted`, invoice `source_id`
   (and `lifetime` when the quote has a business).
 - Lifetime licence (owner 2026-12-01, migration 016, `.claude/LIFETIME_PLAN.md` R1-R10): software only, any hosted business.

@@ -574,6 +574,63 @@ function rt_report_set_status(PDO $pdo, int $id, bool $close, string $note, int 
     return '';
 }
 
+/**
+ * Pure. Why a problem report may NOT be deleted ('' = it may). Owner 2026-12-03: reports may be deleted. Refused only
+ * while its email is being sent: mail_status 'sending' less than 10 minutes after created_at, the same window after
+ * which rt_report_send_mail treats a send as stuck.
+ */
+function rt_report_delete_error(?array $r, ?int $now = null): string
+{
+    if ($r === null) {
+        return 'That report no longer exists.';
+    }
+    $at = strtotime((string)($r['created_at'] ?? ''));
+    $now = $now ?? time();
+    if ((string)($r['mail_status'] ?? '') === 'sending' && ($at === false || $now - $at < 600)) {
+        return 'Its email is being sent right now. Refresh the page in a minute.';
+    }
+    return '';
+}
+
+// Deletes one problem report (rt_report_delete_error decides). One transaction, row locked, the DELETE repeats the
+// "not being sent" guard, audited 'problem_report_deleted' with the full row. Returns '' or the reason.
+function rt_report_delete(PDO $pdo, int $id, int $adminId): string
+{
+    $own = !$pdo->inTransaction();
+    if ($own) {
+        $pdo->beginTransaction();
+    }
+    try {
+        $st = $pdo->prepare('SELECT * FROM cp_problem_reports WHERE id = ? FOR UPDATE');
+        $st->execute([$id]);
+        $r = $st->fetch() ?: null;
+        $err = rt_report_delete_error($r);
+        if ($err === '') {
+            $del = $pdo->prepare("DELETE FROM cp_problem_reports WHERE id = ? AND NOT (mail_status = 'sending' AND created_at > ?)");
+            $del->execute([$id, date('Y-m-d H:i:s', time() - 600)]);
+            if ($del->rowCount() !== 1) {
+                $err = 'This report changed while it was being deleted. Nothing was deleted; open it again.';
+            }
+        }
+        if ($err !== '') {
+            if ($own) {
+                $pdo->rollBack();
+            }
+            return $err;
+        }
+        audit_log($pdo, $adminId, 'problem_report_deleted', (int)$r['tenant_id'], $r, null);
+        if ($own) {
+            $pdo->commit();
+        }
+        return '';
+    } catch (Throwable $e) {
+        if ($own && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
 /** Open problem reports (for the menu badge). 0 before migration 018. */
 function rt_open_count(PDO $pdo): int
 {

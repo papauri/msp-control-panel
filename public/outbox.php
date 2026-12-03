@@ -18,9 +18,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = isset($_POST['action']) && is_string($_POST['action']) ? $_POST['action'] : '';
     $id = isset($_POST['id']) && is_string($_POST['id']) && ctype_digit($_POST['id']) ? (int)$_POST['id'] : 0;
     $note = isset($_POST['note']) && is_string($_POST['note']) ? mb_substr(trim($_POST['note']), 0, 2000) : '';
-    if ($id <= 0 || !in_array($action, ['send', 'skip'], true)) {
+    if ($id <= 0 || !in_array($action, ['send', 'skip', 'delete'], true)) {
         http_response_code(400);
         echo 'Invalid request.';
+        exit;
+    }
+    if ($action === 'delete') {
+        // the whole row goes, its dedupe key too: the same email may be prepared again if its event happens again
+        $err = outbox_delete($pdo, $id, $adminId);
+        flash_set($err === '' ? 'ok' : 'error', $err === '' ? 'Deleted from the Outbox.' : 'Not deleted: ' . $err);
+        header('Location: outbox.php' . (isset($_POST['tab']) && $_POST['tab'] === 'history' ? '?tab=history' : ''));
         exit;
     }
     $r = outbox_decide($pdo, $id, $action, $adminId, $note);
@@ -50,6 +57,15 @@ $docLink = static function (array $o): string {
     $word = ($o['document_kind'] ?? '') === 'quote' ? 'Quotation ' : 'Invoice ';
     return '<a href="document.php?id=' . (int)$o['document_id'] . '">' . e($word . $o['document_number']) . '</a>';
 };
+$deleteForm = static function (array $o, string $tab): string {
+    if (outbox_send_state($o) === 'sending') {
+        return '';
+    }
+    return '<form method="post" action="outbox.php" class="inline" data-confirm="Delete this email from the Outbox? It is removed for good (the audit log keeps a copy). '
+        . 'If its event happens again, the same email may be prepared again, and sent by itself if that automation sends automatically.">' . csrf_field()
+        . '<input type="hidden" name="id" value="' . (int)$o['id'] . '"><input type="hidden" name="tab" value="' . e($tab) . '">'
+        . '<input type="hidden" name="action" value="delete"><button type="submit" class="danger">' . view_icon('trash') . 'Delete</button></form>';
+};
 $statusPill = static function (array $o): string {
     $s = (string)$o['status'];
     $state = outbox_send_state($o);
@@ -63,7 +79,7 @@ $statusPill = static function (array $o): string {
 };
 
 view_head('Outbox');
-echo view_page_head('Outbox', 'Emails the automations prepared, waiting for you to send or skip them. Nothing here is ever sent twice.',
+echo view_page_head('Outbox', 'Emails the automations prepared, waiting for you to send or skip them. Nothing here is ever sent twice, unless you delete it and its event happens again.',
     '<a class="button secondary" href="automations.php">' . view_icon('automations') . 'Automations</a>');
 view_flash();
 echo '<nav class="tabs"><a href="outbox.php"' . ($tab === 'waiting' ? ' class="active"' : '') . '>Waiting (' . (int)($counts['pending'] + $counts['failed']) . ')</a>'
@@ -110,6 +126,7 @@ if ($tab === 'waiting') {
             . '<textarea name="note" rows="2" maxlength="2000"></textarea></label>'
             . '<div class="au-actions"><button type="submit" name="action" value="send">' . view_icon('mail') . ($failed ? 'Retry send' : 'Send') . '</button>'
             . '<button type="submit" name="action" value="skip" class="secondary">' . view_icon('close') . 'Skip</button></div></form>'
+            . $deleteForm($o, 'waiting')
             . '</section>';
     }
 } else {
@@ -120,7 +137,9 @@ if ($tab === 'waiting') {
         echo '<section class="card"><h2>History</h2><p class="muted">The last 200 automated emails, newest first.</p>';
         echo '<div class="scroll"><table data-paginate><thead><tr>' . view_th('Prepared', 'When the automation prepared it.') . view_th('Email', 'What kind of email.')
             . view_th('Client', 'Who it is for.') . view_th('Why', 'What triggered it.') . view_th('Status', 'Sent, skipped or failed.')
-            . view_th('Decided', 'When it was sent or skipped, and how.') . '</tr></thead><tbody>';
+            . view_th('Decided', 'When it was sent or skipped, and how.')
+            . view_th('', 'Delete removes the row for good (the audit log keeps a copy). If its event happens again, the same email may be prepared again, and sent by itself if that automation sends automatically.', 'Delete')
+            . '</tr></thead><tbody>';
         foreach ($rows as $o) {
             $how = $o['decided_at'] ? e(billing_date((string)$o['decided_at']) . ' ' . substr((string)$o['decided_at'], 11, 5)) . ' '
                 . ($o['decided_by'] ? '<span class="muted">by hand</span>' : '<span class="muted">automatically</span>') : view_empty();
@@ -129,9 +148,11 @@ if ($tab === 'waiting') {
                 . '<td data-label="Client">' . $clientLink($o) . '</td>'
                 . '<td data-label="Why">' . e((string)$o['reason']) . (trim((string)$o['error']) !== '' ? '<br><small class="muted">' . e((string)$o['error']) . '</small>' : '') . '</td>'
                 . '<td data-label="Status">' . $statusPill($o) . '</td>'
-                . '<td data-label="Decided" class="nw">' . $how . '</td></tr>';
+                . '<td data-label="Decided" class="nw">' . $how . '</td>'
+                . '<td data-label="">' . $deleteForm($o, 'history') . '</td></tr>';
         }
         echo '</tbody></table></div></section>';
     }
 }
+echo '<script src="assets/billing.js" defer></script>';
 view_foot();

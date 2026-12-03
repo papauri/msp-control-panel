@@ -1793,7 +1793,7 @@ function billing_void(PDO $pdo, int $docId, int $adminId): string
 /**
  * Pure. Why a document may NOT be deleted ('' = it may). Owner 2026-12-03: "be able to get rid of draft quotations".
  * Only a quotation that is still a draft and never left the panel: never sent or emailed, nothing waiting in the
- * Outbox, no payment, no invoice made from it. Invoices are never deleted (numbering gaps); they are voided instead.
+ * Outbox, no payment, no invoice made from it. Invoices: billing_invoice_delete_error (draft invoices only, owner 2026-12-03).
  * $refs: counts of rows pointing at it: emails, outbox, payments, invoices (documents with source_id = it).
  */
 function billing_quote_delete_error(?array $doc, array $refs): string
@@ -1861,6 +1861,101 @@ function billing_quote_delete(PDO $pdo, int $docId, int $adminId): string
         }
         $pdo->prepare('DELETE FROM cp_document_items WHERE document_id = ?')->execute([$docId]);
         audit_log($pdo, $adminId, 'quote_deleted', $doc['tenant_id'] !== null ? (int)$doc['tenant_id'] : null, $before, null);
+        if ($own) {
+            $pdo->commit();
+        }
+        return '';
+    } catch (Throwable $e) {
+        if ($own && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+/**
+ * Pure. Why an invoice may NOT be deleted ('' = it may). Owner 2026-12-03: draft invoices may be deleted. Only a draft
+ * that never left the panel: never sent or emailed, nothing waiting in or sent from the Outbox, no payment of any kind
+ * (a voided or refund row counts too), not made from a quotation (the quotation would stay "converted" pointing at
+ * nothing), and not the latest invoice of a recurring schedule (its "Last made" link, the recurring email's title and the
+ * trial-converted email's first invoice number read it; the schedule has already moved on, so that period would go
+ * unbilled). Its number is not given back: the counter is left alone, so there is a gap.
+ * $refs: counts of rows pointing at it: emails, outbox, payments, recurring (schedules whose last_document_id = it).
+ */
+function billing_invoice_delete_error(?array $doc, array $refs): string
+{
+    if (!$doc) {
+        return 'That invoice no longer exists.';
+    }
+    if (($doc['kind'] ?? '') !== 'invoice') {
+        return 'Only an invoice can be deleted here.';
+    }
+    if (($doc['status'] ?? '') !== 'draft' || !empty($doc['sent_at'])) {
+        return 'Only a draft invoice that was never sent can be deleted. Void it instead.';
+    }
+    if (!empty($doc['source_id'])) {
+        return 'This invoice cannot be deleted: it was made from a quotation. Void it instead.';
+    }
+    if ((float)($doc['amount_paid'] ?? 0) > BILLING_TOLERANCE) {
+        $refs['payments'] = max(1, (int)($refs['payments'] ?? 0));
+    }
+    $why = ['emails' => 'it has been emailed', 'outbox' => 'an email for it is waiting in the Outbox or was sent from there',
+        'payments' => 'a payment is recorded against it (a voided or refunded one counts too)',
+        'recurring' => 'it is the latest invoice a recurring schedule made'];
+    foreach ($why as $k => $words) {
+        if ((int)($refs[$k] ?? 0) > 0) {
+            return 'This invoice cannot be deleted: ' . $words . '. Void it instead.';
+        }
+    }
+    return '';
+}
+
+// Deletes a draft invoice and its lines (billing_invoice_delete_error decides). One transaction, row locked (a payment
+// locks the same row, so none can land mid-delete), audited with the full document and its lines. The number counter is
+// not touched. Returns '' when deleted, else the reason it was not.
+function billing_invoice_delete(PDO $pdo, int $docId, int $adminId): string
+{
+    $own = !$pdo->inTransaction();
+    if ($own) {
+        $pdo->beginTransaction();
+    }
+    try {
+        $doc = billing_doc_row($pdo, $docId, true);
+        $refs = [];
+        if ($doc) {
+            $count = static function (string $sql, array $more = []) use ($pdo, $docId): int {
+                $st = $pdo->prepare($sql);
+                $st->execute(array_merge([$docId], $more));
+                return (int)$st->fetchColumn();
+            };
+            // Same Outbox/email test as a draft quotation (billing_quote_delete); every payment row counts.
+            $sendingNote = defined('OUTBOX_SENDING_NOTE') ? OUTBOX_SENDING_NOTE : '';
+            $refs = [
+                'emails' => $count("SELECT COUNT(*) FROM cp_email_log WHERE document_id = ? AND status = 'sent'"),
+                'outbox' => $count("SELECT COUNT(*) FROM cp_outbox WHERE document_id = ? AND (status IN ('pending', 'sent') OR (status = 'failed' AND error = ?))", [$sendingNote]),
+                'payments' => $count('SELECT COUNT(*) FROM cp_payments WHERE document_id = ?'),
+                'recurring' => $count('SELECT COUNT(*) FROM cp_recurring WHERE last_document_id = ?'),
+            ];
+        }
+        $err = billing_invoice_delete_error($doc, $refs);
+        if ($err !== '') {
+            if ($own) {
+                $pdo->rollBack();
+            }
+            return $err;
+        }
+        $before = $doc;
+        $before['items'] = billing_doc_items($pdo, $docId);
+        $del = $pdo->prepare('DELETE FROM cp_documents WHERE id = ? AND kind = \'invoice\' AND status = \'draft\' AND sent_at IS NULL AND source_id IS NULL');
+        $del->execute([$docId]);
+        if ($del->rowCount() !== 1) {
+            if ($own) {
+                $pdo->rollBack();
+            }
+            return 'This invoice changed while it was being deleted. Nothing was deleted; open it again.';
+        }
+        $pdo->prepare('DELETE FROM cp_document_items WHERE document_id = ?')->execute([$docId]);
+        audit_log($pdo, $adminId, 'invoice_deleted', $doc['tenant_id'] !== null ? (int)$doc['tenant_id'] : null, $before, null);
         if ($own) {
             $pdo->commit();
         }

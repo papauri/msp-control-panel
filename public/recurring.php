@@ -86,6 +86,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash_set('error', (string)$res['error']);
             header('Location: recurring.php?id=' . $postId);
             exit;
+        } elseif ($action === 'delete' && $postId > 0) {
+            // the schedule only: the invoices it already made stay as they are
+            $err = recurring_delete($pdo, $postId, $adminId);
+            flash_set($err === '' ? 'ok' : 'error', $err === '' ? 'Schedule deleted. The invoices it already made are unchanged.' : 'Not deleted: ' . $err);
+            header('Location: recurring.php' . ($err === '' ? '' : '?id=' . $postId));
+            exit;
         } else {
             http_response_code(400);
             echo 'Invalid request.';
@@ -238,6 +244,10 @@ if ($rid) {
             . '<input type="hidden" name="once" value="' . e(billing_once_issue('rec_run_' . $rid)) . '">'
             . '<button type="submit" class="secondary">' . view_icon('billing') . 'Make the next invoice now (draft)</button></form>';
     }
+    echo '<form method="post" action="recurring.php?id=' . $rid . '" class="inline" data-confirm="Delete this schedule? No more invoices are made from it. '
+        . 'The invoices it already made stay as they are. It is removed for good (the audit log keeps a copy).">'
+        . csrf_field() . '<input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="' . $rid . '">'
+        . '<button type="submit" class="danger">' . view_icon('trash') . 'Delete schedule</button></form>';
     echo '</section>';
 }
 

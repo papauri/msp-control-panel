@@ -273,4 +273,48 @@ t_ok('quote delete: outbox reason names the Outbox, not "emailed"',
     && !str_contains(billing_quote_delete_error($dq, ['outbox' => 1] + $none), 'emailed'));
 t_eq('quote delete: zero counts (failed/test emails, skipped outbox) may go', '', billing_quote_delete_error($dq, ['emails' => 0, 'outbox' => 0] + $none));
 
+// Delete a draft invoice (owner 2026-12-03): only a never-sent draft, not from a quotation, nothing pointing at it.
+$di = ['kind' => 'invoice', 'status' => 'draft', 'sent_at' => null, 'source_id' => null, 'amount_paid' => '0.00'];
+$inone = ['emails' => 0, 'outbox' => 0, 'payments' => 0, 'recurring' => 0];
+t_eq('invoice delete: clean draft invoice may go', '', billing_invoice_delete_error($di, $inone));
+t_ok('invoice delete: missing document refused', billing_invoice_delete_error(null, $inone) !== '');
+t_ok('invoice delete: quotation refused', billing_invoice_delete_error(['kind' => 'quote'] + $di, $inone) !== '');
+foreach (['sent', 'paid', 'void'] as $stt) {
+    t_ok("invoice delete: status $stt refused", billing_invoice_delete_error(['status' => $stt] + $di, $inone) !== '');
+}
+t_ok('invoice delete: draft with sent_at refused', billing_invoice_delete_error(['sent_at' => '2026-12-01 10:00:00'] + $di, $inone) !== '');
+foreach (array_keys($inone) as $k) {
+    t_ok("invoice delete: $k reference refused, says void", str_contains(billing_invoice_delete_error($di, [$k => 1] + $inone), 'Void it instead'));
+}
+$fromQuote = billing_invoice_delete_error(['source_id' => 12] + $di, $inone);
+t_ok('invoice delete: made from a quotation refused, says void', str_contains($fromQuote, 'quotation') && str_contains($fromQuote, 'Void it instead'));
+t_ok('invoice delete: money on the row refused even with no payment rows counted',
+    str_contains(billing_invoice_delete_error(['amount_paid' => '0.02'] + $di, $inone), 'payment'));
+t_eq('invoice delete: amount_paid within tolerance is not money', '', billing_invoice_delete_error(['amount_paid' => '0.001'] + $di, $inone));
+t_ok('invoice delete: latest of a recurring schedule refused', str_contains(billing_invoice_delete_error($di, ['recurring' => 1] + $inone), 'recurring schedule'));
+t_ok('quote delete unchanged: a draft invoice is still refused by the quote check', billing_quote_delete_error($di, $none) === 'Only a quotation can be deleted.');
+$ifn = substr($src, (int)strpos($src, 'function billing_invoice_delete(PDO'));
+$ifn = substr($ifn, 0, (int)strpos($ifn, "\n}\n") + 2);
+t_ok('invoice delete: row locked before checking', str_contains($ifn, 'billing_doc_row($pdo, $docId, true)'));
+t_ok('invoice delete: delete is guarded in SQL too', str_contains($ifn, "WHERE id = ? AND kind = \\'invoice\\' AND status = \\'draft\\' AND sent_at IS NULL AND source_id IS NULL")
+    && str_contains($ifn, 'rowCount() !== 1') && strpos($ifn, 'DELETE FROM cp_documents') < strpos($ifn, 'DELETE FROM cp_document_items'));
+t_ok('invoice delete: every payment row counts (voided too)', str_contains($ifn, "'SELECT COUNT(*) FROM cp_payments WHERE document_id = ?'"));
+t_ok('invoice delete: recurring pointer counted', str_contains($ifn, 'FROM cp_recurring WHERE last_document_id = ?'));
+t_ok('invoice delete: outbox and email tests same as quotes',
+    str_contains($ifn, "FROM cp_outbox WHERE document_id = ? AND (status IN ('pending', 'sent') OR (status = 'failed' AND error = ?))")
+    && str_contains($ifn, "FROM cp_email_log WHERE document_id = ? AND status = 'sent'"));
+t_ok('invoice delete: audited with lines', str_contains($ifn, "'invoice_deleted'") && str_contains($ifn, "\$before['items']"));
+t_ok('invoice delete: number counter left alone (gap)', !str_contains($ifn, 'next_number') && !str_contains($ifn, 'cp_settings'));
+t_ok('invoice delete: every DELETE has a WHERE', preg_match_all('/DELETE FROM \w+ WHERE/', $ifn) === preg_match_all('/DELETE FROM/', $ifn));
+
+// Delete a recurring schedule (owner 2026-12-03): the schedule only, row locked, audited (database function: source checked).
+$rsrc = str_replace("\r\n", "\n", (string)file_get_contents(__DIR__ . '/../../app/recurring.php')); // CRLF on a Windows checkout
+$rfn = substr($rsrc, (int)strpos($rsrc, 'function recurring_delete(PDO'));
+$rfn = substr($rfn, 0, (int)strpos($rfn, "\n}\n") + 2);
+t_ok('recurring delete: exists', str_contains($rfn, 'function recurring_delete(PDO'));
+t_ok('recurring delete: row locked first', str_contains($rfn, 'recurring_find($pdo, $id, true)') && strpos($rfn, 'recurring_find($pdo, $id, true)') < strpos($rfn, 'DELETE FROM'));
+t_ok('recurring delete: only the schedule row', preg_match_all('/DELETE FROM/', $rfn) === 1 && str_contains($rfn, 'DELETE FROM cp_recurring WHERE id = ?')
+    && !str_contains($rfn, 'cp_documents'));
+t_ok('recurring delete: rowCount checked and audited', str_contains($rfn, 'rowCount() !== 1') && str_contains($rfn, "'recurring_deleted'"));
+
 t_done('billing_test');

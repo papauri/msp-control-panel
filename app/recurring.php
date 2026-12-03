@@ -249,6 +249,45 @@ function recurring_find(PDO $pdo, int $id, bool $forUpdate = false): ?array
     return $r ?: null;
 }
 
+// Deletes a schedule only (owner 2026-12-03): the invoices it already made stay as they are (nothing points back at the
+// schedule; a recurring email sent later just has no title). The row is locked first, so a run (recurring_run_one locks
+// the same row) either finishes before it or finds "That schedule no longer exists." Audited 'recurring_deleted' with
+// the full row. Returns '' or the reason.
+function recurring_delete(PDO $pdo, int $id, int $adminId): string
+{
+    $own = !$pdo->inTransaction();
+    if ($own) {
+        $pdo->beginTransaction();
+    }
+    try {
+        $r = recurring_find($pdo, $id, true);
+        $err = $r ? '' : 'That schedule no longer exists.';
+        if ($err === '') {
+            $del = $pdo->prepare('DELETE FROM cp_recurring WHERE id = ?');
+            $del->execute([$id]);
+            if ($del->rowCount() !== 1) {
+                $err = 'That schedule no longer exists.';
+            }
+        }
+        if ($err !== '') {
+            if ($own) {
+                $pdo->rollBack();
+            }
+            return $err;
+        }
+        audit_log($pdo, $adminId ?: null, 'recurring_deleted', $r['tenant_id'] !== null ? (int)$r['tenant_id'] : null, $r, null);
+        if ($own) {
+            $pdo->commit();
+        }
+        return '';
+    } catch (Throwable $e) {
+        if ($own && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
 // Pure. The lines stored in items_json (bad JSON = no lines).
 function recurring_items(array $r): array
 {

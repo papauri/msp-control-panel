@@ -1,7 +1,8 @@
 <?php
 // Problem reports (owner 2026-12-03, app/report_terms.php): what a business's staff sent with "Report a problem" in their
 // system (public/api/report.php). Open / Closed / All, one business, 10/25/50/All a page. Open one to read every detail,
-// close or reopen it with a note, or send its email to the support address again. Every change is in the audit log.
+// close or reopen it with a note, send its email to the support address again, or delete it (owner 2026-12-03; the audit
+// log keeps a copy). Every change is in the audit log.
 require_once __DIR__ . '/../app/bootstrap.php';
 web_boot();
 $pdo = db();
@@ -14,9 +15,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = isset($_POST['action']) && is_string($_POST['action']) ? $_POST['action'] : '';
     $id = isset($_POST['id']) && is_string($_POST['id']) && ctype_digit($_POST['id']) ? (int)$_POST['id'] : 0;
     $note = isset($_POST['note']) && is_string($_POST['note']) ? $_POST['note'] : '';
-    if (!$ready || $id <= 0 || !in_array($action, ['close', 'reopen', 'send_mail'], true)) {
+    if (!$ready || $id <= 0 || !in_array($action, ['close', 'reopen', 'send_mail', 'delete'], true)) {
         http_response_code(400);
         echo 'Invalid request.';
+        exit;
+    }
+    if ($action === 'delete') {
+        $err = rt_report_delete($pdo, $id, $me);
+        flash_set($err === '' ? 'ok' : 'error', $err === '' ? 'Report #' . $id . ' deleted.' : 'Not deleted: ' . $err);
+        header('Location: problems.php' . ($err === '' ? '' : '?id=' . $id));
         exit;
     }
     if ($action === 'send_mail') {
@@ -104,6 +111,12 @@ if (isset($_GET['id'])) {
             . '<input type="hidden" name="id" value="' . (int)$r['id'] . '"><input type="hidden" name="action" value="send_mail">'
             . '<h2>Email not sent</h2><p class="muted">' . e(rt_mail_words((string)$r['mail_status'])) . '. Send it to the support address on Settings > Supplier and version now.</p>'
             . '<button type="submit" class="secondary">' . view_icon('mail') . 'Send the email</button></form>';
+    }
+    if (rt_report_delete_error($r) === '') {
+        echo '<form method="post" action="problems.php" class="card" data-confirm="Delete report #' . (int)$r['id'] . '? It is removed for good (the audit log keeps a copy).">' . csrf_field()
+            . '<input type="hidden" name="id" value="' . (int)$r['id'] . '"><input type="hidden" name="action" value="delete">'
+            . '<h2>Delete this report</h2><p class="muted">For a test or a duplicate. It is removed for good; the audit log keeps a copy.</p>'
+            . '<button type="submit" class="danger">' . view_icon('trash') . 'Delete report</button></form>';
     }
     echo '<script src="assets/billing.js" defer></script>';
     view_foot();

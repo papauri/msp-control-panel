@@ -257,4 +257,23 @@ t_ok('lock: free again after unlock', $h3 !== null);
 billing_daily_unlock($h3);
 @unlink($lockFile);
 
+// ---------------------------------------------------------------- outbox delete (owner 2026-12-03)
+$odNow = strtotime('2026-12-03 12:00:00');
+$odSending = ['status' => 'failed', 'error' => OUTBOX_SENDING_NOTE, 'decided_at' => '2026-12-03 11:55:00'];
+t_ok('outbox delete: missing row refused', outbox_delete_error(null, $odNow) !== '');
+t_ok('outbox delete: row being sent refused', str_contains(outbox_delete_error($odSending, $odNow), 'being sent right now'));
+t_eq('outbox delete: interrupted send (over 10 minutes) may go', '', outbox_delete_error(['decided_at' => '2026-12-03 11:49:00'] + $odSending, $odNow));
+t_ok('outbox delete: 1 second inside the window still refused', outbox_delete_error(['decided_at' => '2026-12-03 11:50:01'] + $odSending, $odNow) !== '');
+foreach (['pending', 'sent', 'skipped'] as $st) {
+    t_eq("outbox delete: $st row may go", '', outbox_delete_error(['status' => $st, 'error' => null, 'decided_at' => '2026-12-03 11:59:00'], $odNow));
+}
+t_eq('outbox delete: failed row with another error may go', '', outbox_delete_error(['status' => 'failed', 'error' => 'SMTP down', 'decided_at' => '2026-12-03 11:59:00'], $odNow));
+$odSrc = str_replace("\r\n", "\n", (string)file_get_contents(__DIR__ . '/../../app/automation.php')); // CRLF on a Windows checkout
+$odFn = substr($odSrc, (int)strpos($odSrc, 'function outbox_delete(PDO'));
+$odFn = substr($odFn, 0, (int)strpos($odFn, "\n}\n") + 2);
+t_ok('outbox delete: row locked', str_contains($odFn, 'FROM cp_outbox WHERE id = ? FOR UPDATE'));
+t_ok('outbox delete: DELETE carries the not-sending guard', str_contains($odFn, "'DELETE FROM cp_outbox WHERE id = ? AND ' . outbox_not_sending_sql()")
+    && str_contains($odFn, 'outbox_not_sending_args()') && str_contains($odFn, 'rowCount() !== 1'));
+t_ok('outbox delete: audited with the row', str_contains($odFn, "'outbox_deleted', null, \$row, null"));
+
 t_done('automation');

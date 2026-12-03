@@ -36,6 +36,8 @@ staff changes.
 - **This file:** keep it current (rule one).
 
 ## Live now (pushed)
+Department leads (owner 2026-12-03): seven panel-*-lead agents, routing in .claude/DEPARTMENTS.md (72ef740).
+
 Everything up to commit `5022fe1` is live:
 - Billing: invoices, quotations, recurring, clients, reports, outbox, automations.
 - Free trials: start, lengthen, shorten, end, convert, restart.
@@ -45,6 +47,16 @@ Everything up to commit `5022fe1` is live:
 - Tidy form layout and tiled action boxes on the business page.
 - HMS staff and permissions from the panel, and modules enforced in the hotels (commit `df258c0` plus the follow-up).
 - The database has migrations up to **010** applied (009: the HMS staff tables; 010: the HMS staff-step error).
+
+## SHIPPED 2026-12-03 (reviewer-critical PASS): Delete on Outbox, problem reports, recurring schedules, draft invoices (FEATURE, owner 2026-12-03 "Also be able to delete things like outbox")
+- Outbox (Waiting cards + History rows, `outbox_delete`): whole row incl. dedupe_key, refused while sending. Problem
+  report page (`rt_report_delete`): refused while its email is sending (<10 min). Schedule page (`recurring_delete`):
+  schedule only. Draft invoice (`billing_invoice_delete`, document.php `delete_invoice`): rules in BILLING.md Money rules.
+  All: one transaction, row locked, conditional DELETE + rowCount, audited with the full row. Migration 018's "Nothing is
+  ever deleted" comment is now out of date (left as applied). Pure tests: billing 196, automation 108, report_terms 101.
+- Pushed; live after the owner's Update from Remote. Not tried in a browser before that (local .env = live DB).
+- LATER: billing_send could delete a draft between emailing it and setting sent_at (quote delete has the same gap).
+  LATER: the problem-report delete window counts from created_at, not from when the send started (support inbox only).
 
 ## SHIPPED 2026-12-03: handover items 2-4 together (Report a problem, Licence terms, What's new + banners)
 - Panel: app/report_terms.php, public/api/report.php (hotel -> panel, key+domain, 30/h IP, 20/h client, 16 KB), pages
