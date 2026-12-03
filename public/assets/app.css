@@ -620,3 +620,13 @@ table.bill-lines td.line-total { padding-top: .875rem; }
 /* Manrope spacing (owner's brand look 2026-12-03): overrides the tighter tracking set above for the old font. */
 body, button, a.button, summary.button, input, select, textarea, h1, h2, h3, .side-brand, form label, .bill-stats strong, .tabs a, .tabs [data-tab] { letter-spacing: 0; word-spacing: .06em; }
 body { font-weight: 450; }   /* Manrope's 400 reads thin on screen */
+
+/* Invoice and quotation editor, three steps (owner 2026-12-03: "creating invoices, quotations should be just easy"). */
+details.bill-printed { margin: var(--s-3) 0 0; }
+details.bill-printed > summary { font-size: var(--fs-s); }
+details.bill-printed > .bill-grid { margin-top: var(--s-3); }
+details.bill-printed > p.muted { margin: 0; font-size: var(--fs-s); }
+.bill-add #catalog-pick { width: 20rem; }   /* the add buttons stay on one row at laptop width */
+.bill-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--s-3) var(--s-6); margin-top: var(--s-4); }
+.bill-foot > .bill-adjust { flex: 0 1 26rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bill-foot > .bill-totals { flex: 0 1 400px; margin: 0 0 0 auto; }

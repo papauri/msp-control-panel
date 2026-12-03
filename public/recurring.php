@@ -242,6 +242,7 @@ if ($rid) {
 }
 
 $selC = $fv('client_id');
+$selHosted = false; // the chosen client has a hosted business: licence parts show (billing.js follows the client)
 echo '<form method="post" action="recurring.php' . ($rid ? '?id=' . $rid : '?new=1') . '" class="bill-editor js-once" id="doc-form" data-currency="' . e($cur) . '">'
     . csrf_field() . '<input type="hidden" name="action" value="save"><input type="hidden" name="id" value="' . $rid . '">'
     . ($rid ? '' : '<input type="hidden" name="once" value="' . e(billing_once_issue('rec_new')) . '">')
@@ -249,6 +250,9 @@ echo '<form method="post" action="recurring.php' . ($rid ? '?id=' . $rid : '?new
 foreach ($clients as $c) {
     $t = $c['tenant_id'] !== null ? ($tenantRows[(int)$c['tenant_id']] ?? null) : null;
     $sub = $t ? billing_subscription_lines($t, 1)[0] : null;
+    if ($t && (string)$c['id'] === $selC) {
+        $selHosted = true;
+    }
     echo '<option value="' . (int)$c['id'] . '"' . ((string)$c['id'] === $selC ? ' selected' : '') . ' data-currency="' . e($c['currency']) . '" data-hosted="' . ($t ? '1' : '0')
         . '" data-domain="' . e((string)($t['domain'] ?? '')) . '"'
         . ($sub ? ' data-sub-item="' . e($sub['item']) . '" data-sub-desc="' . e($sub['description']) . '" data-sub-price="' . e(number_format($sub['unit_price'], 2, '.', '')) . '"' : '')
@@ -261,7 +265,7 @@ echo '</select></label>'
     . '<label>End date<small class="hint hint-tag">Optional</small><input type="date" name="end_date" value="' . e($fv('end_date')) . '"></label>'
     . '<label>Currency<input type="text" name="currency" id="currency" required maxlength="3" value="' . e($cur) . '"></label>'
     . '<label>Invoice due after (days)<input type="number" name="due_days" min="0" max="365" value="' . e($fv('due_days')) . '"></label>'
-    . '<label>When paid in full, extend the licence by (months)<input type="number" name="extend_months" id="extend_months" min="0" max="60" value="' . e($fv('extend_months') === '' ? '0' : $fv('extend_months')) . '"><small class="muted">Hosted businesses only.</small></label>'
+    . '<label id="licence-wrap"' . ($selHosted || (int)$fv('extend_months') > 0 ? '' : ' hidden') . '>When paid in full, extend the licence by (months)<input type="number" name="extend_months" id="extend_months" min="0" max="60" value="' . e($fv('extend_months') === '' ? '0' : $fv('extend_months')) . '"><small class="muted">Hosted businesses only.</small></label>'
     . '<label>Then<select name="send_mode">';
 foreach ($modes as $k => $l) {
     echo '<option value="' . e($k) . '"' . ($fv('send_mode') === $k ? ' selected' : '') . '>' . e($l) . '</option>';
@@ -277,10 +281,10 @@ foreach ($lines as $l) {
 }
 echo '</tbody></table></div><p class="muted">A line that follows a price is billed at the price of the day each invoice is made (the price shown is today\'s). '
     . 'Set it to Fixed to keep the price typed here.</p><template id="line-template">' . $lineRow(['qty' => '1', 'item' => '', 'description' => '', 'unit_price' => '']) . '</template>'
-    . '<div class="bill-add"><button type="button" class="secondary" id="add-line">' . view_icon('plus') . 'Add line</button>';
+    . '<div class="bill-add"><div class="bill-add-group"><button type="button" class="secondary" id="add-line">' . view_icon('plus') . 'Add line</button></div>';
 if ($catalog) {
     $cats = billing_catalog_categories();
-    echo '<label class="inline-label">Saved item<select id="catalog-pick"><option value="">Choose…</option>';
+    echo '<div class="bill-add-group"><label class="inline-label">Saved item<select id="catalog-pick"><option value="">Choose…</option>';
     foreach (billing_catalog_grouped($catalog) as $cat => $group) {
         echo '<optgroup label="' . e($cats[$cat] ?? $cat) . '">';
         foreach ($group as $c) {
@@ -290,11 +294,11 @@ if ($catalog) {
         }
         echo '</optgroup>';
     }
-    echo '</select></label><button type="button" class="secondary" id="add-catalog">Add saved item</button>';
+    echo '</select></label><button type="button" class="secondary" id="add-catalog">' . view_icon('plus') . 'Add</button></div>';
 }
-echo '<label class="inline-label">Months<input type="number" id="sub-months" min="1" max="60" value="1"></label>'
-    . '<button type="button" class="secondary" id="add-sub">Add licence subscription</button>'
-    . '<span class="muted" id="sub-msg" hidden>Choose a hosted business as the client first.</span></div>'
+echo '<div class="bill-add-group" id="sub-wrap"' . ($selHosted ? '' : ' hidden') . '><label class="inline-label">Months<input type="number" id="sub-months" min="1" max="60" value="1"></label>'
+    . '<button type="button" class="secondary" id="add-sub">' . view_icon('plus') . 'Add licence subscription</button></div>'
+    . '<span class="muted add-msg" id="sub-msg" hidden>Choose a hosted business as the client first.</span></div>'
     . '<div class="bill-totals"><p class="grand"><span>Total before tax' . view_q('All line totals added up (quantity times unit price), at today\'s prices, before any tax. Updates as you type.') . '</span><strong id="t-sub">' . e(billing_money(0, $cur)) . '</strong></p>'
     . '<p class="muted"><span>Profit (yours)' . view_q('Lines with a cost price: their total minus their cost. Only you see it; it is never printed.') . '</span><strong id="t-profit">' . view_empty() . '</strong></p></div></section>'
     . '<section class="card" id="sec-notes"><h2><span class="sec-n" aria-hidden="true">3</span>Notes and status</h2><div class="bill-grid">'

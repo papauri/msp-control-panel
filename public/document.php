@@ -599,8 +599,25 @@ if ($mode === 'none') {
     if ($selC === '' && $client && !is_array($form)) {
         $selC = (string)$client['id']; // older document: its business's client
     }
-    echo '<section class="card" id="sec-client"><h2><span class="sec-n" aria-hidden="true">1</span>Client</h2><div class="bill-grid">'
-        . '<label>Client<select name="client_id" id="client-pick"' . $dis . '><option value="">Choose…</option>'
+    // Three steps (owner 2026-12-03: "creating invoices, quotations should be just easy"): who and when, the lines with
+    // their totals, then the rest. The printed customer details fill from the client (and the server fills an empty name
+    // from it), so they stay folded unless a save just failed, they were typed without a client, or they differ from the
+    // client's. A blank new invoice keeps them folded too: one click opens them for a one-off customer.
+    $selRow = null;
+    foreach ($clients as $c) {
+        if ((string)$c['id'] === $selC) {
+            $selRow = $c;
+            break;
+        }
+    }
+    $selHosted = $selRow !== null && $selRow['tenant_id'] !== null && isset($tenantRows[(int)$selRow['tenant_id']]);
+    $printed = [$fv('customer_name'), $fv('customer_contact'), $fv('customer_email'), $fv('customer_address')];
+    $printedOpen = is_array($form)
+        || ($selC === '' && implode('', $printed) !== '')
+        || ($selC !== '' && $selC !== 'new' && ($selRow === null
+            || $printed !== [(string)$selRow['name'], (string)$selRow['contact_name'], (string)$selRow['email'], (string)$selRow['address']]));
+    echo '<section class="card" id="sec-client"><h2><span class="sec-n" aria-hidden="true">1</span>Client and dates</h2><div class="bill-grid">'
+        . '<label class="span-2">Client<select name="client_id" id="client-pick"' . $dis . '><option value="">Choose…</option>'
         . '<option value="new"' . ($selC === 'new' ? ' selected' : '') . '>+ New client…</option>';
     foreach ($clients as $c) {
         $t = $c['tenant_id'] !== null ? ($tenantRows[(int)$c['tenant_id']] ?? null) : null;
@@ -613,7 +630,9 @@ if ($mode === 'none') {
             . '>' . e($c['name']) . ($c['kind'] === 'individual' ? ' (individual)' : '') . ($t ? ' · hosted' : '') . ((int)$c['is_active'] !== 1 ? ' (inactive)' : '') . '</option>';
     }
     $nc = static fn(string $k): string => is_array($form) && isset($form[$k]) && is_string($form[$k]) ? $form[$k] : '';
-    echo '</select></label></div>'
+    echo '</select></label>'
+        . '<label>Date<input type="date" name="issue_date" required value="' . e($fv('issue_date')) . '"' . $dis . '></label>'
+        . '<label>' . ($isInvoice ? 'Due date' : 'Valid until') . '<input type="date" name="due_date" value="' . e($fv('due_date')) . '"' . $dis . '></label></div>'
         . '<fieldset class="modules bill-newclient form-wide" id="new-client"' . ($selC === 'new' ? '' : ' hidden') . '><legend>New client</legend><div class="bill-grid">'
         . '<label>Kind<select name="nc_kind">';
     foreach (client_kinds() as $k => $l) {
@@ -627,29 +646,29 @@ if ($mode === 'none') {
         . '<label>Phone<input type="text" name="nc_phone" maxlength="60" value="' . e($nc('nc_phone')) . '"></label>'
         . '<label class="span-2">Address<textarea name="nc_address" rows="3" maxlength="1000">' . e($nc('nc_address')) . '</textarea></label></div>'
         . '<p class="muted">Saved as a client when this ' . e(strtolower($label)) . ' is saved. More details can be added on the client page.</p></fieldset>'
-        . '<h3 class="form-sec">Printed customer details</h3><div class="bill-grid">'
+        . '<details class="bill-printed" id="printed"' . ($printedOpen ? ' open' : '') . '><summary>Printed name, email and address</summary><div class="bill-grid">'
         . '<label>Customer name<small class="hint hint-tag">Printed</small><input type="text" name="customer_name" id="customer_name" maxlength="190" value="' . e($fv('customer_name')) . '"' . $dis . '></label>'
         . '<label>Contact person<input type="text" name="customer_contact" id="customer_contact" maxlength="120" value="' . e($fv('customer_contact')) . '"' . $dis . '></label>'
         . '<label>Customer email<small class="hint hint-tag">Printed</small><input type="email" name="customer_email" id="customer_email" maxlength="190" value="' . e($fv('customer_email')) . '"' . $dis . '></label>'
         . '<label>Address<small class="hint hint-tag">Printed</small><textarea name="customer_address" id="customer_address" rows="3" maxlength="1000"' . $dis . '>' . e($fv('customer_address')) . '</textarea></label>'
-        . '</div><p class="muted">Filled from the client; change them only for what is printed on this ' . e(strtolower($label)) . '.</p></section>';
+        . '</div><p class="muted">Filled from the client; change them only for what is printed on this ' . e(strtolower($label)) . '.</p></details></section>';
 
-    echo '<section class="card" id="sec-details"><h2><span class="sec-n" aria-hidden="true">2</span>Details</h2><div class="bill-grid">'
-        . '<label>Date<input type="date" name="issue_date" required value="' . e($fv('issue_date')) . '"' . $dis . '></label>'
-        . '<label>' . ($isInvoice ? 'Due date' : 'Valid until') . '<input type="date" name="due_date" value="' . e($fv('due_date')) . '"' . $dis . '></label>'
+    // Section 3, built first so the lines can sit between: everything else, with the licence only for a hosted business.
+    $extVal = $fv('extend_months') === '' ? '0' : $fv('extend_months');
+    $licenceShown = $selHosted || $lifeHosted || (int)$extVal > 0; // never hide a value the server may refuse
+    $restHtml = '<section class="card" id="sec-details"><h2><span class="sec-n" aria-hidden="true">3</span>Notes and other details</h2><div class="bill-grid">'
         . '<label>Currency<input type="text" name="currency" id="currency" required maxlength="3" value="' . e($fv('currency')) . '"' . $dis . '></label>'
         . '<label>Salesperson<input type="text" name="salesperson" maxlength="120" value="' . e($fv('salesperson')) . '"' . $dis . '></label>'
-        . '<label>' . e(billing_setting('tax_label')) . ' rate (%)<input type="text" name="tax_rate" id="tax_rate" inputmode="decimal" value="' . e($num($fv('tax_rate'))) . '"' . $dis . '></label>'
-        . '<label>Discount (amount)<input type="text" name="discount" id="discount" inputmode="decimal" value="' . e($fv('discount') === '' ? '0' : $num($fv('discount'))) . '"' . $dis . '></label>'
-        . '</div><h3 class="form-sec">Licence</h3><div class="bill-grid">'
-        . '<label>When paid in full, extend the licence by (months)<input type="number" name="extend_months" id="extend_months" min="0" max="60" value="' . e($fv('extend_months') === '' ? '0' : $fv('extend_months')) . '"' . $dis . '>'
+        . '<label class="span-all">Notes<small class="hint hint-tag">Printed</small><textarea name="notes" rows="3" maxlength="2000"' . $dis . '>' . e($fv('notes')) . '</textarea></label>'
+        . '</div><div id="licence-wrap"' . ($licenceShown ? '' : ' hidden') . '><h3 class="form-sec">Licence</h3><div class="bill-grid">'
+        . '<label>When paid in full, extend the licence by (months)<input type="number" name="extend_months" id="extend_months" min="0" max="60" value="' . e($extVal) . '"' . $dis . '>'
         . '<small class="muted">' . ($isInvoice ? 'Hosted businesses only. 0 = this invoice does not change the licence.' : 'Carried to the invoice when this quotation is converted.') . '</small></label>'
         . '<div id="lifetime-wrap" class="span-2"' . ($lifeHosted ? '' : ' hidden') . '><label class="check"><input type="checkbox" name="lifetime" id="lifetime" value="1"' . ($lifeOn ? ' checked' : '') . $dis . '> '
         . 'Lifetime licence when paid in full<small class="muted">Software only: paid until never runs out. Hosted businesses only; not together with months above.'
         . ($isInvoice ? '' : ' Carried to the invoice when this quotation is converted.') . '</small></label></div>'
-        . '</div></section>';
+        . '</div></div></section>';
 
-    echo '<section class="card" id="sec-lines"><h2><span class="sec-n" aria-hidden="true">3</span>Lines</h2><div class="scroll"><table class="bill-lines"><thead><tr>'
+    echo '<section class="card" id="sec-lines"><h2><span class="sec-n" aria-hidden="true">2</span>Lines</h2><div class="scroll"><table class="bill-lines"><thead><tr>'
         . view_th('Qty', 'Quantity, for example months, sites or units.') . view_th('Item', 'Short name printed in the Item column.')
         . view_th('Description', 'Details printed beside the item.') . view_th('Unit price', 'Price of one, before tax.')
         . view_th('Cost', 'What one costs you; gives the profit. Never printed.', 'Yours, never printed')
@@ -675,22 +694,24 @@ if ($mode === 'none') {
             }
             echo '</optgroup>';
         }
-        echo '</select></label><button type="button" class="secondary" id="add-catalog">' . view_icon('plus') . 'Add saved item</button></div>';
+        echo '</select></label><button type="button" class="secondary" id="add-catalog">' . view_icon('plus') . 'Add</button></div>';
     }
-    echo '<div class="bill-add-group"><label class="inline-label">Months<input type="number" id="sub-months" min="1" max="60" value="1"></label>'
+    echo '<div class="bill-add-group" id="sub-wrap"' . ($selHosted ? '' : ' hidden') . '><label class="inline-label">Months<input type="number" id="sub-months" min="1" max="60" value="1"></label>'
         . '<button type="button" class="secondary" id="add-sub" title="Adds the chosen hosted business\'s licence at its monthly fee">' . view_icon('plus') . 'Add licence subscription</button></div>'
-        . '<span class="muted add-msg" id="sub-msg" hidden>Choose a hosted business as the client first.</span></div></section>';
+        . '<span class="muted add-msg" id="sub-msg" hidden>Choose a hosted business as the client first.</span></div>';
 
-    echo '<section class="card" id="sec-totals"><h2><span class="sec-n" aria-hidden="true">4</span>Totals</h2>'
+    // Tax and discount sit beside the totals they change.
+    echo '<div class="bill-foot"><div class="bill-grid bill-adjust">'
+        . '<label>' . e(billing_setting('tax_label')) . ' rate (%)<input type="text" name="tax_rate" id="tax_rate" inputmode="decimal" value="' . e($num($fv('tax_rate'))) . '"' . $dis . '></label>'
+        . '<label>Discount (amount)<input type="text" name="discount" id="discount" inputmode="decimal" value="' . e($fv('discount') === '' ? '0' : $num($fv('discount'))) . '"' . $dis . '></label></div>'
         . '<div class="bill-totals" id="totals" data-tax-label="' . e(billing_setting('tax_label')) . '">'
         . '<p><span>Subtotal' . view_q('All line totals added up (quantity times unit price), before discount and tax. Updates as you type; the server works it out again when you save.') . '</span><strong id="t-sub">' . e(billing_money((float)$doc['subtotal'], $cur)) . '</strong></p>'
-        . '<p><span>Discount' . view_q('The discount amount typed in Details, taken off the subtotal.') . '</span><strong id="t-disc">' . e(billing_money((float)$doc['discount'], $cur)) . '</strong></p>'
-        . '<p><span>' . e(billing_setting('tax_label')) . view_q('The tax rate typed in Details, applied to the subtotal after the discount.') . '</span><strong id="t-tax">' . e(billing_money((float)$doc['tax'], $cur)) . '</strong></p>'
+        . '<p><span>Discount' . view_q('The discount amount typed beside these totals, taken off the subtotal.') . '</span><strong id="t-disc">' . e(billing_money((float)$doc['discount'], $cur)) . '</strong></p>'
+        . '<p><span>' . e(billing_setting('tax_label')) . view_q('The tax rate typed beside these totals, applied to the subtotal after the discount.') . '</span><strong id="t-tax">' . e(billing_money((float)$doc['tax'], $cur)) . '</strong></p>'
         . '<p class="grand"><span>Total' . view_q('Subtotal minus discount plus tax: the amount the client is asked to pay.') . '</span><strong id="t-total">' . e(billing_money((float)$doc['total'], $cur)) . '</strong></p>'
-        . '<p class="muted"><span>Profit (yours)' . view_q('Lines with a cost price: their total minus their cost, after the discount. Only you see it; it is never printed.') . '</span><strong id="t-profit">' . view_empty() . '</strong></p></div></section>';
+        . '<p class="muted"><span>Profit (yours)' . view_q('Lines with a cost price: their total minus their cost, after the discount. Only you see it; it is never printed.') . '</span><strong id="t-profit">' . view_empty() . '</strong></p></div></div></section>';
 
-    echo '<section class="card" id="sec-notes"><h2><span class="sec-n" aria-hidden="true">5</span>Notes</h2><div class="bill-grid">'
-        . '<label class="span-all">Notes<small class="hint hint-tag">Printed</small><textarea name="notes" rows="3" maxlength="2000"' . $dis . '>' . e($fv('notes')) . '</textarea></label></div></section>'
+    echo $restHtml
         . '<div class="actionbar"><button type="submit">' . view_icon($isNew ? 'plus' : 'save') . ($isNew ? 'Create ' . e(strtolower($label)) : 'Save') . '</button>'
         . '<a class="button ghost" href="' . ($isNew ? 'invoices.php' . ($isInvoice ? '' : '?tab=quotes') : 'document.php?id=' . (int)$doc['id']) . '">Cancel</a></div></form>';
 }

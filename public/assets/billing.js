@@ -28,6 +28,11 @@
   var body = document.getElementById('lines');
   var tpl = document.getElementById('line-template');
   if (!form || !body || !tpl) { return; }
+  // A field the browser refuses (for example a mistyped email) inside folded details: open them so it can be seen.
+  form.addEventListener('invalid', function (ev) {
+    var d = ev.target && ev.target.closest ? ev.target.closest('details') : null;
+    if (d) { d.open = true; }
+  }, true);
 
   function num(v) {
     v = String(v || '').replace(/,/g, '').trim();
@@ -210,6 +215,21 @@
     extBox.addEventListener('input', function () { if ((parseInt(extBox.value, 10) || 0) > 0) { setLifetime(false); } });
   }
   lifetimeFollowClient();
+  // Licence parts show only for a hosted business: "Add licence subscription" and the Licence block. The block stays
+  // shown while it holds a value (months or lifetime), so nothing the server would refuse is ever out of sight.
+  var subWrap = document.getElementById('sub-wrap');
+  var licWrap = document.getElementById('licence-wrap');
+  function licenceFollowClient() {
+    if (!clientSel) { return; }
+    var o = clientSel.options[clientSel.selectedIndex];
+    var hosted = !!(o && o.value && o.getAttribute('data-hosted') === '1');
+    if (subWrap) { subWrap.hidden = !hosted; }
+    if (licWrap) {
+      var held = (extBox && (parseInt(extBox.value, 10) || 0) > 0) || (lifeBox && lifeBox.checked);
+      licWrap.hidden = !hosted && !held;
+    }
+  }
+  licenceFollowClient();
   var addCat = document.getElementById('add-catalog');
   if (pick && addCat) {
     addCat.addEventListener('click', function () {
@@ -290,7 +310,20 @@
       }
       lastOpt = opt;
       if (subMsg) { subMsg.hidden = true; }
+      // The printed details fold away only when they match the chosen client (or are empty for a new client); any
+      // value that differs, kept from before, opens them so it is seen. Back to "Choose…": open when anything is filled.
+      var printed = document.getElementById('printed');
+      if (printed) {
+        var same = true; // a new client: the fields are empty (they fill from it on save)
+        for (var pid in map) {
+          if (pid === 'currency' || !Object.prototype.hasOwnProperty.call(map, pid)) { continue; }
+          var pe = document.getElementById(pid);
+          if (pe && pe.value !== (opt && opt.value && !isNew ? (opt.getAttribute(map[pid]) || '') : '')) { same = false; }
+        }
+        printed.open = !same;
+      }
       lifetimeFollowClient();
+      licenceFollowClient();
       recalc();
     });
   }

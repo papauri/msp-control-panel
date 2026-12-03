@@ -81,6 +81,11 @@ Everything up to commit `5022fe1` is live:
 - Owner 2026-12-03 "better font and color palette": three looks previewed on the live pages (panel-shot --css-append);
   owner chose C: Manrope (self-hosted .ttf + OFL), warm grey neutrals, ProManaged navy sidebar + navy-blue accent, red
   logo mark (as on the invoices). Inter removed. Needs the owner's Update from Remote of the panel to go live.
+- Owner 2026-12-03 "creating invoices, quotations, billing UI should also be just easy" (PATCH, layout only, no save
+  logic): the invoice/quotation editor went from 5 cards to 3 (Client and dates, with the printed details folded away /
+  Lines, with VAT + discount beside the totals / Notes and other details). The licence parts show only for a hosted client
+  or while they hold a value; the recurring editor uses the same add row. The markup can only be screenshotted after
+  Update from Remote (checked before that with a DOM-patch preview of the live page; see scratch, not in git).
 
 ### Was in progress (kept for the record)
 - Owner 2026-12-03: "Do all these 3 in 1 session" (overrides one-feature-per-session). Owner answers: apply migration 018

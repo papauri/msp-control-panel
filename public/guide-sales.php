@@ -49,7 +49,7 @@ view_head('Sales and billing guide');
 <h2 id="quotes">4. Quotations</h2>
 <ol>
     <li><strong>Billing</strong> &rarr; <strong>New quotation</strong> (or <strong>New quote</strong> on a client).</li>
-    <li>Pick the client. Add lines: <strong>Add saved item</strong>, <strong>Add licence subscription</strong> (a hosted business's plan and every module it has), or <strong>Add line</strong> for anything else. Discount and tax are optional. <em>Valid until</em> defaults to Settings &rsaquo; quotation valid days.</li>
+    <li>Pick the client. Add lines: pick a <strong>Saved item</strong> and press <strong>Add</strong>, <strong>Add licence subscription</strong> (shown for a hosted business: its plan and every module it has), or <strong>Add line</strong> for anything else. Tax and discount (optional) sit beside the totals. <em>Valid until</em> defaults to Settings &rsaquo; quotation valid days.</li>
     <li><strong>Send quotation</strong>: the email goes with the PDF attached; add a personal note if you like.</li>
     <li>When they say yes: <strong>Mark accepted</strong> (they get a confirmation, see section 10) and <strong>Convert to invoice</strong>. <strong>Mark declined</strong> when they say no.</li>
 </ol>
