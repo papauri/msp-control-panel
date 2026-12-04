@@ -295,7 +295,8 @@ t_ok('normal quote email: no lifetime sentence', strpos(email_render('quote', ['
 $cardC = em_company($company);
 $card = em_summary([['Invoice No.', '170134'], ['Balance Due', 'MWK602,000.00', true], ['Total', 'MWK602,000.00']], $cardC);
 t_ok('card: key figure first', strpos($card, 'Balance Due') < strpos($card, 'Invoice No.') && substr_count($card, 'Balance Due') === 1);
-t_ok('card: no bold row = plain rows', strpos(em_summary([['Sent', 'x']], $cardC), 'font-size:26px') === false);
+t_ok('card: key figure is large', strpos($card, 'font-size:28px') !== false);
+t_ok('card: no bold row = plain rows', strpos(em_summary([['Sent', 'x']], $cardC), 'font-size:28px') === false);
 t_ok('card: https value linked when the row asks', strpos(em_summary([['Staff area', 'https://demo.example/admin/login.php', true, true]], $cardC), '<a href="https://demo.example/admin/login.php"') !== false);
 t_ok('card: javascript value not linked', strpos(em_summary([['X', 'javascript:alert(1)', false, true]], $cardC), '<a ') === false);
 t_ok('card: quote in url escaped', strpos(em_value('https://x.test/"><script>', $cardC, true), '<script>') === false);
@@ -307,4 +308,67 @@ t_ok('go-live email: the staff area address is still a link', strpos($gl['html']
 t_ok('layout: Outlook width table', strpos($inv['html'], '<!--[if mso]><table role="presentation" width="640"') !== false);
 t_ok('layout: invoice keeps balance due figure', strpos($inv['html'], 'MWK602,000.00') !== false && strpos($inv['text'], 'Balance Due:') !== false);
 t_ok('layout: no gradient or emoji', stripos($inv['html'], 'gradient') === false && !preg_match('/[\x{1F300}-\x{1FAFF}]/u', $inv['html']));
+
+// Owner 2026-12-04: quotation emails never state the amount (the PDF carries it); invoices still do.
+foreach (['quote' => $cases['quote'], 'quote_accepted' => $cases['quote_accepted']] as $k => $data) {
+    $q = email_render($k, $data, $company);
+    t_ok("$k: no amount in html or text", strpos($q['html'] . $q['text'] . $q['subject'], 'MWK') === false);
+    t_ok("$k: no Total row", strpos($q['html'], 'Total') === false && strpos($q['text'], 'Total') === false);
+    t_ok("$k: keeps the number and date", strpos($q['html'], 'Q-1001') !== false && strpos($q['html'], '17/01/2026') !== false);
+}
+$q = email_render('quote', $cases['quote'], $company);
+t_ok('quote: keeps valid until', strpos($q['html'], 'Valid Until') !== false && strpos($q['text'], 'valid until 24/01/2026') !== false);
+t_ok('quote accepted: keeps status', strpos($qa['html'], 'Accepted') !== false);
+t_ok('invoice: still states the total and balance', strpos($inv['html'], 'Total') !== false && strpos($inv['text'], 'MWK602,000.00') !== false);
+
+// Owner 2026-12-04: modern layout, one left edge, signature set apart.
+t_ok('layout: modern font stack', strpos($inv['html'], "-apple-system,BlinkMacSystemFont,'Segoe UI'") !== false && strpos($inv['html'], 'Helvetica,Arial') === false);
+t_ok('layout: Outlook gets Segoe UI', strpos($inv['html'], "<!--[if mso]>") !== false && strpos($inv['html'], "font-family:'Segoe UI',Arial,sans-serif !important") !== false);
+t_ok('layout: title not upper-cased', strpos($inv['html'], 'text-transform:uppercase') === false);
+t_ok('layout: summary card is one cell (key and rows share the inset)', substr_count($card, 'padding:20px 23px 8px 23px') === 1 && strpos($card, '22px') === false);
+$noteHtml = em_note('Hi', $cardC);
+t_ok('layout: note text 24px in (4px bar + 20px)', strpos($noteHtml, 'border-left:4px solid') !== false && strpos($noteHtml, 'padding:16px 20px') !== false);
+t_ok('layout: payment box text 24px in (1px border + 23px)', strpos(em_payment_details($cardC), 'padding:16px 23px') !== false);
+t_ok('layout: no shadows', stripos($inv['html'], 'box-shadow') === false);
+$sigC = $company;
+$sigC['email_signature'] = "Accounts Department\nProManaged IT\nbilling@promanaged-it.com";
+$sigMail = email_render('invoice', ['doc' => $doc], $sigC);
+t_ok('signature: name bold, then the other lines', strpos($sigMail['html'], '>Accounts Department</strong><br>ProManaged IT<br>billing@promanaged-it.com</p>') !== false);
+t_ok('signature: plain text keeps every line', strpos($sigMail['text'], "Kind regards,\nAccounts Department\nProManaged IT\nbilling@promanaged-it.com") !== false);
+t_eq('signature default', "Accounts Department\nProManaged IT\nbilling@promanaged-it.com", email_company_defaults()['email_signature']);
+
+// Owner 2026-12-04: bills come From (and Reply-To) billing@; everything else keeps MAIL_FROM_EMAIL; the envelope stays the login.
+t_eq('from: message address wins', 'billing@promanaged-it.com', mail_from_for(['from_email' => ' billing@promanaged-it.com '], $cfg));
+t_eq('from: none = config', 'info@promanaged-it.com', mail_from_for([], $cfg));
+t_eq('from: invalid = config', 'info@promanaged-it.com', mail_from_for(['from_email' => 'not an address'], $cfg));
+t_eq('from: header injection = config', 'info@promanaged-it.com', mail_from_for(['from_email' => "billing@promanaged-it.com\r\nBcc: x@y.com"], $cfg));
+t_eq('from: a list = config', 'info@promanaged-it.com', mail_from_for(['from_email' => 'a@x.com, b@x.com'], $cfg));
+$bm = mail_prepare($m + ['from_email' => 'billing@promanaged-it.com', 'reply_to' => 'billing@promanaged-it.com'], $cfg, $rr);
+t_eq('from: header is billing@', 'billing@promanaged-it.com', $bm->From);
+t_eq('from: envelope sender stays the SMTP login', 'u@example.com', $bm->Sender);
+t_eq('from: reply-to billing@', ['billing@promanaged-it.com'], array_column($bm->getReplyToAddresses(), 0));
+$im = mail_prepare($m, $cfg, $rr);
+t_eq('from: without override From is MAIL_FROM_EMAIL', 'info@promanaged-it.com', $im->From);
+t_eq('from: without override Reply-To is MAIL_FROM_EMAIL', ['info@promanaged-it.com'], array_column($im->getReplyToAddresses(), 0));
+$bad = mail_prepare($m + ['from_email' => "x@y.com\nBcc: z@w.com"], $cfg, $rr);
+t_eq('from: injected override falls back', 'info@promanaged-it.com', $bad->From);
+t_ok('sender error names the From used', strpos(mail_plain_error('SMTP Error: The following From address failed: sender rejected', $cfg, 'billing@promanaged-it.com'), '(billing@promanaged-it.com)') !== false);
+t_ok('sender error without a From names the config', strpos(mail_plain_error('sender rejected', $cfg), '(info@promanaged-it.com)') !== false);
+foreach (['invoice', 'quote', 'reminder', 'recurring_invoice', 'quote_accepted', 'thank_you_business', 'receipt', 'thank_you_payment', 'statement', 'payment_request'] as $k) {
+    t_eq("billing from: $k comes from billing@", 'billing@promanaged-it.com', billing_mail_from_for($k, 'billing@promanaged-it.com'));
+}
+foreach (['welcome', 'trial_started', 'trial_ending', 'trial_ended', 'trial_converted', 'go_live', 'test'] as $k) {
+    t_eq("billing from: $k keeps MAIL_FROM_EMAIL", '', billing_mail_from_for($k, 'billing@promanaged-it.com'));
+}
+t_eq('billing from: empty setting = MAIL_FROM_EMAIL', '', billing_mail_from_for('invoice', ''));
+t_eq('billing from: invalid setting = MAIL_FROM_EMAIL', '', billing_mail_from_for('invoice', 'billing@'));
+t_eq('billing from: two addresses = MAIL_FROM_EMAIL', '', billing_mail_from_for('invoice', 'a@x.com, b@x.com'));
+t_ok('billing from: every bill kind is a send kind', !array_diff(billing_mail_from_kinds(), billing_mail_kinds()));
+$bsrc = (string)file_get_contents(__DIR__ . '/../../app/billing_mail.php');
+$nowFn = substr($bsrc, (int)strpos($bsrc, 'function billing_send_now(PDO'));
+$nowFn = substr($nowFn, 0, (int)strpos($nowFn, "\nfunction ", 10));
+t_ok('billing_send_now: passes from_email and reply_to to the sender', str_contains($nowFn, "billing_mail_from_for(\$kind, function_exists('billing_setting') ? billing_setting('billing_from_email') : '')")
+    && str_contains($nowFn, "\$msg['from_email'] = \$from;") && str_contains($nowFn, "\$msg['reply_to'] = \$from;") && str_contains($nowFn, '$res = $send($msg);'));
+$testFn = substr($bsrc, (int)strpos($bsrc, 'function billing_send_test(PDO'));
+t_ok('settings test email: no from override', !str_contains($testFn, 'from_email'));
 t_done('email');

@@ -18,6 +18,8 @@
 // then the document's customer_email. Every attempt is logged in cp_email_log (status sent | failed | test, with client_id)
 // and audited (no secrets). While MAIL_TEST_TO is set every email goes only there (app/mailer.php), logged as test; the
 // document is still marked sent / reminded so the whole flow can be tested before go-live.
+// From (owner 2026-12-04): bills (billing_mail_from_kinds) come From and Reply-To Settings "Billing emails come from"
+// (billing@); welcome, trial and go-live emails keep MAIL_FROM_EMAIL. The SMTP login stays the envelope sender.
 // billing_mail_build() prepares an email without sending it (the Outbox preview uses it without building PDFs).
 
 require_once __DIR__ . '/mailer.php';
@@ -115,6 +117,27 @@ function billing_mail_sender(?callable $set = null, bool $reset = false): callab
         $fn = $set;
     }
     return $fn ?? 'mail_send';
+}
+
+/** The kinds that are bills (owner 2026-12-04): these come From (and Reply-To) Settings "Billing emails come from". */
+function billing_mail_from_kinds(): array
+{
+    return ['invoice', 'quote', 'reminder', 'recurring_invoice', 'quote_accepted', 'thank_you_business', 'receipt', 'thank_you_payment',
+        'statement', 'payment_request'];
+}
+
+/**
+ * Pure. The From for one email kind: $setting (Settings "billing_from_email") when the kind is a bill and $setting is
+ * exactly one valid address; '' otherwise, so mail_send() keeps MAIL_FROM_EMAIL (welcome, trials, go-live, the test email).
+ */
+function billing_mail_from_for(string $kind, string $setting): string
+{
+    if (!in_array($kind, billing_mail_from_kinds(), true)) {
+        return '';
+    }
+    $setting = trim($setting);
+    $l = mail_split($setting);
+    return count($l) === 1 && strcasecmp($l[0], $setting) === 0 ? $l[0] : '';
 }
 
 function billing_mail_log(PDO $pdo, ?int $tenantId, ?int $clientId, ?int $docId, string $kind, array $to, string $subject, string $status, string $error, array $attachments, int $adminId): int
@@ -660,8 +683,15 @@ function billing_send_now(PDO $pdo, string $kind, int $id, array $opts, int $adm
     }
 
     $send = billing_mail_sender();
+    $msg = ['to' => $to, 'cc' => $cc, 'subject' => $b['subject'], 'html' => $b['html'], 'text' => $b['text'], 'attachments' => $b['attach']];
+    // Bills come from Settings "Billing emails come from" and replies go back there (owner 2026-12-04); the rest keep MAIL_FROM_EMAIL.
+    $from = billing_mail_from_for($kind, function_exists('billing_setting') ? billing_setting('billing_from_email') : '');
+    if ($from !== '') {
+        $msg['from_email'] = $from;
+        $msg['reply_to'] = $from;
+    }
     try {
-        $res = $send(['to' => $to, 'cc' => $cc, 'subject' => $b['subject'], 'html' => $b['html'], 'text' => $b['text'], 'attachments' => $b['attach']]);
+        $res = $send($msg);
     } catch (Throwable $e) {
         error_log('billing_send ' . $kind . ' #' . $id . ': ' . get_class($e));
         $res = ['ok' => false, 'error' => 'The email could not be sent.', 'to' => []];

@@ -124,7 +124,7 @@ echo '<div data-tabs><div class="tabs" role="tablist" aria-label="Settings">'
     . '<button type="button" role="tab" data-tab="vendor">Supplier and version</button></div>';
 echo '<section class="tab-panel" data-tab-panel="billing"' . ($errors && ($action ?? '') === 'save_settings' ? ' data-tab-open' : '') . '>';
 echo '<nav class="jump" aria-label="On this page"><a href="#company">Company</a><a href="#terms">Terms</a><a href="#numbering">Numbering and tax</a>'
-    . '<a href="#reminders">Reminders</a><a href="#trials">Trials and plans</a><a href="#always-cc">Email copies</a><a href="#signature">Signature</a></nav>';
+    . '<a href="#reminders">Reminders</a><a href="#trials">Trials and plans</a><a href="#always-cc">Email sender and copies</a><a href="#signature">Signature</a></nav>';
 
 echo '<form method="post" action="settings.php">' . csrf_field() . '<input type="hidden" name="action" value="save_settings">'
     . '<section class="card" id="company"><h2>Company</h2><div class="bill-grid">'
@@ -169,7 +169,10 @@ echo '<form method="post" action="settings.php">' . csrf_field() . '<input type=
     . '</div><p class="muted">A trial sets paid until to its last day; after it the business gets the grace and view-only days above, then the staff area pauses '
     . '(data is never deleted). Reminder days: for example <code>7,3,1</code> emails 7, 3 and 1 days before the end. Converting a trial restores the normal days. '
     . 'The annual discount is shown as a discount line when a monthly plan is billed once a year. Which trial emails go out is set on <a href="automations.php">Automations</a>.</p></section>'
-    . '<section class="card" id="always-cc"><h2>Email copies</h2><div class="bill-grid">'
+    . '<section class="card" id="always-cc"><h2>Email sender and copies</h2><div class="bill-grid">'
+    . '<label class="span-all">Billing emails come from' . view_q('The From and Reply-To address of quotations, invoices, reminders, receipts, '
+        . 'thank-you, statement and payment request emails. Welcome, trial and go-live emails keep the main sender from .env. Empty = the main sender.')
+    . '<input type="email" name="billing_from_email" maxlength="190" value="' . e($v('billing_from_email')) . '"></label>'
     . $text('always_cc', 'Always copy to (CC)', 1000, 'text', 'span-all')
     . '</div><p class="muted">These addresses get a copy of every email sent to a client: quotations, invoices, reminders, receipts, statements and the automatic emails. '
     . 'Separate several with commas (at most 10). On each Send form they are already filled in under "Copy to", so you can remove them for that one email. '
@@ -260,7 +263,9 @@ if (billing_has_mail() && function_exists('mail_status')) {
                 . ' <span class="muted">(settings from ' . e((string)($ms['source'] ?? '')) . ')</span>'
             : '<span class="pill pill-suspended">Not set up</span> No mail server is configured.') . '</p>';
     if ((string)($ms['from_email'] ?? '') !== '') {
-        echo '<p class="muted">From: ' . e(trim((string)($ms['from_name'] ?? '') . ' <' . (string)$ms['from_email'] . '>')) . '</p>';
+        $billFrom = function_exists('billing_mail_from_for') ? billing_mail_from_for('invoice', (string)($set['billing_from_email'] ?? '')) : '';
+        echo '<p class="muted">From: ' . e(trim((string)($ms['from_name'] ?? '') . ' <' . (string)$ms['from_email'] . '>'))
+            . ($billFrom !== '' ? '; billing emails from ' . e($billFrom) . ' (Billing settings, "Billing emails come from")' : '') . '</p>';
     }
     $testTo = $ms['test_to'] ?? '';
     $testTo = is_array($testTo) ? implode(', ', $testTo) : (string)$testTo;

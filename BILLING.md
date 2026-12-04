@@ -95,7 +95,8 @@ Account Numbers: 9100006400512
 ----------------------------------
 Please contact us for more information about payment options.
 ```
-email_signature "John Paul\nProManaged IT\ninfo@promanaged-it.com" · reminder_days "3,0,7,14" (days BEFORE due (3), ON due (0),
+email_signature "Accounts Department\nProManaged IT\nbilling@promanaged-it.com" · billing_from_email "billing@promanaged-it.com"
+(From + Reply-To of billing emails; empty = MAIL_FROM_EMAIL) · reminder_days "3,0,7,14" (days BEFORE due (3), ON due (0),
 AFTER due (7,14); negative not used) · auto_reminders "1" · brand_color "#D40000" (the template red) · brand_navy "#1B3A5C" (logo navy).
 
 ## Shared functions — app/billing.php (owner: agent DATA)
@@ -133,8 +134,11 @@ pdf_filename(string $title, string $number): string  // "ProManaged IT Invoice 1
 SMTP from .env `SMTP_HOST/PORT/USER/PASS/SECURE` only (the borrowing of the Liwonde database's `email_settings` ended
 2026-12-01, when the panel moved to its own database). From = `MAIL_FROM_EMAIL` / `MAIL_FROM_NAME`. **`MAIL_TEST_TO` set → every email goes ONLY there** (subject prefixed
 "[TEST to original@address]"), logged as status `test`. Never print or log the SMTP password.
+Owner 2026-12-04: bills (invoice, quote, reminder, recurring_invoice, quote_accepted, thank_you_business, receipt, thank_you_payment,
+statement, payment_request) come From and Reply-To Settings `billing_from_email` (billing@); welcome, trial, go-live and the test
+email keep `MAIL_FROM_EMAIL`; the envelope sender stays the SMTP user. Quotation emails never state the amount (the PDF does).
 ```
-mail_send(array $m): array   // $m: to (array of emails), cc (array), subject, html, text, attachments [['name','bytes','mime']], reply_to
+mail_send(array $m): array   // $m: to (array of emails), cc (array), subject, html, text, attachments [['name','bytes','mime']], reply_to, from_email (one valid address, else MAIL_FROM_EMAIL)
                              // returns ['ok'=>bool,'error'=>string,'to'=>actual recipients]
 email_render(string $kind, array $data, array $company): array   // ['subject','html','text']
      kinds: invoice, quote, reminder (before/on/after due wording from $data['days']), payment_request (owing summary),

@@ -48,6 +48,18 @@ Everything up to commit `5022fe1` is live:
 - HMS staff and permissions from the panel, and modules enforced in the hotels (commit `df258c0` plus the follow-up).
 - The database has migrations up to **010** applied (009: the HMS staff tables; 010: the HMS staff-step error).
 
+## SHIPPED 2026-12-04 (PATCH, owner): billing emails from billing@, quote emails without the amount, modern email layout
+- Owner 2026-12-04: "Bills should always come from billing@"; "do not state the quotation amount in the email body since we
+  have quotation attached"; "email body fonting modern and well aligned"; "update the signature to a more billing signature";
+  Settings "Always copy to" = billing@ + johnpaulchirwa@promanaged-it.com.
+- New setting `billing_from_email` (default billing@promanaged-it.com, Settings field "Billing emails come from"): From +
+  Reply-To of invoice/quote/reminder/receipt/statement/payment request/thank-you mails; welcome, trial, go-live and the test
+  email stay on MAIL_FROM_EMAIL (info@). Envelope sender stays the SMTP user. Quote + quote-accepted emails show no amount.
+- Live DB already set (owner asked): `always_cc`, `email_signature` = "Accounts Department / ProManaged IT / billing@...".
+  Live test 2026-12-04: Q-1003 sent from billing@ to johnpaulchirwa@ via the SMTP host, accepted (cp_email_log 44).
+- reviewer-critical PASS. LATER: billing_test warns `cost_price` undefined at app/recurring.php:70 (not this change).
+  The signature is one setting, so welcome/trial/go-live mails also sign "Accounts Department".
+
 ## IN PROGRESS 2026-12-04 (Claude): billing lead account + editor Lines layout + no-price saved items
 - Owner 2026-12-04: "Rosalyn is ready for their first real communication from us regarding billing"; then "I want our
   billing lead to have an account ... full privileges of anything I want it to do"; sign-in address chosen:

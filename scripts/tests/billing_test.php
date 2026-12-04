@@ -131,7 +131,20 @@ t_eq('settings errors', 3, count($err));
 t_eq('parse emails', ['a@b.com', 'c@d.org'], billing_parse_emails("a@b.com, c@d.org;A@B.com\n"));
 t_eq('bad emails', ['nope'], billing_parse_emails('a@b.com nope', true));
 t_eq('lines', ['Offaly,', 'Ireland'], billing_lines("Offaly,\r\n\r\nIreland\n"));
-t_eq('defaults complete (Part 3 adds 6 trial and plan keys, 2026-12-01 always_cc, 2026-12-03 quote_terms + invoice_terms)', 29, count(billing_setting_defaults()));
+t_eq('defaults complete (Part 3 adds 6 trial and plan keys, 2026-12-01 always_cc, 2026-12-03 quote_terms + invoice_terms, 2026-12-04 billing_from_email)', 30, count(billing_setting_defaults()));
+// Billing emails come from (owner 2026-12-04): one valid address, or empty (= MAIL_FROM_EMAIL).
+t_eq('billing from: default billing@', 'billing@promanaged-it.com', billing_setting_defaults()['billing_from_email']);
+t_eq('billing from: signature default', "Accounts Department\nProManaged IT\nbilling@promanaged-it.com", billing_setting_defaults()['email_signature']);
+t_eq('billing from: valid address kept', [[], 'billing@promanaged-it.com'], (static function () {
+    [$e, $c] = billing_settings_validate(['billing_from_email' => ' billing@promanaged-it.com ']);
+    return [$e, $c['billing_from_email']];
+})());
+t_eq('billing from: empty allowed', [[], ''], (static function () {
+    [$e, $c] = billing_settings_validate(['billing_from_email' => '  ']);
+    return [$e, $c['billing_from_email']];
+})());
+t_eq('billing from: invalid refused', ['Billing emails come from: not a valid email address: billing@'], billing_settings_validate(['billing_from_email' => 'billing@'])[0]);
+t_eq('billing from: two addresses refused', ['Billing emails come from: one address only.'], billing_settings_validate(['billing_from_email' => 'a@x.com, b@x.com'])[0]);
 // Terms (owner 2026-12-03): plain text, line breaks kept, cut at 4000 characters, empty allowed (no Terms section).
 [$err, $c] = billing_settings_validate(['quote_terms' => "Validity: 30 days.\r\nPayment: on invoice.", 'invoice_terms' => str_repeat('é', 4100)]);
 t_eq('terms: no errors', [], $err);

@@ -2,7 +2,9 @@
 // Outgoing email (BILLING.md "Email"). PHPMailer lives in lib/phpmailer and is loaded only when a message is built.
 // SMTP settings: .env SMTP_HOST/PORT/USER/PASS/SECURE only. (Until 2026-12-01 the panel shared the Liwonde hotel's
 // database and could borrow its email_settings; it has its own database now, so that fallback is gone.)
-// From is always MAIL_FROM_EMAIL / MAIL_FROM_NAME. MAIL_TEST_TO set => every email goes ONLY there.
+// From is MAIL_FROM_EMAIL / MAIL_FROM_NAME, unless the message names one valid $m['from_email'] (billing emails: Settings
+// "Billing emails come from", owner 2026-12-04). The envelope sender stays the SMTP user. MAIL_TEST_TO set => every email
+// goes ONLY there.
 // The SMTP password is never printed, logged or returned. Including this file opens no connection.
 
 if (!defined('MAIL_LOGO_CID')) {
@@ -156,12 +158,13 @@ function mail_prepare(array $m, array $cfg, array $r)
     $mail->getSMTPInstance()->Timelimit = MAIL_TIMEOUT_SECONDS;
     $mail->XMailer = ' ';
 
-    $mail->setFrom($cfg['from_email'], $cfg['from_name']);
+    $from = mail_from_for($m, $cfg);
+    $mail->setFrom($from, $cfg['from_name']);
     if ($cfg['user'] !== '' && filter_var($cfg['user'], FILTER_VALIDATE_EMAIL)) {
-        $mail->Sender = $cfg['user'];
+        $mail->Sender = $cfg['user']; // the envelope sender stays the SMTP login, whatever From says
     }
     $replyTo = mail_split((string)($m['reply_to'] ?? ''));
-    $mail->addReplyTo($replyTo ? $replyTo[0] : $cfg['from_email'], $cfg['from_name']);
+    $mail->addReplyTo($replyTo ? $replyTo[0] : $from, $cfg['from_name']);
     foreach ($r['to'] as $a) {
         $mail->addAddress($a);
     }
@@ -186,8 +189,24 @@ function mail_prepare(array $m, array $cfg, array $r)
     return $mail;
 }
 
-/** Pure: a sender error in plain words, with the password masked as a backstop. */
-function mail_plain_error(string $raw, array $cfg): string
+/**
+ * Pure: the From address of one message. $m['from_email'] wins only when it is exactly one valid address (no line
+ * breaks, no list); anything else, or nothing, gives MAIL_FROM_EMAIL ($cfg['from_email']).
+ */
+function mail_from_for(array $m, array $cfg): string
+{
+    $want = trim((string)($m['from_email'] ?? ''));
+    if ($want !== '') {
+        $l = mail_split($want);
+        if (count($l) === 1 && strcasecmp($l[0], $want) === 0) {
+            return $l[0];
+        }
+    }
+    return (string)$cfg['from_email'];
+}
+
+/** Pure: a sender error in plain words, with the password masked as a backstop. $from = the From actually used. */
+function mail_plain_error(string $raw, array $cfg, string $from = ''): string
 {
     if ($cfg['pass'] !== '') {
         $raw = str_replace($cfg['pass'], '********', $raw);
@@ -201,7 +220,7 @@ function mail_plain_error(string $raw, array $cfg): string
     } elseif (strpos($l, 'invalid address') !== false || strpos($l, 'recipient') !== false || strpos($l, 'all recipients') !== false) {
         $msg = 'The mail server would not accept the recipient address.';
     } elseif (strpos($l, 'sender') !== false || strpos($l, 'from address') !== false) {
-        $msg = 'The mail server would not accept the sender address (' . $cfg['from_email'] . ').';
+        $msg = 'The mail server would not accept the sender address (' . ($from !== '' ? $from : $cfg['from_email']) . ').';
     } elseif (strpos($l, 'data not accepted') !== false) {
         $msg = 'The mail server rejected the message.';
     } else {
@@ -215,7 +234,8 @@ function mail_plain_error(string $raw, array $cfg): string
 }
 
 /**
- * Sends one email. $m: to[], cc[], subject, html, text, attachments [['name','bytes','mime']], reply_to.
+ * Sends one email. $m: to[], cc[], subject, html, text, attachments [['name','bytes','mime']], reply_to, from_email (optional:
+ * one valid address, else MAIL_FROM_EMAIL; see mail_from_for).
  * Returns ['ok'=>bool, 'error'=>string, 'to'=>actual recipients, 'cc'=>actual cc, 'test'=>bool, 'subject'=>actual subject,
  *          'intended'=>original to + cc]. Writes no log: callers log to cp_email_log.
  */
@@ -232,7 +252,8 @@ function mail_send(array $m): array
         $res['error'] = 'Email is not set up: there is no SMTP server in .env or in the shared email settings.';
         return $res;
     }
-    if ($cfg['from_email'] === '' || !filter_var($cfg['from_email'], FILTER_VALIDATE_EMAIL)) {
+    $from = mail_from_for($m, $cfg);
+    if ($from === '' || !filter_var($from, FILTER_VALIDATE_EMAIL)) {
         $res['error'] = 'Email is not set up: MAIL_FROM_EMAIL in .env is missing or not a valid address.';
         return $res;
     }
@@ -250,7 +271,7 @@ function mail_send(array $m): array
         $res['ok'] = true;
     } catch (Throwable $e) {
         $raw = isset($mail) && $mail->ErrorInfo !== '' ? $mail->ErrorInfo : $e->getMessage();
-        $res['error'] = mail_plain_error((string)$raw, $cfg);
+        $res['error'] = mail_plain_error((string)$raw, $cfg, $from);
         error_log('mail: send failed: ' . $res['error']);
     } finally {
         if (isset($mail)) {

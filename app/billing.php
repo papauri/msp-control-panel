@@ -144,7 +144,7 @@ function billing_setting_defaults(): array
             . "MWK Account\n-----------------\nStandard Bank\nBranch: CAPITAL CITY\nAccount Name: JOHN PAUL CHIRWA\n"
             . "Account Numbers: 9100006400512\n----------------------------------\n"
             . 'Please contact us for more information about payment options.',
-        'email_signature' => "John Paul\nProManaged IT\ninfo@promanaged-it.com",
+        'email_signature' => "Accounts Department\nProManaged IT\nbilling@promanaged-it.com",
         // Owner 2026-12-03: the Terms printed on every quotation / invoice PDF (plain text; empty = no Terms section).
         'quote_terms' => "Validity: this quotation is valid until the date shown above. After that date the prices and availability may change.\n"
             . "What the price covers: exactly the items, quantities and descriptions listed above. Anything not listed, such as extra work, "
@@ -160,6 +160,8 @@ function billing_setting_defaults(): array
             . "If anything on this invoice does not match what was agreed, please tell us before the due date and we will put it right.",
         // Owner 2026-12-01: addresses copied (CC) on every email the panel sends to a client (billing_always_cc).
         'always_cc' => '',
+        // Owner 2026-12-04: the From (and Reply-To) of billing emails (billing_mail_from_for); empty = MAIL_FROM_EMAIL.
+        'billing_from_email' => 'billing@promanaged-it.com',
         'reminder_days' => '3,0,7,14',
         'auto_reminders' => '1',
         'brand_color' => '#D40000',
@@ -247,6 +249,17 @@ function billing_settings_validate(array $in): array
             $err[] = 'Always copy to: at most 10 addresses.';
         }
         $clean['always_cc'] = implode(', ', $good); // one tidy list: "a@x.com, b@y.com"
+    }
+    if (isset($clean['billing_from_email']) && $clean['billing_from_email'] !== '') {
+        $bad = billing_parse_emails($clean['billing_from_email'], true);
+        $good = billing_parse_emails($clean['billing_from_email']);
+        if ($bad) {
+            $err[] = 'Billing emails come from: not a valid email address: ' . $bad[0];
+        } elseif (count($good) !== 1) {
+            $err[] = 'Billing emails come from: one address only.';
+        } else {
+            $clean['billing_from_email'] = $good[0];
+        }
     }
     if (isset($clean['company_website']) && $clean['company_website'] !== ''
         && !preg_match('#^https?://[^\s/$.?\#].[^\s]*$#i', $clean['company_website'])) {

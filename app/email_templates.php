@@ -48,7 +48,7 @@ function email_company_defaults(): array
         'salesperson' => 'John Paul',
         'brand_color' => '#D40000',
         'brand_navy' => '#1B3A5C',
-        'email_signature' => "John Paul\nProManaged IT\ninfo@promanaged-it.com",
+        'email_signature' => "Accounts Department\nProManaged IT\nbilling@promanaged-it.com",
     ];
 }
 
@@ -223,11 +223,17 @@ function em_receipt_rows(array $p, string $num, float $balance, string $cur): ar
 
 // ---------------------------------------------------------------- HTML building blocks
 
-const EM_FONT = "font-family:Helvetica,Arial,sans-serif;";
+// Layout (owner 2026-12-04): a modern system font, one left edge, 8px-based spacing. Body text is flush with the card's
+// 32px padding; every box (summary card, note, payment details) puts its text 24px in from its own outer edge
+// (border + padding), so the contents of all boxes line up with each other. Outlook desktop gets Segoe UI (head style).
+const EM_FONT = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;";
+const EM_TEXT = '#1F2328';
+const EM_MUTED = '#656D76';
+const EM_LINE = '#E3E5E8';
 
 function em_p(string $html, string $extra = ''): string
 {
-    return '<p style="margin:0 0 14px 0;' . EM_FONT . 'font-size:15px;line-height:1.6;color:#222222;' . $extra . '">' . $html . '</p>';
+    return '<p style="margin:0 0 16px 0;' . EM_FONT . 'font-size:15px;line-height:1.6;color:' . EM_TEXT . ';' . $extra . '">' . $html . '</p>';
 }
 
 /**
@@ -256,12 +262,12 @@ function em_summary(array $rows, array $c): string
             break;
         }
     }
-    $h = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F7F7F8" style="border-collapse:collapse;background:#F7F7F8;border:1px solid #E3E5E8;margin:4px 0 22px 0;">';
+    // One cell holds everything, so the key figure and the rows share the same 24px inset (1px border + 23px padding).
+    $h = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F7F8FA" style="background:#F7F8FA;border:1px solid ' . EM_LINE . ';margin:8px 0 24px 0;">'
+        . '<tr><td style="padding:' . ($key !== null ? '20px 23px 8px 23px' : '8px 23px') . ';' . EM_FONT . '">';
     if ($key !== null) {
-        $h .= '<tr><td style="border-left:4px solid ' . $c['brand_color'] . ';padding:16px 20px 14px 18px;' . EM_FONT . '">'
-            . '<div style="font-size:11px;line-height:1.4;font-weight:bold;letter-spacing:0.6px;text-transform:uppercase;color:#6B6F76;">' . em_e($rows[$key][0]) . '</div>'
-            . '<div style="font-size:26px;line-height:1.25;font-weight:bold;color:#111111;padding-top:2px;">' . em_value((string)$rows[$key][1], $c, !empty($rows[$key][3])) . '</div>'
-            . '</td></tr>';
+        $h .= '<div style="' . EM_FONT . 'font-size:13px;line-height:1.5;color:' . EM_MUTED . ';">' . em_e($rows[$key][0]) . '</div>'
+            . '<div style="' . EM_FONT . 'font-size:28px;line-height:1.25;font-weight:bold;color:' . EM_TEXT . ';padding:4px 0 12px 0;">' . em_value((string)$rows[$key][1], $c, !empty($rows[$key][3])) . '</div>';
     }
     $rest = [];
     foreach ($rows as $i => $r) {
@@ -270,22 +276,22 @@ function em_summary(array $rows, array $c): string
         }
     }
     if ($rest) {
-        $h .= '<tr><td style="padding:' . ($key !== null ? '0' : '6px') . ' 20px 8px 22px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">';
+        $h .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">';
         foreach ($rest as $n => $r) {
-            $top = ($n > 0 || $key !== null) ? 'border-top:1px solid #E3E5E8;' : '';
-            $h .= '<tr><td style="' . EM_FONT . 'font-size:14px;line-height:1.45;color:#6B6F76;padding:9px 12px 9px 0;' . $top . 'width:45%;vertical-align:top;">' . em_e($r[0]) . '</td>'
-                . '<td style="' . EM_FONT . 'font-size:14px;line-height:1.45;color:#111111;font-weight:bold;padding:9px 0;' . $top . 'text-align:right;vertical-align:top;">' . em_value((string)$r[1], $c, !empty($r[3])) . '</td></tr>';
+            $top = ($n > 0 || $key !== null) ? 'border-top:1px solid ' . EM_LINE . ';' : '';
+            $h .= '<tr><td style="' . EM_FONT . 'font-size:14px;line-height:1.5;color:' . EM_MUTED . ';padding:12px 16px 12px 0;' . $top . 'width:45%;vertical-align:top;">' . em_e($r[0]) . '</td>'
+                . '<td style="' . EM_FONT . 'font-size:14px;line-height:1.5;color:' . EM_TEXT . ';font-weight:bold;padding:12px 0;' . $top . 'text-align:right;vertical-align:top;">' . em_value((string)$r[1], $c, !empty($r[3])) . '</td></tr>';
         }
-        $h .= '</table></td></tr>';
+        $h .= '</table>';
     }
-    return $h . '</table>';
+    return $h . '</td></tr></table>';
 }
 
 /** A table with a brand-coloured header row (white bold text). $align: 'l'|'r' per column. $footer: [label, value] total row. */
 function em_grid(array $head, array $align, array $rows, array $c, ?array $footer = null): string
 {
-    $th = EM_FONT . 'font-size:12px;font-weight:bold;letter-spacing:0.3px;color:#FFFFFF;background:' . $c['brand_color'] . ';padding:9px 10px;white-space:nowrap;';
-    $h = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid #E3E5E8;margin:0 0 22px 0;"><tr>';
+    $th = EM_FONT . 'font-size:12px;font-weight:bold;letter-spacing:0.3px;color:#FFFFFF;background:' . $c['brand_color'] . ';padding:8px 12px;white-space:nowrap;';
+    $h = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid ' . EM_LINE . ';margin:0 0 24px 0;"><tr>';
     foreach ($head as $i => $t) {
         $h .= '<td bgcolor="' . $c['brand_color'] . '" style="' . $th . 'text-align:' . ($align[$i] === 'r' ? 'right' : 'left') . ';">' . em_e($t) . '</td>';
     }
@@ -294,15 +300,15 @@ function em_grid(array $head, array $align, array $rows, array $c, ?array $foote
         $bg = $n % 2 ? '#F7F7F8' : '#FFFFFF';
         $h .= '<tr>';
         foreach ($row as $i => $v) {
-            $h .= '<td bgcolor="' . $bg . '" style="' . EM_FONT . 'font-size:13px;line-height:1.45;color:#111111;padding:9px 10px;border-top:1px solid #E3E5E8;background:'
+            $h .= '<td bgcolor="' . $bg . '" style="' . EM_FONT . 'font-size:13px;line-height:1.5;color:' . EM_TEXT . ';padding:8px 12px;border-top:1px solid ' . EM_LINE . ';background:'
                 . $bg . ';text-align:' . ($align[$i] === 'r' ? 'right;white-space:nowrap' : 'left') . ';vertical-align:top;">' . em_e($v) . '</td>';
         }
         $h .= '</tr>';
     }
     if ($footer !== null) {
         $span = count($head) - 1;
-        $h .= '<tr><td colspan="' . $span . '" bgcolor="' . $c['brand_navy'] . '" style="' . EM_FONT . 'font-size:14px;font-weight:bold;color:#FFFFFF;background:' . $c['brand_navy'] . ';padding:10px;text-align:right;">'
-            . em_e($footer[0]) . '</td><td bgcolor="' . $c['brand_navy'] . '" style="' . EM_FONT . 'font-size:14px;font-weight:bold;color:#FFFFFF;background:' . $c['brand_navy'] . ';padding:10px;text-align:right;white-space:nowrap;">'
+        $h .= '<tr><td colspan="' . $span . '" bgcolor="' . $c['brand_navy'] . '" style="' . EM_FONT . 'font-size:14px;font-weight:bold;color:#FFFFFF;background:' . $c['brand_navy'] . ';padding:12px;text-align:right;">'
+            . em_e($footer[0]) . '</td><td bgcolor="' . $c['brand_navy'] . '" style="' . EM_FONT . 'font-size:14px;font-weight:bold;color:#FFFFFF;background:' . $c['brand_navy'] . ';padding:12px;text-align:right;white-space:nowrap;">'
             . em_e($footer[1]) . '</td></tr>';
     }
     return $h . '</table>';
@@ -314,9 +320,10 @@ function em_note(string $message, array $c): string
     if ($message === '') {
         return '';
     }
-    return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;"><tr>'
-        . '<td bgcolor="#F4F6F9" style="border-left:4px solid ' . $c['brand_navy'] . ';background:#F4F6F9;padding:14px 16px;' . EM_FONT
-        . 'font-size:15px;line-height:1.6;color:#222222;">' . em_nl2br($message) . '</td></tr></table>';
+    // 4px bar + 20px padding = the same 24px inset as the summary card and the payment box.
+    return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;"><tr>'
+        . '<td bgcolor="#F4F6F9" style="border-left:4px solid ' . $c['brand_navy'] . ';background:#F4F6F9;padding:16px 20px;' . EM_FONT
+        . 'font-size:15px;line-height:1.6;color:' . EM_TEXT . ';">' . em_nl2br($message) . '</td></tr></table>';
 }
 
 /** "How to pay": the payment details in a bordered box; the first line of each block (blank-line separated) is bold, lines of dashes are left out. */
@@ -338,12 +345,13 @@ function em_payment_details(array $c): string
         if (preg_match('/^[-=_\s]{3,}$/', $l)) {
             continue;
         }
-        $html .= $first ? '<strong style="color:#111111;">' . em_e($l) . '</strong><br>' : em_e($l) . '<br>';
+        $html .= $first ? '<strong style="color:' . EM_TEXT . ';">' . em_e($l) . '</strong><br>' : em_e($l) . '<br>';
         $first = false;
     }
-    return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:0 0 22px 0;"><tr>'
-        . '<td style="' . EM_FONT . 'font-size:11px;line-height:1.4;font-weight:bold;letter-spacing:0.6px;text-transform:uppercase;color:' . $c['brand_navy'] . ';padding:0 0 8px 0;">How to pay</td></tr>'
-        . '<tr><td bgcolor="#FFFFFF" style="' . EM_FONT . 'font-size:13px;line-height:1.6;color:#333333;padding:14px 16px;background:#FFFFFF;border:1px solid #E3E5E8;border-top:3px solid ' . $c['brand_navy'] . ';">'
+    // The heading sits on the body's left edge; the box text is 24px in (1px border + 23px), like the summary card.
+    return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:0 0 24px 0;"><tr>'
+        . '<td style="' . EM_FONT . 'font-size:15px;line-height:1.5;font-weight:bold;color:' . EM_TEXT . ';padding:0 0 8px 0;">How to pay</td></tr>'
+        . '<tr><td bgcolor="#FFFFFF" style="' . EM_FONT . 'font-size:14px;line-height:1.6;color:#3D434B;padding:16px 23px;background:#FFFFFF;border:1px solid ' . EM_LINE . ';">'
         . preg_replace('#(<br>)+$#', '', $html) . '</td></tr></table>';
 }
 
@@ -352,7 +360,14 @@ function em_layout(string $title, string $preheader, string $body, array $c, boo
 {
     $red = $c['brand_color'];
     $navy = $c['brand_navy'];
-    $sig = em_nl2br((string)$c['email_signature']);
+    // Signature (owner 2026-12-04): set apart under "Kind regards,"; the first line (the name) bold, the rest muted.
+    $sigLines = array_values(array_filter(array_map('trim', em_lines((string)$c['email_signature'])), 'strlen'));
+    $sig = '';
+    if ($sigLines) {
+        $sig = '<p style="margin:0 0 16px 0;' . EM_FONT . 'font-size:14px;line-height:1.6;color:' . EM_MUTED . ';">'
+            . '<strong style="font-size:15px;color:' . EM_TEXT . ';">' . em_e($sigLines[0]) . '</strong>'
+            . (count($sigLines) > 1 ? '<br>' . implode('<br>', array_map('em_e', array_slice($sigLines, 1))) : '') . '</p>';
+    }
     $foot = [];
     foreach ($c['emails'] as $em) {
         $foot[] = '<a href="mailto:' . em_e($em) . '" style="color:' . $navy . ';text-decoration:none;">' . em_e($em) . '</a>';
@@ -370,33 +385,35 @@ function em_layout(string $title, string $preheader, string $body, array $c, boo
 
     return '<!DOCTYPE html><html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta charset="utf-8">'
         . '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="x-apple-disable-message-reformatting">'
-        . '<!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->'
+        . '<!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml>'
+        . '<style>body,table,td,p,div,span,a,strong{font-family:\'Segoe UI\',Arial,sans-serif !important;}</style><![endif]-->'
         . '<title>' . em_e($title) . '</title></head>'
         . '<body style="margin:0;padding:0;background:#F2F3F5;-webkit-text-size-adjust:100%;" bgcolor="#F2F3F5">'
         . '<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#F2F3F5;">' . em_e($preheader) . '</div>'
-        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F2F3F5" style="background:#F2F3F5;"><tr><td align="center" style="padding:28px 12px;">'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F2F3F5" style="background:#F2F3F5;"><tr><td align="center" style="padding:24px 16px;">'
         . '<!--[if mso]><table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->'
-        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="max-width:640px;width:100%;background:#FFFFFF;border:1px solid #E3E5E8;">'
-        // Brand bar
-        . '<tr><td bgcolor="' . $red . '" style="background:' . $red . ';height:5px;font-size:0;line-height:0;">&nbsp;</td></tr>'
-        // Logo + title
-        . '<tr><td style="padding:26px 32px 20px 32px;border-bottom:1px solid #EDEEF0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'
-        . '<td valign="middle" align="left" width="90"><img src="cid:' . MAIL_LOGO_CID . '" width="78" alt="' . em_e($c['name']) . '" style="display:block;border:0;width:78px;height:auto;"></td>'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="max-width:640px;width:100%;background:#FFFFFF;border:1px solid ' . EM_LINE . ';">'
+        // Brand bar (thin, solid)
+        . '<tr><td bgcolor="' . $red . '" style="background:' . $red . ';height:4px;font-size:0;line-height:0;">&nbsp;</td></tr>'
+        // Logo + title (sentence case, navy)
+        . '<tr><td style="padding:24px 32px;border-bottom:1px solid #EDEEF0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'
+        . '<td valign="middle" align="left" width="96"><img src="cid:' . MAIL_LOGO_CID . '" width="80" alt="' . em_e($c['name']) . '" style="display:block;border:0;width:80px;height:auto;"></td>'
         . '<td valign="middle" align="right" style="' . EM_FONT . '">'
-        . '<div style="font-size:22px;line-height:1.2;font-weight:bold;letter-spacing:0.5px;text-transform:uppercase;color:' . $red . ';">' . em_e($title) . '</div>'
-        . '<div style="font-size:13px;line-height:1.5;color:#6B6F76;padding-top:3px;">' . em_e($c['name']) . '</div>'
+        . '<div style="' . EM_FONT . 'font-size:18px;line-height:1.3;font-weight:bold;color:' . $navy . ';">' . em_e($title) . '</div>'
+        . '<div style="' . EM_FONT . 'font-size:13px;line-height:1.5;color:' . EM_MUTED . ';padding-top:4px;">' . em_e($c['name']) . '</div>'
         . '</td></tr></table></td></tr>'
-        // Body
-        . '<tr><td style="padding:28px 32px 8px 32px;">' . $body
+        // Body: every paragraph, box and the signature start on this cell's 32px left edge
+        . '<tr><td style="padding:32px 32px 16px 32px;">' . $body
         . ($payDetails ? em_payment_details($c) : '')
-        . em_p('<strong>' . em_e($c['thank_you']) . '</strong>')
-        . em_p('Kind regards,<br>' . $sig, 'margin-bottom:24px;')
+        . em_p(em_e($c['thank_you']))
+        . em_p('Kind regards,', 'margin-bottom:8px;')
+        . $sig
         . '</td></tr>'
         . '</table>'
         . '<!--[if mso]></td></tr></table><![endif]-->'
         // Footer, under the card
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;width:100%;"><tr>'
-        . '<td align="center" style="padding:18px 20px 8px 20px;' . EM_FONT . 'font-size:12px;line-height:1.7;color:#6B6F76;">'
+        . '<td align="center" style="padding:24px 16px 8px 16px;' . EM_FONT . 'font-size:12px;line-height:1.7;color:' . EM_MUTED . ';">'
         . '<strong style="color:' . $navy . ';">' . em_e($c['name']) . '</strong>' . ($address !== '' ? '<br>' . $address : '')
         . ($foot ? '<br>' . implode(' &nbsp;|&nbsp; ', $foot) : '') . '</td></tr></table>'
         . '</td></tr></table></body></html>';
@@ -525,16 +542,16 @@ function email_render(string $kind, array $data, array $company): array
             $pay = false;
             $name = em_greeting_name($doc, $docTenant, $client);
             $subject = 'Quotation ' . $num . ' from ' . $c['name'];
+            // Owner 2026-12-04: a quotation email never states the amount; the attached PDF carries the items and prices.
             $paras = [
-                'Thank you for your interest. Please find attached our quotation ' . $num . ' for ' . em_money($doc['total'] ?? 0, $cur)
-                    . ($due !== '' ? ', valid until ' . $due : '') . '.',
+                'Thank you for your interest. Please find attached our quotation ' . $num . ($due !== '' ? ', valid until ' . $due : '')
+                    . ', with the items and prices.',
                 'To go ahead, or if you would like anything changed, simply reply to this email.',
             ];
             if (em_lifetime_line($doc) !== '') {
                 $paras[] = em_lifetime_line($doc);
             }
-            $rows = [['Quotation No.', $num], ['Date', em_date($doc['issue_date'] ?? '')], ['Valid Until', $due],
-                ['Total', em_money($doc['total'] ?? 0, $cur), true]];
+            $rows = [['Quotation No.', $num], ['Date', em_date($doc['issue_date'] ?? '')], ['Valid Until', $due]];
             break;
 
         case 'quote_accepted':
@@ -543,13 +560,12 @@ function email_render(string $kind, array $data, array $company): array
             $name = em_greeting_name($doc, $docTenant, $client);
             $subject = 'Thank you for accepting quotation ' . $num;
             $paras = [
-                'Thank you for accepting our quotation ' . $num . ' for ' . em_money($doc['total'] ?? 0, $cur)
+                'Thank you for accepting our quotation ' . $num
                     . '. We are delighted to confirm your order and look forward to working with you on it.',
                 'We will be in touch shortly to arrange the next steps, and the invoice will follow separately. A copy of the accepted '
                     . 'quotation is attached for your records. If anything has changed in the meantime, simply reply to this email.',
             ];
-            $rows = [['Quotation No.', $num], ['Date', em_date($doc['issue_date'] ?? '')], ['Status', 'Accepted'],
-                ['Total', em_money($doc['total'] ?? 0, $cur), true]];
+            $rows = [['Quotation No.', $num], ['Date', em_date($doc['issue_date'] ?? '')], ['Status', 'Accepted']]; // no amount (owner 2026-12-04)
             break;
 
         case 'reminder':
