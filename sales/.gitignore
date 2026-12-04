@@ -1,0 +1,27 @@
+# Sales secrets and live data: never committed (SALES_MERGE_PLAN.md S1). Folders are anchored: an unanchored data/ also
+# matches vendor/.../Data/ on a case-insensitive disk. vendor/ IS committed (S2: no Composer on the host).
+/data/
+/output/
+/backup/
+.env
+.env.*
+!.env.example
+*.lock
+!/composer.lock
+!/vendor/**/*.lock
+*.log
+*.stamp
+/assets/*signature*
+# Vendor files never loaded at run time (examples, docs, CI, other languages' copies) that carry sample secrets the
+# shared pre-commit check flags: kept out of git (2026-12-05). The PHP code of each package is still committed.
+/vendor/anthropic-ai/sdk/examples/
+/vendor/phpmailer/phpmailer/README.md
+/vendor/standard-webhooks/standard-webhooks/.github/
+/vendor/standard-webhooks/standard-webhooks/libraries/csharp/
+/vendor/standard-webhooks/standard-webhooks/libraries/elixir/
+/vendor/standard-webhooks/standard-webhooks/libraries/go/
+/vendor/standard-webhooks/standard-webhooks/libraries/java/
+/vendor/standard-webhooks/standard-webhooks/libraries/javascript/
+/vendor/standard-webhooks/standard-webhooks/libraries/python/
+/vendor/standard-webhooks/standard-webhooks/libraries/ruby/
+/vendor/standard-webhooks/standard-webhooks/libraries/rust/

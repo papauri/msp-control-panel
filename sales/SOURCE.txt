@@ -1,0 +1,4 @@
+b706853df64d51623099e2a6aec1d1f49c7f0a53
+Source: ProManaged Proposals (papauri/promanaged-marketing-engine), copied 2026-12-05 with git archive (tracked files only).
+Copied: index.php, lib/, assets/, cron.php, wa.php, fb_connect.php, shop.php, enquire.php, media.php, doc.php, composer.json, composer.lock, MARKETING.md, UI.md.
+Not copied: data/, output/, vendor/ (installed from composer.lock), deploy/, plans/, the env file, .claude/, sign.php, router.php, start.bat, schedule_agents.*, ensure_server.php.

@@ -1,0 +1,2 @@
+# Nothing in sales/ is served: the panel serves only public/ (sales screens enter through public/sales*.php).
+Require all denied

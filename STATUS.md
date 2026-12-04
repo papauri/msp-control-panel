@@ -48,6 +48,39 @@ Everything up to commit `5022fe1` is live:
 - HMS staff and permissions from the panel, and modules enforced in the hotels (commit `df258c0` plus the follow-up).
 - The database has migrations up to **010** applied (009: the HMS staff tables; 010: the HMS staff-step error).
 
+## SHIPPED DORMANT 2026-12-05 (Phase 1; Claude): Sales merge, ProManaged Proposals into the panel (FEATURE, owner)
+- Owner 2026-12-04: bring the ProManaged Proposals sales app into the panel with the panel's look, sign-in and logic, one
+  organisation; drop its billing. Owner answers: "Move in, then rebuild" (phase 1 = sales screens inside the panel, panel
+  sign-in + sidebar + look, data stays in its JSON files; later phases move data to MySQL); keep Sales, Social, Brand,
+  Insights + Audit; the automatic helpers keep working ("staff" meant "stuff"); panel Businesses stay the hotel installs,
+  the sales brands become a separate "Brands we market" list; sales proposals / history / template and prices / online
+  signing removed (won lead -> panel Client + Quotation).
+- Owner 2026-12-04 (hard rule): "Do not mess anything we have already set up about our msp": the merge is additive; no
+  change to existing panel behaviour, data, cp_ tables, sign-in, licensing, billing, emails, cron or .env names.
+- Owner answers 2026-12-04 to the plan's questions: live sales copy on the same cPanel as the panel; no proposals waiting
+  to be signed (signing stops at switch-over); only the owner / panel users use sales; keep the name "Insights".
+- Plan: `.claude/SALES_MERGE_PLAN.md`. Never run the sales cron.php / run_agents / send_due / poll_run while testing
+  (live mailboxes, WhatsApp, Facebook, AI spend).
+- PHASE 1 SHIPPED DORMANT 2026-12-05 (S1-S12; reviewer-critical PASS on S3b, S4+S5, S6 and the S12 gate):
+  sales/ (copy of Proposals b706853 + sales/vendor), sales/panel/entry.php + routes.php + image.php, 10 public entries
+  (sales.php, sales-leads.php, sales-mailbox.php, sales-whatsapp.php, sales-targeting.php, social.php, brand.php,
+  insights.php, sales-audit.php, sales-settings.php) + public/sales-image.php, public/assets/sales/ (sales.css scoped
+  under .sales-app), sidebar Sales + Marketing + Sales settings (app/view.php $groups/$icons only: the ONLY existing
+  panel code change). Panel sign-in only (fails closed), sales-only CSP (unsafe-inline until L4), billing screens hidden
+  and their POSTs refused, Team editor hidden. DORMANT: no SALES_LIVE=1 in sales/.env = nothing sends, spends or spawns;
+  sales cron.php 404. Suites: 25 existing + 9 sales (scripts/tests/sales_*_test.php), all 0 failed.
+- NEXT (after the owner's Update from Remote): compare `node .claude/tools/panel-act.mjs text index.php tenant.php
+  clients.php invoices.php reports.php outbox.php automations.php settings.php users.php guide.php` with the P0.3
+  baseline (taken 2026-12-05, session scratchpad); shots of sales.php, social.php, sales-settings.php. Then S13 docs
+  (map card CRITICAL AREAS for sales/), then Phase C (C1 public shims: must NOT inherit standalone admin, see the plan's
+  REVIEW NOTES; C2 old-app redirects) and the owner's steps O1-O9. Later phases L1-L8 one per session.
+- LATER: DNS lookups run while dormant; index.php ~:652,658 wrong dormant reason; PM_DATA_DIR=/ becomes ''; poll_run.php
+  mixed line endings; pm_image_pick refuses uppercase/80+ char names; pm_users() reads USER_ lines for Audit lists; a
+  refused billing POST still writes one activity line; ?file= still serves old proposal PDFs; create-proposal buttons
+  still show (refused); run_agents prepares proposals once live (L2); unscoped public/assets/sales/app.css ships unlinked;
+  UI: panel button/.tabs rules may bleed in, Overview has a second h1, sign-out trips the busy overlay, sales.css link
+  inside main; enquire.php:73 logo (C1).
+
 ## SHIPPED 2026-12-04 (PATCH, owner): billing emails from billing@, quote emails without the amount, modern email layout
 - Owner 2026-12-04: "Bills should always come from billing@"; "do not state the quotation amount in the email body since we
   have quotation attached"; "email body fonting modern and well aligned"; "update the signature to a more billing signature";

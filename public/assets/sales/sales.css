@@ -1,0 +1,1405 @@
+/* The sales screens inside the licence panel (SALES_MERGE_PLAN.md S8). Every rule in this file is scoped under .sales-app, so it cannot restyle a panel page.
+   It was made from the sales app's own stylesheet (the original stays in sales/assets/app.css for the standalone page): the page, header and rail rules are
+   gone because the panel's shell draws those; solid surfaces only, one accent, flat edges.
+   Colours, font, radii and spacing come from the custom properties of the panel's assets/app.css. A name the panel also defines
+   (--bg --surface --surface-2 --line --ink --ink-2 --muted --accent --font --s-1 to --s-6) is not set again here: it is inherited, and
+   setting a property to itself would make it invalid. Only the names the sales rules need on top of those are set below. */
+
+/* ===== 1. tokens ===== */
+.sales-app {
+  --dept: var(--accent);
+  --field: var(--surface);
+  --line-strong: var(--field-line);
+  --ok: #157f3d; --ok-bg: #ecf8f0; --ok-line: #cfe6d6;
+  --warn: #9a5b00; --warn-bg: #fff6e5; --warn-line: #f0dcaa;
+  --bad: var(--danger); --bad-bg: var(--danger-soft); --bad-line: var(--danger-line);
+  --fs-1: var(--fs-xs); --fs-2: var(--fs-s); --fs-3: var(--fs-m); --fs-4: 16px; --fs-5: 20px; --fs-6: var(--fs-2xl);
+  --r-ctl: var(--radius-s); --r-card: var(--radius); --r-pill: 999px;
+  --sh-card: 0 0 0 1px var(--line); --sh-pop: 0 6px 16px rgba(0, 0, 0, .14); --sh-bar: 0 -1px 0 var(--line);
+  --ring: 0 0 0 2px var(--accent-line);
+  --ctl: var(--control-h); --ctl-sm: 28px;
+  --page-w: 1240px; --hdr: var(--top-h); --rail: 0px; --tabbar: 0px;
+  --display: var(--font-display);
+  --ease: cubic-bezier(.1, .9, .2, 1);
+  font: 14px/1.5 var(--font);
+  color: var(--ink);
+}
+
+.sales-app * { box-sizing:border-box; }
+.sales-app { margin:0; min-height:100vh; font:14px/1.5 var(--font); font-feature-settings:"cv11","ss03"; color:var(--ink); background:var(--bg); -webkit-font-smoothing:antialiased; --dept:var(--accent) }
+.sales-app h1 { font:600 20px/28px var(--display); margin:0; letter-spacing:-.01em; color:var(--ink) }
+.sales-app .sub { color:var(--muted); margin:4px 0 0 }
+.sales-app .row { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px; align-items:end }
+.sales-app label { display:block; font-size:var(--fs-1); color:var(--ink-2); font-weight:600; letter-spacing:.01em; margin:var(--s-3) 0 6px }
+/* fields: one control height, one border, one focus ring */
+.sales-app input[type=text], .sales-app input[type=email], .sales-app input[type=number], .sales-app input[type=date], .sales-app input[type=password], .sales-app input[type=search], .sales-app input[type=url], .sales-app input[type=tel], .sales-app input[type=datetime-local], .sales-app input[type=time], .sales-app input[type=month], .sales-app select { width:100%; height:var(--ctl); padding:0 var(--s-3); border:1px solid var(--line-strong); border-bottom-color:var(--muted); border-radius:var(--r-ctl); background:var(--field); color:var(--ink); font:inherit; transition:border-color .15s, background-color .15s, box-shadow .15s }
+.sales-app select { appearance:none; -webkit-appearance:none; padding-right:36px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236e6d73' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center }
+.sales-app textarea { width:100%; min-height:88px; max-height:70vh; padding:var(--s-2) var(--s-3); border:1px solid var(--line-strong); border-bottom-color:var(--muted); border-radius:var(--r-ctl); background:var(--field); color:var(--ink); font:inherit; line-height:1.6; resize:vertical; overflow:auto; transition:border-color .15s, background-color .15s, box-shadow .15s }
+.sales-app input:hover, .sales-app select:hover, .sales-app textarea:hover { border-bottom-color:var(--ink-2) }
+.sales-app input:focus, .sales-app select:focus, .sales-app textarea:focus { outline:none; border-color:var(--line-strong); border-bottom-color:var(--dept); background-color:var(--surface); box-shadow:inset 0 -1px 0 var(--dept) }
+/* the Fluent field: a 2px underline in the accent */
+.sales-app label.check { display:flex; gap:8px; align-items:center; color:var(--ink); font-size:13px; margin:4px 0; font-weight:400 }
+.sales-app button.icon, .sales-app .btn.icon { display:inline-grid; place-items:center; min-width:var(--ctl-sm); height:var(--ctl-sm); border:0; border-radius:var(--r-ctl); background:none; font-size:var(--fs-5); color:var(--muted); cursor:pointer; line-height:1; padding:0 var(--s-1); }
+.sales-app button.icon:hover, .sales-app .btn.icon:hover { background:rgba(0,0,0,.05); color:var(--ink); }
+.sales-app button.link { border:0; background:none; color:var(--dept); cursor:pointer; padding:8px 0 0; font:inherit; font-weight:600; }
+.sales-app .muted { color:var(--muted) }
+.sales-app details summary { cursor:pointer; color:var(--muted); font-size:13px; margin-top:4px; }
+.sales-app .hint { font-size:12px; color:var(--muted); margin-top:4px; margin:4px 0 }
+.sales-app h3 { font-size:11px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); margin:var(--s-5) 0 var(--s-2); font-weight:600 }
+.sales-app .checks { display:flex; gap:16px; flex-wrap:wrap; margin-top:8px; }
+.sales-app .person { margin:0 0 4px; font-size:14px; }
+.sales-app .shead { display:flex; flex-wrap:wrap; gap:var(--s-1); align-items:center; margin-bottom:var(--s-2); }
+.sales-app .shead input { margin-left:auto; width:auto; height:var(--ctl-sm); font-size:var(--fs-2); }
+.sales-app ol.steps { margin:8px 0 8px 16px; padding:0; font-size:13px; }
+.sales-app ol.steps li { margin:4px 0; }
+.sales-app ul.perms { list-style:none; margin:4px 0 8px; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:4px 16px; font-size:12px; }
+.sales-app ul.perms li { padding:4px 0; border-bottom:1px dashed var(--line); }
+.sales-app ul.perms code { background:var(--bg); border:1px solid var(--line); border-radius:var(--r-ctl); padding:1px 4px; font-size:12px; margin-right:4px; }
+.sales-app p.lead { font-size:16px; font-weight:600; margin:0 0 8px; }
+.sales-app p.old { font-size:13px; color:var(--muted); white-space:pre-wrap; }
+.sales-app textarea.filled { outline:2px solid #2e7d32; transition:outline .3s; }
+/* mail-like pages fill the screen, as Outlook does */
+.sales-app .sx-topbar { align-items:center; margin:0 0 8px; }
+.sales-app .sx-topbar form { display:inline; }
+.sales-app a { color:var(--dept); }
+.sales-app input[type=checkbox], .sales-app input[type=radio] { width:auto; height:auto; accent-color:var(--dept); }
+.sales-app .row > div { min-width:0; }
+.sales-app input::placeholder, .sales-app textarea::placeholder { color:var(--muted); }
+.sales-app input[readonly] { background:var(--bg); color:var(--muted) }
+.sales-app .whereto { margin:8px 0 0; padding-left:16px; display:grid; gap:4px; }
+.sales-app .row.pillrow { grid-template-columns:minmax(0, 1fr) 120px; margin-bottom:8px }
+.sales-app .row > div > label:first-child, .sales-app .row > label:first-child { margin-top:0; }
+.sales-app .row > div > input, .sales-app .row > div > select, .sales-app .row > div > textarea { width:100%; }
+.sales-app .row.short { grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); }
+.sales-app fieldset + .row, .sales-app fieldset + label, .sales-app .row + fieldset { margin-top:12px; }
+.sales-app h3 + .btgrid { margin-top:4px; }
+/* ===== 3. shell ===== */
+.sales-app .flash { padding:var(--s-3) var(--s-5); border-radius:var(--r-card); margin-bottom:var(--s-4); border:1px solid; border-left-width:4px; box-shadow:var(--sh-card); animation:sa-rise .4s var(--ease) both }
+.sales-app .flash.ok { background:var(--ok-bg); border-color:var(--ok-line); border-left-color:var(--ok) }
+.sales-app .flash.err { background:var(--bad-bg); border-color:var(--bad-line); border-left-color:var(--bad) }
+.sales-app .who select { height:32px; font-size:13px; width:auto; border-radius:var(--r-ctl) }
+.sales-app .who option { color:var(--ink) }
+.sales-app .subnav { margin:0 0 12px; }
+.sales-app .ddbtn { background:none; border:0; padding:0; font:inherit; color:inherit; cursor:pointer; }
+.sales-app .bizbtn { display:inline-grid; place-items:center; width:40px; height:40px; flex:none; border-radius:var(--r-ctl); color:#fff; transition:background .15s }
+.sales-app .status { display:inline-grid; place-items:center; width:32px; height:32px; flex:none; text-decoration:none; border-radius:var(--r-ctl); transition:background .15s; }
+.sales-app .status .dot { width:8px; height:8px; border-radius:50%; background:var(--line-strong); }
+.sales-app .status.ok .dot { background:#22c55e; }
+.sales-app .status.warn .dot { background:#f59e0b; }
+.sales-app .status.bad .dot { background:#ef4444; }
+.sales-app .bizbtn:hover, .sales-app .dd.open > .bizbtn { background:rgba(255,255,255,.14) }
+.sales-app .dd.biz .menu { min-width:260px }
+.sales-app .bizlogo { padding:8px 12px 4px }
+.sales-app .bizlogo img { display:block; height:28px; width:auto; max-width:160px; object-fit:contain }
+.sales-app .bizlogo img.sq { width:28px; border-radius:50% }
+.sales-app .caret { display:inline-block; width:7px; height:7px; border-right:2px solid var(--muted); border-bottom:2px solid var(--muted); transform:rotate(45deg) translateY(-2px); flex:none; }
+.sales-app .dd .menu { position:absolute; top:calc(100% + 6px); left:0; min-width:230px; max-height:75vh; overflow:auto; background:var(--surface); border:0; border-radius:var(--r-card); box-shadow:var(--sh-pop); padding:4px; display:none; z-index:60; transform-origin:top left; }
+.sales-app .dd.open > .menu { display:block; animation:sa-pop .18s var(--ease) both; }
+.sales-app .menu .menuhd { font-size:12px; font-weight:600; color:var(--muted); padding:8px 12px 4px; }
+.sales-app .menu .item { position:relative; display:flex; align-items:center; gap:8px; padding:6px 12px; border-radius:var(--r-ctl); color:var(--ink); text-decoration:none; font-size:14px; line-height:20px; transition:background .1s; }
+.sales-app .menu .item:hover, .sales-app .menu .item:focus-visible { background:rgba(0,0,0,.05); outline:none; }
+.sales-app .menu .item.on { font-weight:600; background:rgba(0,0,0,.04); }
+.sales-app .menu a.item.on::before, .sales-app .fp-item.on::before { content:""; position:absolute; left:0; top:50%; width:3px; height:16px; margin-top:-8px; border-radius:3px; background:var(--dept); }
+.sales-app .menu .item .tick { margin-left:auto; color:var(--dept); }
+.sales-app .menu .item .plus { width:10px; text-align:center; color:var(--muted); }
+.sales-app .menu hr { border:0; border-top:1px solid var(--line); margin:4px 4px; }
+/* the page head: almost none, as in Outlook. The rail says where you are, so the department label is not shown (its markup stays) */
+.sales-app .pagehead { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; margin:0 0 6px }
+.sales-app .pagehead > div:first-child { min-width:0; flex:1 1 320px }
+.sales-app .pagehead .eyebrows { display:none }
+.sales-app .pagehead .sub { max-width:110ch; margin:2px 0 0; font-size:13px; line-height:20px }
+.sales-app .headacts { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+/* ribbon tabs (Outlook's Home / View / Help): plain words, the open one ink and bold with a short bar in the accent under it; one hairline under the row */
+.sales-app .tabs { display:flex; max-width:100%; gap:4px; padding:0; margin:0 0 12px; border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none }
+.sales-app .tabs::-webkit-scrollbar { display:none }
+.sales-app .tabs a { position:relative; display:inline-flex; align-items:center; height:36px; padding:0 10px; color:var(--muted); text-decoration:none; font-size:14px; font-weight:400; white-space:nowrap; transition:color .15s }
+.sales-app .tabs a:first-child { padding-left:0 }
+.sales-app .tabs a:hover { color:var(--ink) }
+.sales-app .tabs a.on { color:var(--ink); font-weight:600 }
+.sales-app .tabs a.on::after { content:""; position:absolute; left:10px; right:10px; bottom:0; height:3px; border-radius:3px; background:var(--dept) }
+.sales-app .tabs a:first-child.on::after { left:0 }
+.sales-app .eyebrow { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--dept); text-decoration:none; }
+.sales-app .eyebrow:hover { text-decoration:underline; }
+.sales-app .dico { display:inline-grid; place-items:center; width:32px; height:32px; border-radius:var(--r-ctl); background:color-mix(in srgb, var(--dept) 13%, #fff); color:var(--dept); flex:none; }
+.sales-app .eyebrows { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:0; }
+.sales-app .eyebrows .eyebrow { margin-bottom:0; }
+.sales-app .eyebrows .job { font-size:12px; color:var(--muted); }
+.sales-app .tabs + h3 { display:none }
+/* the business name under the tabs: the header and the h1 already say it */
+/* ===== 4. components ===== */
+.sales-app .runbar { padding:12px 16px; }
+/* cards: one surface. The legacy card classes share the base through this list (markup is not renamed); each keeps only what is its own */
+.sales-app .card, .sales-app .sx-card, .sales-app .leadlist, .sales-app .lpcard, .sales-app .bizcard, .sales-app .hq-kpi, .sales-app .hq-bizrow, .sales-app .kpis div, .sales-app .btkit, .sales-app .wppage { background:var(--surface); border:1px solid transparent; border-radius:var(--r-card); box-shadow:var(--sh-card) }
+/* no visible border: the soft shadow is the edge (variants colour it) */
+.sales-app .card { padding:var(--s-4) 20px; margin-bottom:var(--s-4) }
+.sales-app .card.flat, .sales-app .card .sx-card, .sales-app .card .card { background:var(--surface-2); box-shadow:none }
+.sales-app .card.item { padding:var(--s-2) var(--s-3); margin-bottom:var(--s-2) }
+.sales-app .card.ok, .sales-app .card.warn, .sales-app .card.bad { box-shadow:none }
+.sales-app .card.ok { background:var(--ok-bg); border-color:var(--ok-line) }
+.sales-app .card.warn { background:var(--warn-bg); border-color:var(--warn-line) }
+.sales-app .card.bad { background:var(--bad-bg); border-color:var(--bad-line) }
+.sales-app .card-head { display:flex; align-items:center; justify-content:space-between; gap:var(--s-2); min-height:var(--ctl-sm); margin:0 0 var(--s-2) }
+.sales-app .card-head h2 { margin:0 }
+.sales-app .card h2, .sales-app details.card > summary { font-size:15px; text-transform:none; letter-spacing:-.01em; color:var(--ink); font-weight:600 }
+/* one title size for every card, open or folded */
+.sales-app .card h2 { margin:0 0 var(--s-2) }
+.sales-app .seg { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.sales-app .seg label { flex:1; margin:0; text-align:center; padding:8px; cursor:pointer; color:var(--ink); font-size:13px; border-right:1px solid var(--line); }
+.sales-app .seg label:last-child { border-right:0; }
+.sales-app .seg input { display:none; }
+.sales-app .seg label:has(input:checked) { background:var(--ink); color:#fff; }
+.sales-app .btn { display:inline-flex; align-items:center; justify-content:center; gap:var(--s-1); width:auto; height:var(--ctl); padding:0 16px; border-radius:var(--r-ctl); border:1px solid var(--line-strong); background:var(--surface); color:var(--ink); font:inherit; font-size:var(--fs-3); font-weight:600; line-height:1; text-align:center; text-decoration:none; cursor:pointer; transition:background .15s, border-color .15s }
+.sales-app .btn:hover { background:var(--bg); border-color:var(--line-strong) }
+.sales-app .btn:active { background:var(--line) }
+.sales-app .btn.primary { background:var(--dept); border-color:var(--dept); color:#fff }
+.sales-app .btn.primary:hover { background:color-mix(in srgb, var(--dept) 88%, #000); border-color:color-mix(in srgb, var(--dept) 88%, #000) }
+.sales-app .btn.small { height:var(--ctl-sm); padding:0 var(--s-3); font-size:var(--fs-2) }
+.sales-app .btn.small.primary, .sales-app .btn.primary.small { background:color-mix(in srgb, var(--dept) 10%, #fff); border-color:color-mix(in srgb, var(--dept) 28%, #fff); color:var(--dept); box-shadow:none }
+.sales-app .btn.small.primary:hover, .sales-app .btn.primary.small:hover { background:color-mix(in srgb, var(--dept) 17%, #fff); border-color:color-mix(in srgb, var(--dept) 45%, #fff); box-shadow:none }
+.sales-app .btn.ghost { border-color:transparent; background:none; color:var(--muted) }
+.sales-app .btn.ghost:hover { background:rgba(0,0,0,.05); color:var(--ink) }
+.sales-app .btn.danger { color:var(--bad); border-color:var(--bad-line) }
+.sales-app .btn.danger:hover { background:var(--bad-bg); border-color:var(--bad-line) }
+.sales-app .btn:disabled { opacity:.5; cursor:not-allowed }
+.sales-app .btn:focus-visible, .sales-app .tabs a:focus-visible, .sales-app .ddbtn:focus-visible, .sales-app nav a:focus-visible, .sales-app summary:focus-visible { outline:2px solid var(--dept); outline-offset:2px; }
+/* tables: one dense look for table.grid, .sx-table, .rs and .hist */
+.sales-app table.grid, .sales-app .sx-table, .sales-app .rs, .sales-app .hist { width:100%; border-collapse:collapse; font-size:var(--fs-2); }
+.sales-app table.grid th, .sales-app .sx-table th, .sales-app .rs th, .sales-app .hist th { text-align:left; padding:var(--s-2); border-bottom:1px solid var(--line); color:var(--muted); font-size:var(--fs-1); font-weight:600; }
+.sales-app table.grid td, .sales-app .sx-table td, .sales-app .rs td, .sales-app .hist td { padding:6px var(--s-2); border-bottom:1px solid var(--line); vertical-align:top; }
+.sales-app table.grid td, .sales-app table.grid th, .sales-app .hist td, .sales-app .hist th { vertical-align:middle; }
+.sales-app table.grid tr:last-child td, .sales-app .sx-table tr:last-child td, .sales-app .rs tr:last-child td, .sales-app .hist tr:last-child td { border-bottom:0; }
+.sales-app table.grid tbody tr:hover, .sales-app .sx-table tbody tr:hover, .sales-app .hist tbody tr:hover { background:var(--surface-2); }
+.sales-app .btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center }
+.sales-app .btns form { display:inline; }
+/* chips: one status look. Aliases share the rule; variants ok / warn / bad / info; always a word, never colour alone */
+.sales-app .chip, .sales-app .pill, .sales-app .sx-chip, .sales-app .rs-chip, .sales-app .pick { display:inline-flex; align-items:center; justify-content:center; align-self:center; gap:var(--s-1); min-height:20px; padding:1px var(--s-2); border:1px solid var(--line); border-radius:var(--r-pill); background:var(--bg); color:var(--muted); font-size:var(--fs-1); font-weight:500; line-height:1.4; text-align:center; text-decoration:none; white-space:nowrap }
+.sales-app .chip.ok, .sales-app .pill.hot, .sales-app .pill.ok, .sales-app .sx-chip.ok, .sales-app .pick { background:var(--ok-bg); border-color:var(--ok-line); color:var(--ok); font-weight:600 }
+.sales-app .chip.warn, .sales-app .chip.todo, .sales-app .pill.warn, .sales-app .sx-chip.warn { background:var(--warn-bg); border-color:var(--warn-line); color:var(--warn); font-weight:600 }
+.sales-app .chip.bad, .sales-app .pill.bad, .sales-app .sx-chip.bad { background:var(--bad-bg); border-color:var(--bad-line); color:var(--bad); font-weight:600; white-space:normal; text-align:left; justify-content:flex-start }
+.sales-app .chip.info, .sales-app .pill.info, .sales-app .sx-chip.info { background:color-mix(in srgb, var(--dept) 10%, #fff); border-color:color-mix(in srgb, var(--dept) 30%, #fff); color:var(--dept); font-weight:600 }
+.sales-app .chip.dot::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; flex:none }
+.sales-app .pick { cursor:pointer }
+.sales-app .suggest { position:relative; }
+.sales-app .suglist { position:absolute; z-index:40; left:0; right:0; top:calc(100% + 4px); margin:0; padding:4px; list-style:none; background:#fff; border:1px solid var(--line); border-radius:var(--r-ctl); box-shadow:var(--sh-pop); max-height:360px; overflow:auto; }
+.sales-app .suglist[hidden] { display:none; }
+.sales-app .suglist li { padding:8px 8px; border-radius:var(--r-ctl); cursor:pointer; }
+.sales-app .suglist li b { display:block; font-weight:600; color:var(--ink); }
+.sales-app .suglist li small { display:block; color:var(--muted); font-size:12px; }
+.sales-app .suglist li.on, .sales-app .suglist li[role=option]:hover { background:color-mix(in srgb, var(--dept) 10%, #fff); }
+.sales-app .suglist li.head { cursor:default; padding:4px 8px 2px; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
+.sales-app .suglist li.note { cursor:default; color:var(--muted); font-size:12px; font-style:italic; }
+.sales-app .prog { height:6px; background:var(--bg); border-radius:var(--r-pill); overflow:hidden; margin-top:12px; border:1px solid var(--line); }
+.sales-app .prog i { display:block; height:100%; background:var(--dept); border-radius:var(--r-pill); transition:width .6s ease; }
+.sales-app .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:12px; }
+.sales-app .kpis div { padding:var(--s-3); }
+.sales-app .kpis b { display:block; font-size:26px; font-weight:700; line-height:1.1; letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
+.sales-app .kpis span { color:var(--muted); font-size:12px; }
+.sales-app .task { display:flex; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
+.sales-app .task:last-child { border:0; }
+.sales-app .task.done span { text-decoration:line-through; color:var(--muted); }
+.sales-app .task button { border:1px solid var(--line); background:#fff; border-radius:var(--r-ctl); width:22px; height:22px; cursor:pointer; flex:none; line-height:1; padding:0; }
+.sales-app .task.done button { background:var(--dept); color:#fff; border-color:var(--dept); }
+.sales-app .task .open { margin-left:auto; font-size:12px; }
+.sales-app .filters { display:flex; gap:4px; flex-wrap:wrap; margin:16px 0 12px; align-items:center }
+.sales-app .filters a { display:inline-flex; align-items:center; height:var(--ctl-sm); padding:0 var(--s-3); border:1px solid var(--line); border-radius:var(--r-pill); background:var(--surface); color:var(--ink); text-decoration:none; font-size:var(--fs-2); font-weight:500 }
+.sales-app .filters a small { color:var(--muted); margin-left:3px; }
+.sales-app .filters a.on { background:var(--ink); color:#fff; border-color:var(--ink) }
+.sales-app .filters a.on small { color:#c9ccd1; }
+.sales-app .card.empty { color:var(--muted); text-align:center; padding:var(--s-5) }
+/* the top of a lead card: how warm, the next move and its one button, the plan in one line, readiness folded (lib/sx_approach.php) */
+.sales-app .nextmove { margin:var(--s-3) 0 var(--s-2); padding:var(--s-3) var(--s-4); background:var(--surface-2); border-radius:var(--r-card) }
+.sales-app .nm-top { display:flex; align-items:center; gap:var(--s-2); flex-wrap:wrap; min-height:var(--ctl-sm) }
+.sales-app .nm-move { font-size:var(--fs-3) }
+.sales-app .nm-how { margin:var(--s-1) 0 0; font-size:var(--fs-2); color:var(--ink-2); line-height:1.45 }
+.sales-app .nm-plan { margin:var(--s-2) 0 0; font-size:var(--fs-2) }
+.sales-app .nm-plan .done { color:var(--muted); text-decoration:line-through }
+.sales-app .nm-have { margin-top:var(--s-2) }
+.sales-app .nm-have > summary { display:flex; align-items:center; gap:var(--s-2); cursor:pointer; font-size:var(--fs-2); list-style:none }
+.sales-app .nm-have > summary::-webkit-details-marker { display:none }
+.sales-app .nm-have[open] > summary { margin-bottom:var(--s-2) }
+.sales-app .ap-checks form.inline { margin-top:4px }
+.sales-app .ap-checks form.inline input { height:var(--ctl-sm); max-width:220px }
+.sales-app .ap-meter { width:120px; height:6px; border-radius:var(--r-pill); background:var(--line); overflow:hidden }
+.sales-app .ap-meter i { display:block; height:100%; background:var(--dept); border-radius:var(--r-pill) }
+.sales-app .ap-checks { list-style:none; margin:0; padding:0; display:grid; gap:6px }
+.sales-app .ap-checks li { display:flex; gap:10px; align-items:flex-start }
+.sales-app .ap-checks li > i { flex:none; display:grid; place-items:center; width:20px; height:20px; margin-top:1px; border-radius:50%; font-style:normal; font-size:12px; font-weight:700; background:var(--ok-bg); color:var(--ok) }
+.sales-app .ap-checks li.miss > i { background:var(--warn-bg); color:var(--warn) }
+.sales-app .ap-checks b { display:block; font-size:var(--fs-2); font-weight:600 }
+.sales-app .ap-checks li.ok b { color:var(--ink-2); font-weight:500 }
+.sales-app .ap-checks small { display:block; color:var(--muted); font-size:var(--fs-1); line-height:1.4 }
+.sales-app .resetbar { margin-top:var(--s-6) }
+.sales-app .resetbar form { margin:0 }
+.sales-app .typesel { margin-left:auto; }
+.sales-app .typesel select { height:var(--ctl-sm); font-size:var(--fs-2); width:auto; max-width:230px; }
+.sales-app table.compact th, .sales-app table.compact td { padding:var(--s-1) var(--s-2); font-size:var(--fs-1); }
+.sales-app table.compact input { height:var(--ctl-sm); }
+.sales-app .kpis.audit { grid-template-columns:repeat(6,1fr); }
+.sales-app .btns.stick { position:sticky; bottom:0; background:var(--surface); padding:8px 0; z-index:5; }
+.sales-app .lostf { display:flex; gap:4px; }
+.sales-app .lostf select { min-width:0; flex:1; }
+.sales-app .sx-card { padding:var(--s-4) 20px; }
+/* the same as a card; inside a card it is smaller (below) */
+.sales-app .sx-card h3, .sales-app .sx-card h4 { margin-top:0; }
+.sales-app .sx-chips { display:flex; gap:4px; flex-wrap:wrap; margin:4px 0 8px; }
+.sales-app .sx-table td.num, .sales-app .sx-table th.num { text-align:right; font-variant-numeric:tabular-nums; }
+.sales-app .sx-bar { display:block; height:8px; background:var(--bg); border-radius:var(--r-pill); overflow:hidden; border:1px solid var(--line); }
+.sales-app .sx-bar > i { display:block; height:100%; background:var(--dept); border-radius:var(--r-pill); }
+.sales-app .spark { display:inline-block; vertical-align:middle; width:96px; height:26px; }
+.sales-app .spark polyline { fill:none; stroke:var(--dept); stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
+.sales-app .heat td[data-v] { text-align:center; min-width:44px; font-size:12px; background:color-mix(in srgb, var(--dept) calc(var(--v, 0) * 70%), transparent); }
+.sales-app .sx-toast { position:fixed; left:50%; bottom:70px; transform:translate(-50%,12px); opacity:0; background:#16181d; color:#fff; padding:8px 16px; border-radius:var(--r-pill); font-size:13px; z-index:60; transition:opacity .2s, transform .2s; pointer-events:none; }
+.sales-app .sx-toast.on { opacity:.95; transform:translate(-50%,0); }
+.sales-app .sx-bulk { position:sticky; bottom:0; z-index:15; display:flex; gap:8px; align-items:center; flex-wrap:wrap; background:#fff; border:1px solid var(--line); border-radius:var(--r-card); padding:8px 12px; margin:12px 0; box-shadow:var(--sh-bar); }
+.sales-app .sx-bulk:not(.on) .btn.primary, .sales-app .sx-bulk:not(.on) .btn.danger { opacity:.55; }
+.sales-app .sx-bulk:not(.on) { position:static; box-shadow:none; }
+/* the bulk bar only follows the page once something is ticked */
+.sales-app .sx-bulkn { font-weight:600; margin-right:auto; }
+.sales-app .sx-banner a { color:inherit; text-decoration:underline; }
+.sales-app .card h2 .pill, .sales-app .card h2 .sx-chip { vertical-align:2px; margin-left:4px; }
+.sales-app .filters a:hover { background:var(--bg); }
+.sales-app .filters.subnav { display:none; }
+.sales-app .chips { display:flex; gap:4px; flex-wrap:wrap; }
+.sales-app .stepper { display:flex; gap:8px; margin:0 0 16px; padding:0; list-style:none; flex-wrap:wrap; }
+.sales-app .stepper li { display:flex; align-items:center; gap:8px; color:var(--muted); font-weight:500; padding:4px 12px 4px 4px; border-radius:var(--r-pill); }
+.sales-app .stepper li b { width:24px; height:24px; border-radius:50%; background:var(--line); color:var(--muted); display:grid; place-items:center; font-size:12px; }
+.sales-app .stepper li.on { color:var(--ink); font-weight:600; }
+.sales-app .stepper li.on b { background:var(--dept); color:#fff; }
+.sales-app .stepper li.done b { background:var(--ok-bg); color:var(--ok); }
+.sales-app .wiz { max-width:760px; }
+.sales-app .wiz .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.sales-app .wiz .checks { flex-direction:column; gap:0; align-items:flex-start; }
+.sales-app .wiz textarea { min-height:88px; }
+.sales-app .nextlist { margin:8px 0 0; padding:0; list-style:none; display:grid; gap:8px; }
+.sales-app .nextlist li { display:flex; gap:8px; align-items:flex-start; padding:8px 12px; border:1px solid var(--line); border-radius:var(--r-ctl); background:#fff; }
+.sales-app .nextlist li.ok { background:var(--ok-bg); border-color:var(--ok-line); }
+.sales-app .nextlist li .mark { width:20px; height:20px; border-radius:50%; background:var(--line); flex:none; display:grid; place-items:center; font-size:12px; color:#fff; margin-top:1px; }
+.sales-app .nextlist li.ok .mark { background:var(--ok); }
+.sales-app .card label:first-child, .sales-app .card h2 + label, .sales-app .card .hint + label { margin-top:4px; }
+.sales-app .card .row + label, .sales-app .card .row + .row { margin-top:12px; }
+.sales-app .formbar { position:sticky; bottom:var(--s-2); z-index:6; margin:var(--s-4) 0 var(--s-3); padding:var(--s-2) var(--s-3); background:color-mix(in srgb, var(--surface) 86%, transparent);  border:1px solid var(--line); border-radius:var(--r-card); box-shadow:var(--sh-pop); align-items:center }
+.sales-app .chipbar { display:flex; flex-wrap:wrap; gap:4px; margin:0 0 12px; }
+.sales-app .chipbar .sx-chip { text-decoration:none; }
+.sales-app .card .roster li { padding:8px 0; border-bottom:1px solid var(--line); }
+.sales-app .card .roster li:last-child { border-bottom:0; }
+.sales-app .card .sx-card { padding:var(--s-3); margin:var(--s-2) 0; border-radius:var(--r-ctl); }
+.sales-app .card > .sx-card:first-of-type { margin-top:4px; }
+.sales-app .formbar input[type=email], .sales-app .formbar input[type=text] { flex:1 1 300px; width:auto !important; min-width:300px !important; max-width:420px; }
+/* ===== 5. patterns ===== */
+.sales-app details.card > summary { cursor:pointer; list-style:none; margin:0; min-height:24px }
+.sales-app details.card > summary::-webkit-details-marker { display:none; }
+.sales-app details.card[open] > summary { margin-bottom:12px }
+.sales-app details.drop { position:relative; margin-left:auto; }
+.sales-app details.drop > summary { list-style:none; }
+.sales-app details.drop > summary::-webkit-details-marker { display:none; }
+.sales-app details.drop .menu { position:absolute; right:0; bottom:calc(100% + 6px); z-index:10; background:#fff; border:1px solid var(--line); border-radius:var(--r-card); box-shadow:var(--sh-pop); padding:var(--s-2); display:flex; flex-direction:column; gap:4px; min-width:210px; }
+.sales-app details.drop .menu form { display:block; }
+.sales-app details.drop .menu .btn { width:100%; justify-content:flex-start; }
+.sales-app details.drop .menu textarea { margin:4px 0; }
+.sales-app .log { margin:3px 0; }
+.sales-app #busy { position:fixed; inset:0; z-index:1000; background:rgba(246,247,248,.82);  display:none; align-items:center; justify-content:center; }
+.sales-app #busy.on { display:flex; }
+.sales-app #busy .bcard { background:#fff; border:1px solid var(--line); border-radius:var(--r-card); box-shadow:var(--sh-pop); padding:var(--s-5) var(--s-6); text-align:center; max-width:380px; }
+.sales-app #busy .spin { width:34px; height:34px; border:3px solid var(--line); border-top-color:var(--dept); border-radius:50%; margin:0 auto 12px; animation:sa-spin .8s linear infinite; }
+.sales-app #busy b { display:block; font-size:14px; }
+.sales-app #busy span { display:block; color:var(--muted); font-size:12px; margin-top:4px; }
+@keyframes sa-spin { to { transform:rotate(360deg) } }
+@keyframes sa-rise { from { opacity:0; transform:translateY(6px) } to { opacity:1; transform:none } }
+@keyframes sa-pop { from { opacity:0; transform:translateY(-4px) scale(.98) } to { opacity:1; transform:none } }
+@keyframes sa-unfold { from { opacity:0; transform:translateY(-4px) } to { opacity:1; transform:none } }
+.sales-app > .card, .sales-app > details.card, .sales-app > form > .card, .sales-app .hq-top > .card { animation:sa-rise .35s var(--ease) both }
+.sales-app details:not(.drop)[open] > :not(summary) { animation:sa-unfold .22s var(--ease) both }
+.sales-app details.drop[open] .menu { animation:sa-rise .18s var(--ease) both }
+.sales-app .hq-kpi:nth-child(2) { animation-delay:.04s }
+.sales-app .hq-kpi:nth-child(3) { animation-delay:.08s }
+.sales-app .hq-kpi:nth-child(4) { animation-delay:.12s }
+.sales-app .hq-kpi:nth-child(5) { animation-delay:.16s }
+.sales-app .hq-kpi:nth-child(n+6) { animation-delay:.2s }
+.sales-app details.lead:target { background:color-mix(in srgb, var(--dept) 6%, var(--surface)); box-shadow:inset 3px 0 0 var(--dept); }
+.sales-app details.shared > summary { color:var(--muted) !important; font-weight:500 !important; }
+.sales-app .sx-day { margin:16px 0 8px; font-size:16px; }
+.sales-app .sx-pickbox { display:inline-flex; margin:0 4px 0 0; vertical-align:middle; }
+.sales-app .sx-warn { margin:4px 0 8px; padding-left:16px; color:var(--warn); font-size:12px; }
+.sales-app .sx-log { list-style:none; margin:8px 0 0; padding:0; font-size:12px; color:var(--muted); }
+.sales-app .sx-log span { font-variant-numeric:tabular-nums; margin-right:4px; }
+.sales-app .sx-more { margin:4px 0; }
+.sales-app .sx-more > summary { font-size:12px; }
+.sales-app .sx-slides { display:flex; gap:4px; overflow-x:auto; margin:4px 0 8px; padding-bottom:4px; }
+.sales-app .sx-slides img { height:96px; width:auto; border-radius:var(--r-ctl); border:1px solid var(--line); flex:0 0 auto; }
+.sales-app .sx-done { border-top:1px solid var(--line); padding:4px 0; }
+.sales-app .sx-done:first-of-type { border-top:0; }
+.sales-app header .sx-chip { margin-left:4px; text-decoration:none; }
+.sales-app .sx-print {  }
+.sales-app i.dot { display:inline-block; width:10px; height:10px; border-radius:50%; flex:none; }
+.sales-app .dd { position:relative; }
+.sales-app details.card.director > summary, .sales-app details.card.plat > summary { flex-wrap:nowrap; }
+.sales-app details.card.sec[open] > summary { margin-bottom:0; }
+.sales-app .hq-hero { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; margin:2px 0 16px; }
+.sales-app .hq-hero h1 { font-size:24px; line-height:32px }
+.sales-app .hq-date { margin-bottom:2px; font-size:13px; color:var(--muted); }
+.sales-app .hq-kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; margin-bottom:12px; }
+.sales-app .hq-kpi { display:flex; flex-direction:column; gap:2px; padding:var(--s-4); color:var(--ink); text-decoration:none; transition:border-color .15s, transform .2s var(--ease), box-shadow .2s; animation:sa-rise .5s var(--ease) both; }
+.sales-app .hq-kpi:hover { box-shadow:var(--sh-pop); }
+.sales-app .hq-kpi span { font-size:12px; color:var(--muted); }
+.sales-app .hq-kpi b { margin-top:6px; font-size:28px; font-weight:700; line-height:1.05; letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
+.sales-app .hq-kpi.warn { background:var(--warn-bg); border-color:var(--warn-line); }
+.sales-app .hq-kpi.warn b { color:var(--warn); }
+.sales-app .hq-top { display:grid; grid-template-columns:minmax(0, 1.5fr) minmax(0, 1fr); gap:12px; }
+.sales-app .hq-top .card { margin-bottom:0; }
+.sales-app .hq-headline { margin:0 0 8px; font-size:16px; font-weight:600; line-height:1.4; letter-spacing:-.01em; }
+.sales-app .hq-prio { margin:0; padding-left:16px; display:grid; gap:4px; }
+.sales-app .hq-prio li::marker { color:var(--muted); font-weight:600; }
+.sales-app .hq-needrow { display:flex; align-items:center; gap:8px; margin:0 -6px; padding:8px 4px; border-radius:var(--r-ctl); color:var(--ink); text-decoration:none; }
+.sales-app .hq-needrow:hover { background:var(--bg); }
+.sales-app .hq-needrow small { display:block; color:var(--muted); font-size:13px; line-height:1.35; }
+.sales-app .hq-needrow .sdot { display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:50%; background:var(--line-strong); }
+.sales-app .hq-needrow .sdot.ok { background:#16a34a; }
+.sales-app .hq-needrow .sdot.warn { background:#f59e0b; }
+.sales-app .hq-needrow .go { margin-left:auto; color:var(--muted); font-size:22px; font-style:normal; }
+.sales-app .hq-needsub { display:flex; align-items:center; gap:6px; margin:0 0 2px 44px; padding:4px 6px; border-radius:var(--r-ctl); color:var(--ink-2); font-size:var(--fs-2); text-decoration:none; }
+.sales-app .hq-needsub:hover { background:var(--bg); }
+.sales-app .hq-needsub .sdot { display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--line-strong); flex:none; }
+.sales-app .hq-needsub .sdot.warn { background:#f59e0b; }
+.sales-app .hq-today { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:4px; padding:var(--s-2); }
+.sales-app .hq-today-i { display:flex; flex-direction:column; gap:2px; padding:var(--s-2) var(--s-3); border-radius:var(--r-card); color:var(--ink); text-decoration:none; transition:background .15s; }
+.sales-app .hq-today-i:hover { background:var(--surface-2); }
+.sales-app .hq-today-i span { font-size:var(--fs-1); color:var(--muted); }
+.sales-app .hq-today-i b { font-size:18px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+.sales-app .hq-today-i small { font-size:var(--fs-1); color:var(--muted); }
+.sales-app .hq-biz { display:grid; gap:8px; }
+.sales-app .hq-bizrow { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; padding:var(--s-3); border-left:4px solid var(--bz); color:var(--muted); text-decoration:none; box-shadow:var(--sh-card); }
+.sales-app .hq-bizrow:hover { border-color:#cdd2d9; border-left-color:var(--bz); }
+.sales-app .hq-bizrow.on { box-shadow:var(--ring); }
+.sales-app .hq-bizrow b { margin-right:auto; color:var(--ink); font-size:14px; }
+.sales-app .hq-bizrow i.dot { display:none; }
+.sales-app .hq-bizrow .warn { color:var(--warn); font-weight:600; }
+.sales-app .hq-feed ul { margin:0; padding:0; list-style:none; display:grid; gap:2px; }
+.sales-app .hq-feed li { display:grid; grid-template-columns:96px 120px minmax(0, 1fr); gap:8px; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px; }
+.sales-app .hq-feed li:last-child { border-bottom:0; }
+.sales-app .hq-feed li.tb { grid-template-columns:96px 150px minmax(0, 1fr) auto; align-items:start; }
+.sales-app .hq-feed time { color:var(--muted); }
+.sales-app .hq-feed b { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sales-app .hq-feed li.err span { color:var(--bad); }
+.sales-app .hq-hero .sub { max-width:62ch; }
+.sales-app details.card > summary b { font-weight:600; }
+.sales-app p.hint:has(> .btn), .sales-app p.hint:has(> button.btn) { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.sales-app .rs-grid, .sales-app .wiz .two { align-items:end; }
+.sales-app .rs-grid > div, .sales-app .row > div { display:flex; flex-direction:column; justify-content:flex-end; }
+.sales-app .bt-run { margin-bottom:4px; }
+.sales-app .btgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:12px; margin-top:16px; }
+/* Talk it over: the chat under a message box (lib/sx_chat.php) */
+.sales-app .cc-bar { display:flex; justify-content:flex-end; margin:var(--s-1) 0 0; }
+.sales-app .cc-panel { margin:var(--s-2) 0; padding:var(--s-3); border:1px solid var(--line); border-radius:var(--r-card); background:var(--surface-2); display:grid; gap:var(--s-2); }
+.sales-app .cc-panel[hidden] { display:none; }
+.sales-app .cc-log { display:grid; gap:var(--s-2); max-height:340px; overflow-y:auto; }
+.sales-app .cc-log:empty { display:none; }
+.sales-app .cc-msg { max-width:88%; padding:var(--s-2) var(--s-3); border-radius:var(--r-card); font-size:var(--fs-2); line-height:1.45; overflow-wrap:anywhere; }
+.sales-app .cc-msg b { display:block; font-size:var(--fs-1); font-weight:600; color:var(--dept); margin-bottom:2px; }
+.sales-app .cc-msg.me { justify-self:end; background:var(--dept); color:#fff; }
+.sales-app .cc-msg.agent { justify-self:start; background:var(--surface); border:1px solid var(--line); }
+.sales-app .cc-msg.wait { color:var(--muted); }
+.sales-app .cc-msg.err { border-color:var(--bad-line); color:var(--bad); }
+.sales-app .cc-acts { display:flex; gap:var(--s-2); align-items:center; flex-wrap:wrap; margin-top:var(--s-1); }
+.sales-app .cc-rem { margin-top:var(--s-2); white-space:normal; text-align:left; height:auto; min-height:var(--ctl-sm); }
+.sales-app .cc-chips { display:flex; gap:var(--s-1); flex-wrap:wrap; }
+.sales-app .cc-chip { cursor:pointer; border:1px solid var(--line); background:var(--surface); }
+.sales-app .cc-chip:hover { border-color:var(--dept); color:var(--dept); }
+.sales-app .cc-in { display:flex; gap:var(--s-2); align-items:flex-end; }
+.sales-app .cc-in textarea { flex:1; min-width:0; min-height:var(--ctl-sm); resize:vertical; }
+.sales-app textarea.cc-new { box-shadow:0 0 0 3px color-mix(in srgb, var(--dept) 35%, transparent); transition:box-shadow .3s var(--ease); }
+/* Their progress on a lead (lib/sx_progress.php) */
+.sales-app .pgsteps { margin:var(--s-2) 0 var(--s-3); }
+.sales-app .pgmsg { display:grid; gap:var(--s-2); margin-top:var(--s-3); padding-top:var(--s-3); border-top:1px solid var(--line); }
+/* Social > One-page ad (lib/sx_explainer.php) */
+.sales-app .exgrid { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,6fr); gap:var(--s-4); align-items:start; }
+.sales-app .expic img { display:block; width:100%; height:auto; border-radius:var(--r-card); border:1px solid var(--line); }
+.sales-app .expic .btns { margin-top:var(--s-3); }
+.sales-app .expics { display:flex; gap:var(--s-2); align-items:center; flex-wrap:wrap; min-width:0; }
+.sales-app .expics select { width:auto; max-width:100%; min-width:0; height:var(--ctl-sm); }
+.sales-app .exchat .cc-log { max-height:420px; }
+.sales-app .exshow { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0 var(--s-3); margin-bottom:var(--s-2); }
+@media (max-width:860px) {
+  .sales-app .exgrid { grid-template-columns:minmax(0,1fr); }
+}
+/* the two-pane list page (Leads, Mailbox): folders on the left, the list on the right, like a mail program */
+.sales-app .mailview { display:grid; grid-template-columns:220px minmax(0,1fr); gap:var(--s-5); align-items:start; }
+@media (min-width:1280px) {
+  .sales-app .mailview { grid-template-columns:232px minmax(0,1fr); gap:16px }
+}
+.sales-app .mailside { position:sticky; top:calc(var(--hdr) + 12px); max-height:calc(100vh - var(--hdr) - 24px); overflow:auto; scrollbar-width:thin; }
+.sales-app .folderpane { display:flex; flex-direction:column; gap:var(--s-2); }
+.sales-app .fp-group { display:flex; flex-direction:column; gap:2px; }
+.sales-app .fp-hd { display:flex; align-items:center; gap:6px; min-height:32px; padding:0 var(--s-2); color:var(--ink); font-size:13px; font-weight:600; }
+.sales-app .fp-hd::before { content:""; flex:none; width:6px; height:6px; margin:0 3px 3px 3px; border:solid var(--ink-2); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+/* the open-group chevron */
+.sales-app .fp-item { position:relative; display:flex; align-items:center; gap:var(--s-2); min-height:32px; padding:0 var(--s-2) 0 28px; border-radius:var(--r-ctl); color:var(--ink); font-size:14px; font-weight:400; text-decoration:none; }
+.sales-app .fp-item:hover { background:rgba(0,0,0,.04); color:var(--ink); }
+.sales-app .fp-item.on { background:rgba(0,0,0,.06); font-weight:600; }
+.sales-app .fp-name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sales-app .fp-n { flex:none; font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.sales-app .fp-item.zero .fp-n { visibility:hidden; }
+/* Outlook shows no count for an empty folder */
+.sales-app .fp-item.hot .fp-n { color:var(--dept); font-weight:600; }
+.sales-app .fp-tip { padding:0 var(--s-2) 0 28px; }
+.sales-app .leadlist:not(:has(details.lead)) { display:none; }
+.sales-app .listbar { display:flex; align-items:center; gap:var(--s-3); flex-wrap:wrap; margin:var(--s-5) 0 var(--s-3); }
+.sales-app .listbar h2 { margin:0; font-size:var(--fs-4); font-weight:600; }
+.sales-app .listbar h2 .muted { font-weight:500; margin-left:var(--s-1); }
+.sales-app .cmdbar .runtop { flex-wrap:nowrap; }
+.sales-app .cmdbar .findrow { flex:1 1 auto; min-width:0; max-width:760px; }
+/* on a big screen the find box stays a find box, not a 1200px bar */
+@media (min-width:861px) {
+  .sales-app .cmdbar .runtop { flex-wrap:wrap }
+  .sales-app .cmdbar .findrow { flex:1 1 460px; flex-wrap:nowrap }
+  .sales-app .cmdbar .findrow input[type=text] { min-width:0 }
+  .sales-app .cmdbar .acts { flex:none; margin-left:auto }
+}
+/* one line when it fits; else the buttons drop whole to a second line, right-aligned */
+.sales-app .cmdbar .runline { margin:var(--s-2) 0 0; font-size:var(--fs-1); }
+.sales-app .cmdbar .dd .menu { left:auto; right:0; transform-origin:top right; }
+.sales-app .mailview .cmdbar { box-shadow:var(--sh-card); padding:8px 12px }
+.sales-app .cmdbar .acts .btn:not(.primary), .sales-app .cmdbar .acts .ddbtn:not(.primary) { background:transparent; border-color:transparent; box-shadow:none }
+.sales-app .cmdbar .acts .btn:not(.primary):hover, .sales-app .cmdbar .acts .ddbtn:not(.primary):hover { background:rgba(0,0,0,.05) }
+.sales-app .menu button.item { width:100%; background:none; border:0; font:inherit; font-size:var(--fs-3); text-align:left; cursor:pointer; }
+.sales-app .menu button.item:disabled { color:var(--muted); cursor:default; }
+/* ===== 6. pages ===== */
+.sales-app .layout { display:grid; grid-template-columns:1fr 340px; gap:16px; align-items:start; }
+.sales-app .sticky { position:sticky; top:calc(var(--hdr) + 12px); }
+.sales-app .pk { display:grid; gap:8px; }
+.sales-app .pk label.opt { display:flex; justify-content:space-between; gap:8px; padding:8px 12px; border:1px solid var(--line); border-radius:8px; cursor:pointer; color:var(--ink); font-size:14px; margin:0; }
+.sales-app .pk label.opt:has(input:checked) { border-color:var(--dept); background:color-mix(in srgb, var(--dept) 5%, #fff); }
+.sales-app .pk small { color:var(--muted); display:block; font-size:12px; }
+.sales-app .pk .price { text-align:right; white-space:nowrap; font-size:13px; }
+.sales-app .ex { display:grid; grid-template-columns:1fr 130px 70px; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line) }
+.sales-app .ex:last-child { border-bottom:0; }
+.sales-app .ex .fee { color:var(--muted); font-size:12px; text-align:right; }
+.sales-app .ex .fee input { text-align:right; }
+.sales-app .ex .fee small { display:block; margin-top:2px; }
+.sales-app .pricebox { margin-top:16px; padding-top:16px; border-top:1px solid var(--line); }
+.sales-app .pricebar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:12px; flex-wrap:wrap; }
+.sales-app .total { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--line); }
+.sales-app .total.big { font-size:16px; border-bottom:0; padding-top:12px; }
+.sales-app .total span:last-child { font-variant-numeric:tabular-nums; }
+.sales-app .findrow { display:flex; gap:8px; flex-wrap:wrap; }
+.sales-app .findrow input[type=text] { flex:1 1 280px; }
+.sales-app .findrow input.narrow { flex:0 1 170px; }
+.sales-app .findrow select { width:auto; flex:1 1 180px; }
+.sales-app .findrow input[type=date] { width:auto; }
+.sales-app .findrow .suggest { flex:1 1 280px; }
+.sales-app .findrow .suggest input[type=text] { width:100%; }
+.sales-app .runtop { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+.sales-app .runtop b { display:block; font-size:14px; }
+.sales-app .runtop .muted { font-size:13px; }
+.sales-app .acts { display:flex; gap:8px; flex-wrap:wrap; }
+.sales-app .syncform { display:flex; align-items:center; gap:var(--s-2) }
+/* Leads > Sync with when it last ran */
+.sales-app .director > summary { display:flex; gap:8px; align-items:baseline; font-weight:500 !important; }
+.sales-app .director .lbl { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--dept); font-weight:700; white-space:nowrap; }
+.sales-app .director ol { margin:0 0 8px 16px; padding:0; }
+.sales-app .director li { margin:3px 0; }
+.sales-app .lead .body { padding:4px 16px 16px; border-top:1px solid var(--line); }
+.sales-app .lead .cols { display:grid; grid-template-columns:1fr 1.15fr; gap:var(--s-5); margin-top:var(--s-3); }
+.sales-app .lc-col { display:flex; flex-direction:column; gap:var(--s-3); min-width:0 }
+.sales-app .lc { padding:var(--s-3) var(--s-4); background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card) }
+.sales-app .lc-h { margin:0 0 var(--s-2); font-size:11px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--muted) }
+.sales-app .lc-h .muted { text-transform:none; letter-spacing:0; font-weight:500 }
+.sales-app .lc .research { margin:0; padding:0; background:none; border:0 }
+.sales-app .lc .thread { margin:0; padding:0; border:0 }
+.sales-app .about .ab-person { margin:0 0 var(--s-1); font-size:var(--fs-3) }
+.sales-app .about .ab-lead { margin:0 0 var(--s-2); font-size:var(--fs-3) }
+.sales-app .facts { margin:0 0 var(--s-2); padding-left:18px; font-size:var(--fs-2); line-height:1.5 }
+.sales-app .facts li { margin:2px 0 }
+.sales-app .facts .src, .sales-app .about .src { font-size:var(--fs-1); color:var(--muted) }
+.sales-app .about .ab-reach { margin:0; font-size:var(--fs-2); color:var(--ink-2); overflow-wrap:anywhere }
+.sales-app .ab-more { margin-top:var(--s-2) }
+.sales-app .ab-more > summary { cursor:pointer; font-size:var(--fs-2); color:var(--dept); font-weight:500 }
+.sales-app .ab-more[open] > summary { margin-bottom:var(--s-2) }
+.sales-app .team-line { font-size:var(--fs-2) }
+.sales-app details.lc.hist > summary { cursor:pointer; margin:0 }
+.sales-app details.lc.hist[open] > summary { margin-bottom:var(--s-2) }
+.sales-app .hr-tips { margin:4px 0 0; display:flex; align-items:center; gap:var(--s-2); flex-wrap:wrap }
+.sales-app .msgpanel { padding:var(--s-3) var(--s-4); background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card); box-shadow:var(--sh-card) }
+.sales-app .mp-to > summary { font-size:var(--fs-2); color:var(--ink-2); margin:0 0 var(--s-2) }
+.sales-app .testbar { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2); margin-top:var(--s-3); padding-top:var(--s-3); border-top:1px dashed var(--line) }
+.sales-app .testbar b { font-size:var(--fs-2); margin-right:auto }
+.sales-app .testbar input[type=email] { flex:1 1 200px; width:auto; height:var(--ctl-sm); max-width:260px }
+.sales-app .sigprev { margin:0 0 var(--s-2); padding:var(--s-2) var(--s-3); border-left:3px solid var(--line-strong); background:var(--surface-2); border-radius:0 var(--r-ctl) var(--r-ctl) 0 }
+.sales-app .sigprev span { display:block; font-size:var(--fs-1); color:var(--muted); margin-bottom:2px }
+.sales-app .sigprev pre { margin:0; padding:0; background:none; white-space:pre-wrap; font:var(--fs-2)/1.5 var(--font); color:var(--ink-2) }
+.sales-app .lead .why { margin:0 0 4px; font-size:13px; }
+.sales-app .lead .ev, .sales-app .lead .note { margin:2px 0; }
+.sales-app .lead .thread { margin-top:8px; border-top:1px solid var(--line); padding-top:8px; }
+.sales-app .lead .thread p { margin:4px 0; padding:4px 8px; border-radius:8px; font-size:12px; background:var(--bg); }
+.sales-app .lead .thread p.in { background:var(--ok-bg); }
+.sales-app .lead form.inline { display:flex; gap:4px; margin-top:8px; }
+.sales-app .lead form.msg input, .sales-app .lead form.msg textarea, .sales-app .replybox input, .sales-app .replybox textarea { margin-bottom:4px; }
+.sales-app .lead form.msg label { margin:8px 0 4px; }
+.sales-app .lead .two { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-bottom:4px; }
+.sales-app .replybox { background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:var(--r-ctl); padding:12px; margin-bottom:12px; }
+.sales-app .replybox .warnt { display:block; color:var(--warn); }
+.sales-app .lead .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
+.sales-app .lead .actions form { display:inline; }
+.sales-app details.more > summary { cursor:pointer; color:var(--muted); font-size:13px; margin:4px 0 0; }
+.sales-app .morecard > summary { color:var(--muted) !important; font-weight:500 !important; }
+.sales-app .roster { margin:8px 0 0; padding-left:16px; padding:0; list-style:none; display:grid; gap:8px }
+.sales-app .roster li { margin:3px 0; display:flex; align-items:center; gap:8px }
+.sales-app .lead details.drop .menu form.assign select { width:100%; }
+.sales-app .wacard textarea { margin:8px 0; }
+.sales-app .wahead { display:flex; justify-content:space-between; gap:8px; align-items:flex-start; }
+.sales-app .wacard .btns { margin-top:4px; }
+.sales-app .qr { display:grid; grid-template-columns:130px 1fr auto; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px; }
+.sales-app .qr:last-of-type { border:0; }
+.sales-app .qr span { color:var(--muted); }
+.sales-app .focusbar { display:flex; align-items:center; gap:12px; margin:16px 0 8px; }
+.sales-app .composer { background:var(--bg); border:1px solid var(--line); border-radius:var(--r-ctl); padding:8px 12px; margin-bottom:8px; }
+.sales-app .composer b { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--dept); }
+.sales-app .composer .cgrid { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin:8px 0 2px; }
+.sales-app .composer select { height:var(--ctl-sm); font-size:var(--fs-2); }
+.sales-app .composer .btns { align-items:center; margin-top:8px; }
+.sales-app .aibox > summary { cursor:pointer; color:var(--dept); font-size:13px; font-weight:600; margin:2px 0 4px; }
+.sales-app .logoprev { display:flex; align-items:center; gap:12px; margin:4px 0 8px; padding:8px; background:var(--bg); border:1px solid var(--line); border-radius:var(--r-ctl); }
+.sales-app .logoprev img { height:48px; width:auto; max-width:200px; object-fit:contain; }
+.sales-app .logoprev img.sq { width:48px; border-radius:var(--r-ctl); }
+.sales-app .linkbox { margin:12px 0; padding:12px 12px; background:var(--bg); border:1px solid var(--line); border-radius:var(--r-ctl); }
+.sales-app .lpcard { display:flex; gap:12px; overflow:hidden; margin:8px 0; max-width:520px; }
+.sales-app .lpcard img { width:150px; object-fit:cover; flex:none; }
+.sales-app .lpcard div { padding:8px 12px; }
+.sales-app .lpcard b { display:block; }
+.sales-app .lpcard span { display:block; color:var(--muted); font-size:12px; margin:2px 0; }
+.sales-app .lpcard small { color:var(--muted); font-size:12px; }
+.sales-app .split { display:grid; grid-template-columns:1fr 1.2fr; gap:16px; margin-top:12px; }
+.sales-app .split .linkbox { margin:0; }
+.sales-app .linkbox .lpcard img { width:110px; }
+.sales-app .spost .sgrid { display:grid; grid-template-columns:200px minmax(0, 1fr); gap:16px; }
+.sales-app .spost .sgrid > * { min-width:0 }
+.sales-app .sthumb img { width:200px; height:200px; object-fit:cover; border-radius:var(--r-ctl); border:1px solid var(--line); }
+.sales-app .sthumb .reel { width:200px; height:200px; display:grid; place-items:center; text-align:center; background:var(--bg); border:1px dashed var(--line); border-radius:var(--r-ctl); color:var(--muted); font-size:13px; }
+.sales-app .spost textarea, .sales-app .spost input[type=text] { margin-bottom:4px; }
+.sales-app .cmt { border-bottom:1px solid var(--line); padding:8px 0; }
+.sales-app .cmt p { margin:0 0 4px; }
+.sales-app .rp { margin:4px 0; font-size:13px; }
+.sales-app .rp > span:first-child { color:var(--muted); display:inline-block; width:56px; }
+.sales-app ol.fbsteps { list-style:none; counter-reset:fb; margin:8px 0 0; padding:0; display:grid; gap:8px; }
+.sales-app ol.fbsteps > li { counter-increment:fb; position:relative; padding:12px 16px 12px 54px; background:#fff; border:1px solid var(--line); border-radius:var(--r-card); }
+.sales-app ol.fbsteps > li::before { content:counter(fb); position:absolute; left:16px; top:14px; width:26px; height:26px; border-radius:50%; background:var(--dept); color:#fff; font-size:13px; font-weight:700; display:grid; place-items:center; }
+.sales-app ol.fbsteps h4 { margin:2px 0 8px; font-size:16px; font-weight:600; }
+.sales-app ol.fbsteps p { margin:0 0 8px; font-size:13px; }
+.sales-app ol.fbsteps .hint { margin:8px 0 0; }
+.sales-app details.fbconnect > summary { cursor:pointer; color:var(--dept); font-size:14px; font-weight:600; margin:4px 0 4px; }
+.sales-app .fb-head { display:flex; gap:16px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:8px; }
+.sales-app .fb-head > div:first-child { flex:1 1 280px; min-width:0; }
+.sales-app .btn.fb-go { background:#1877f2; border-color:#1877f2; color:#fff; font-weight:600; }
+.sales-app .btn.fb-go:hover { background:#166fe5; border-color:#166fe5; }
+.sales-app .btn.fb-go span { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:#fff; color:#1877f2; font-weight:800; font-size:14px; line-height:1; margin-right:4px; }
+.sales-app form.fbpick { margin:8px 0; padding:12px 16px; border:1px solid var(--line); border-radius:var(--r-card); background:var(--bg); }
+.sales-app label.fbpage { display:flex; gap:8px; align-items:center; padding:6px 0; }
+.sales-app .fb-uri { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0 0 8px; }
+.sales-app .fb-uri code { overflow-wrap:anywhere; padding:6px 8px; background:var(--bg); border:1px solid var(--line); border-radius:var(--r-ctl); font-size:12px; }
+.sales-app details.plat > summary { display:flex; gap:8px; align-items:center; }
+.sales-app .kit img.kprof { width:96px; height:96px; border-radius:50%; border:1px solid var(--line); display:block; margin:4px 0 4px; object-fit:cover; }
+.sales-app .kit img.kcover { width:100%; max-width:420px; border-radius:8px; border:1px solid var(--line); display:block; margin:4px 0 4px; }
+.sales-app .research { margin:8px 0; padding:8px 12px; background:var(--bg); border:1px solid var(--line); border-radius:var(--r-ctl); font-size:13px; }
+.sales-app .research p { margin:4px 0; }
+.sales-app .research .opp { margin-top:8px; }
+.sales-app .research .hook { font-style:italic; display:flex; gap:8px; align-items:center; justify-content:space-between; }
+.sales-app details.fbpost > summary { display:grid; grid-template-columns:auto 1fr auto; gap:12px; align-items:center; }
+.sales-app details.fbpost > summary img { width:56px; height:56px; object-fit:cover; border-radius:8px; }
+.sales-app details.fbpost .txt b { display:block; font-size:12px; color:var(--muted); font-weight:600; }
+.sales-app details.fbpost .eng { font-size:12px; color:var(--muted); white-space:nowrap; }
+.sales-app .fbedit { margin:8px 0; }
+.sales-app .fbc { border-top:1px solid var(--line); padding:8px 0; }
+.sales-app .fbc p { margin:0 0 4px; font-size:13px; }
+.sales-app .fbc .rep { margin-left:16px; padding:4px 8px; background:var(--bg); border-radius:8px; }
+.sales-app .fbc.hiddenc { opacity:.6; }
+.sales-app .fbthread p { margin:4px 0; padding:4px 8px; border-radius:8px; font-size:13px; max-width:80%; }
+.sales-app .fbthread p.them { background:var(--bg); }
+.sales-app .fbthread p.us { background:var(--ok-bg); margin-left:auto; }
+.sales-app .msgbox { background:var(--bg); border-radius:8px; padding:8px 8px; font-size:13px; margin:4px 0; white-space:pre-wrap; }
+.sales-app .ptask { display:grid; grid-template-columns:60px 1fr; gap:12px; border-top:1px solid var(--line); padding:12px 0; }
+.sales-app .ptask .pwhen { font-weight:700; font-size:14px; }
+.sales-app .ptask p { margin:0; font-size:13px; }
+.sales-app .ptask.done { opacity:.5; }
+.sales-app .cl .clhead { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; font-size:13px; }
+.sales-app .cl.delete { border-left:4px solid #c0392b; }
+.sales-app .cl.rewrite { border-left:4px solid #e0a800; }
+.sales-app .cl.applied { opacity:.55; }
+.sales-app .cl .clpic { width:90px; height:90px; object-fit:cover; border-radius:8px; float:left; margin:0 8px 4px 0; }
+.sales-app .today .todo { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; }
+.sales-app .today .todo form { margin:0; }
+.sales-app details.sugg { border-top:1px solid var(--line); padding:8px 0; }
+.sales-app details.sugg > summary { display:flex; gap:8px; align-items:center; flex-wrap:wrap; cursor:pointer; }
+.sales-app details.sugg > summary .muted { flex:1; font-size:12px; }
+.sales-app details.sugg form.inl { margin:0; }
+.sales-app .sitem { border-left:3px solid var(--line); padding:4px 0 4px 12px; margin:8px 0; }
+.sales-app .sitem p { margin:0 0 4px; font-size:13px; }
+.sales-app .sitem .said { background:var(--bg); padding:4px 8px; border-radius:8px; }
+.sales-app details.sugg.delete .sitem { border-left-color:#c0392b; }
+.sales-app details.sugg.reply .sitem { border-left-color:#2e7d32; }
+.sales-app .starter { border:1px solid var(--line); border-radius:8px; padding:8px 8px; margin:4px 0; font-size:13px; }
+.sales-app .starter p { margin:4px 0 4px; }
+.sales-app .withpage { display:grid; grid-template-columns:minmax(0,1fr) 524px; gap:16px; align-items:start; }
+.sales-app .wppage { position:sticky; top:calc(var(--hdr) + 12px); padding:var(--s-2); overflow:hidden; }
+.sales-app .wppage .wphead { display:flex; gap:4px; align-items:center; margin-bottom:8px; }
+.sales-app .wppage .wphead b { flex:1; }
+.sales-app .wppage iframe { width:100%; max-width:500px; display:block; margin:0 auto; background:#f0f2f5; border-radius:8px; }
+.sales-app .unm { display:flex; gap:12px; justify-content:space-between; align-items:flex-start; padding:8px 0; border-top:1px solid var(--line); font-size:13px; }
+.sales-app .unm form { display:flex; gap:4px; flex-wrap:wrap; align-items:center; max-width:480px; justify-content:flex-end; }
+.sales-app .unm select { max-width:220px; }
+.sales-app .approvebar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; background:var(--ok-bg); border:1px solid var(--ok-line); border-radius:var(--r-ctl); padding:8px 12px; margin-bottom:8px; font-size:13px; }
+.sales-app .approvebar label { display:flex; align-items:center; gap:6px; margin:0; color:var(--ink-2); white-space:nowrap }
+.sales-app .approvebar input[type=datetime-local] { width:auto; height:var(--ctl-sm); font-size:var(--fs-2) }
+.sales-app .approvebar .hint { margin:0 }
+.sales-app .repttl { font-size:16px; margin:16px 0 8px; }
+.sales-app .repcard { border-left:3px solid #f0b429; }
+.sales-app .repcard textarea { margin:4px 0; }
+.sales-app .repcard .hint.in { background:var(--ok-bg); border-radius:8px; padding:4px 8px; }
+.sales-app details.sec > summary, .sales-app details.card > summary { display:flex; align-items:center; gap:8px; cursor:pointer; list-style:none; margin:0; }
+.sales-app details.sec > summary { font-weight:600; font-size:14px; color:var(--ink); }
+.sales-app details.sec > summary::-webkit-details-marker, .sales-app details.card > summary::-webkit-details-marker { display:none; }
+.sales-app details.sec > summary::after, .sales-app details.card > summary::after { content:""; margin-left:auto; width:8px; height:8px; border-right:2px solid var(--muted); border-bottom:2px solid var(--muted); transform:rotate(45deg) translateY(-2px); transition:transform .15s; flex:none; }
+.sales-app details.sec[open] > summary::after, .sales-app details.card[open] > summary::after { transform:rotate(-135deg) translateY(-2px); }
+.sales-app details.sec > .secbody { margin-top:12px; }
+.sales-app .bizgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:12px; margin-bottom:16px; }
+.sales-app .bizcard { border-top:3px solid var(--bz, var(--accent)); padding:var(--s-3) var(--s-4); display:flex; flex-direction:column; gap:var(--s-2); }
+.sales-app .bizcard.on { box-shadow:var(--ring); }
+.sales-app .bizcard .bzhead { display:flex; align-items:center; gap:8px; }
+.sales-app .bizcard .bzhead img { height:36px; width:auto; max-width:90px; object-fit:contain; }
+.sales-app .bizcard .bzhead img.sq { width:36px; border-radius:8px; }
+.sales-app .bizcard b { font-size:14px; }
+.sales-app .bizcard small { color:var(--muted); display:block; }
+.sales-app .bizcard.add { border-style:dashed; border-top-style:dashed; align-items:center; justify-content:center; text-align:center; color:var(--muted); text-decoration:none; min-height:130px; }
+.sales-app .bizcard.add:hover { background:var(--bg); color:var(--ink); }
+.sales-app .lpgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(270px, 1fr)); gap:8px; }
+.sales-app .lptpl { display:flex; flex-direction:column; gap:4px; padding:12px 12px; border:1px solid var(--line); border-radius:var(--r-card); background:#fff; cursor:pointer; margin:0; color:var(--ink); font-size:13px; }
+.sales-app .lptpl:has(input:checked) { border-color:var(--dept); box-shadow:var(--ring); }
+.sales-app .lptpl.off { opacity:.6; cursor:not-allowed; }
+.sales-app .lptpl .lphead { display:flex; gap:8px; align-items:center; font-size:14px; }
+.sales-app .lpshot { display:flex; flex-direction:column; gap:4px; padding:12px 12px; border-radius:var(--r-ctl); background:var(--dept); color:#fff; font-size:13px; }
+.sales-app .lpshot b { font:700 16px/1.15 Georgia,"Times New Roman",serif; }
+.sales-app .lpshot i { font-style:normal; opacity:.92; }
+.sales-app .lpshot em { font-style:normal; font-weight:700; align-self:flex-start; margin-top:3px; padding:4px 12px; border-radius:var(--r-pill); background:#fff; color:var(--dept); }
+.sales-app .lpcap { display:block; margin-top:4px; padding:8px 8px; background:var(--bg); border-radius:8px; font-size:13px; color:var(--ink); white-space:normal; }
+.sales-app .gapfix { margin:8px 0; padding:8px 8px; border:1px dashed var(--line); border-radius:8px; }
+.sales-app .gapfix form.inline { flex-wrap:wrap; margin-top:4px; }
+.sales-app .gapfix input { flex:1 1 170px; min-width:0; }
+.sales-app .roster li div { min-width:0; }
+.sales-app .roster small { display:block; color:var(--muted); font-size:12px; line-height:1.3; }
+.sales-app .roster em { margin-left:auto; padding-left:8px; font-size:12px; font-style:normal; color:var(--ok); text-align:right; }
+.sales-app .roster li.off em { color:var(--warn); }
+.sales-app .idearow { display:flex; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); }
+.sales-app .idearow > span { flex:1; min-width:0; }
+.sales-app .idearow.off > span { color:var(--muted); }
+.sales-app .idearow form { margin:0; }
+.sales-app .proofrow { margin-bottom:12px; padding-bottom:12px; border-bottom:1px dashed var(--line); }
+.sales-app .proofrow input, .sales-app .proofrow select, .sales-app .proofrow textarea { margin-bottom:4px; }
+.sales-app .crew { display:flex; flex-wrap:wrap; gap:4px 16px; margin:4px 0 12px; }
+.sales-app .lead .tags, .sales-app .btns, .sales-app .findrow, .sales-app .sxh, .sales-app .sxb, .sales-app .sx-chips, .sales-app .opt-chans, .sales-app .chips, .sales-app .shead, .sales-app .runtop, .sales-app .acts, .sales-app .headacts, .sales-app .wahead, .sales-app .opt-sum, .sales-app .opt-top, .sales-app .chipbar, .sales-app form.inline, .sales-app .inl { align-items:center; }
+.sales-app .findrow:has(input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select) .btn.small, .sales-app form.inline:has(input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select) .btn.small, .sales-app .inl:has(input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select) .btn.small, .sales-app .btns:has(> .btn:not(.small)) .btn.small, .sales-app .btns:has(> form > .btn:not(.small)) .btn.small, .sales-app .btns:has(input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select) .btn.small { height:var(--ctl); }
+.sales-app .findrow > .btn, .sales-app .findrow > button { flex:none; }
+.sales-app .layout .sticky .card:has(> .btn) { display:flex; flex-direction:column; gap:8px; }
+.sales-app .layout .sticky .card:has(> .btn) > .btn { width:100%; margin:0; }
+.sales-app .layout .sticky .card:has(> .btn) > label.check { margin:0; }
+.sales-app .layout .sticky .card:has(> .btn) > .hint { margin:2px 0 0; }
+.sales-app .btkit { display:flex; flex-direction:column; gap:var(--s-2); padding:var(--s-3); }
+.sales-app .btpics { position:relative; margin-bottom:34px }
+.sales-app .btcover { display:block; width:100%; height:auto; aspect-ratio:820/312; object-fit:cover; border-radius:var(--r-ctl); background:#e9e4da; }
+.sales-app .btprof { position:absolute; left:2.6%; bottom:0; width:20.5%; aspect-ratio:1; border-radius:50%; border:3px solid #fff; background:#fff; box-shadow:0 2px 8px rgba(0, 0, 0, .18); transform:translateY(62%); border-width:3px }
+.sales-app .btmeta { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+.sales-app .btwords { margin:0; line-height:1.4; }
+.sales-app .pdthumb { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:var(--r-ctl); background:#e9e4da; }
+.sales-app .pdissues { margin:0; padding-left:16px; display:grid; gap:2px; }
+.sales-app dl.shot { display:grid; grid-template-columns:max-content 1fr; gap:3px 12px; margin:0; font-size:13px; }
+.sales-app dl.shot dt { color:var(--muted); font-size:12px; padding-top:1px; }
+.sales-app dl.shot dd { margin:0; }
+.sales-app .ideaboom { margin:4px 0 8px; padding:12px 12px; border:1px solid var(--line); border-radius:var(--r-card); background:var(--bg); }
+.sales-app .opt-alts { margin:4px 0 0; }
+.sales-app .opt-alt { display:flex; align-items:center; justify-content:space-between; gap:8px 12px; flex-wrap:wrap; margin:4px 0; padding:8px 12px; border:1px solid var(--line); border-radius:var(--r-ctl); background:#fff; }
+.sales-app .opt-alt-t { flex:1 1 260px; min-width:0; }
+.sales-app .opt-alt-t span { display:block; overflow-wrap:anywhere; }
+.sales-app .opt-alt-t small { display:block; margin-top:2px; font-size:12px; }
+.sales-app .opt-alt .btns { margin:0; flex:none; }
+/* utilities: they replace inline styles. Spacing steps are the --s-* scale; !important so a utility wins over a component's own margin */
+.sales-app .m-0 { margin:0 !important }
+.sales-app .mt-0 { margin-top:0 !important }
+.sales-app .mt-1 { margin-top:var(--s-1) !important }
+.sales-app .mt-2 { margin-top:var(--s-2) !important }
+.sales-app .mt-3 { margin-top:var(--s-3) !important }
+.sales-app .mt-4 { margin-top:var(--s-4) !important }
+.sales-app .mb-0 { margin-bottom:0 !important }
+.sales-app .mb-1 { margin-bottom:var(--s-1) !important }
+.sales-app .mb-2 { margin-bottom:var(--s-2) !important }
+.sales-app .mb-3 { margin-bottom:var(--s-3) !important }
+.sales-app .my-1 { margin-top:var(--s-1) !important; margin-bottom:var(--s-1) !important }
+.sales-app .my-2 { margin-top:var(--s-2) !important; margin-bottom:var(--s-2) !important }
+.sales-app .my-3 { margin-top:var(--s-3) !important; margin-bottom:var(--s-3) !important }
+.sales-app .ml-4 { margin-left:var(--s-4) !important }
+.sales-app .right { margin-left:auto !important }
+.sales-app .p-0 { padding:0 !important }
+.sales-app .py-3 { padding-top:var(--s-3) !important; padding-bottom:var(--s-3) !important }
+.sales-app .px-4 { padding-left:var(--s-4) !important; padding-right:var(--s-4) !important }
+.sales-app .t-sm { font-size:var(--fs-2) !important }
+.sales-app .t-xs { font-size:var(--fs-1) !important }
+.sales-app .t-md { font-size:var(--fs-3) !important }
+.sales-app .stack { display:flex; flex-direction:column; gap:var(--s-3) }
+.sales-app .cluster { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2) }
+.sales-app .grow { flex:1 1 auto; min-width:0 }
+.sales-app .nowrap { white-space:nowrap }
+.sales-app .tnum { font-variant-numeric:tabular-nums }
+.sales-app .w-full { width:100% }
+.sales-app .center { text-align:center }
+/* small shared pieces that used to be inline styles */
+.sales-app .t-bad { color:var(--bad) }
+.sales-app .t-ok { color:var(--ok) }
+.sales-app .mt-5 { margin-top:var(--s-5) !important }
+.sales-app .mt-6 { margin-top:var(--s-6) !important }
+.sales-app .plain-list { margin:0; padding:0; list-style:none }
+.sales-app fieldset.plain { border:0; padding:0; margin:0; min-width:0 }
+.sales-app .splitrow { display:flex; gap:var(--s-3); justify-content:space-between; padding:var(--s-1) 0; border-bottom:1px solid var(--line) }
+.sales-app .qrbox { width:150px; padding:var(--s-2); background:var(--surface); border:1px solid var(--line) }
+.sales-app .replybox.ok { background:var(--ok-bg); border-color:var(--ok-line) }
+.sales-app iframe.fbplug { border:0 }
+.sales-app img.thumb { max-width:220px; border-radius:var(--r-ctl) }
+.sales-app .cover-full { display:block; width:100%; max-width:560px; margin-bottom:var(--s-2); border-radius:var(--r-ctl) }
+.sales-app .r-card { border-radius:var(--r-card) }
+.sales-app .opt-choice { margin-top:var(--s-2); padding:var(--s-2) var(--s-3); border:1px solid var(--line); border-radius:var(--r-ctl) }
+.sales-app .opt-choice.chosen { border-color:var(--dept) }
+.sales-app label b { color:var(--ink) }
+.sales-app .sum { margin:0; color:var(--ink); font-weight:600 }
+.sales-app th.w-icon { width:36px }
+.sales-app .btn.signed { border-color:var(--ok); color:var(--ok) }
+.sales-app .card.flush { padding:0 }
+.sales-app .card.flush > summary { padding:var(--s-4) 20px }
+.sales-app .flush-body { padding:0 20px var(--s-4) }
+/* screens that used to carry their own <style>: Channels, Profiles and Audit, Numbers and Results, Studio, post channel variants */
+.sales-app pre, .sales-app .sxv pre, .sales-app .opt-pre, .sales-app .sx-var pre { white-space:pre-wrap; word-break:break-word; margin:var(--s-2) 0; padding:var(--s-2) var(--s-3); background:var(--bg); border-radius:var(--r-ctl); font:var(--fs-2)/1.45 inherit }
+.sales-app .sxh { display:flex; gap:var(--s-2); align-items:center; flex-wrap:wrap }
+.sales-app .sxb { display:flex; gap:var(--s-2); align-items:center; flex-wrap:wrap; margin:var(--s-2) 0 }
+.sales-app .sxv .sx-card { padding:var(--s-3); margin:var(--s-2) 0 }
+.sales-app .warnt, .sales-app .sx-var .vw { color:var(--warn); font-size:var(--fs-1); margin:2px 0 }
+.sales-app form.inl { display:inline-flex; gap:var(--s-2); align-items:center; flex-wrap:wrap }
+.sales-app .score, .sales-app .opt-score { font-size:var(--fs-6); font-weight:600; line-height:1 }
+.sales-app .sxcols { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:var(--s-3) }
+.sales-app img.kitp { display:block; max-width:170px; margin:var(--s-2) 0; border-radius:var(--r-ctl) }
+.sales-app .opt-it { margin:var(--s-2) 0 }
+.sales-app .opt-it input[type=text], .sales-app .opt-it textarea, .sales-app .opt-it select { width:100%; margin-top:var(--s-2) }
+.sales-app .opt-hours > div { display:flex; gap:var(--s-2); align-items:center; flex-wrap:wrap; margin:var(--s-1) 0 }
+.sales-app .opt-hours .check { min-width:130px }
+.sales-app .opt-hours input[type=time] { width:auto }
+.sales-app .opt-top { display:flex; gap:var(--s-4); align-items:center; flex-wrap:wrap }
+.sales-app .opt-chans { display:flex; gap:var(--s-2); flex-wrap:wrap; margin:var(--s-3) 0 0 }
+.sales-app .opt-chans a { text-decoration:none }
+.sales-app .opt-sum { display:flex; gap:var(--s-2); align-items:center; flex-wrap:wrap }
+.sales-app .aa-fix { margin:var(--s-3) 0 }
+.sales-app .aa-fix > .sxh { display:flex; gap:var(--s-2); align-items:center; flex-wrap:wrap }
+.sales-app .aa-fix .opt-it { margin:var(--s-2) 0 0; box-shadow:none }
+.sales-app .aa-post textarea { width:100% }
+.sales-app .rs-wrap { overflow-x:auto }
+.sales-app .rs td.n, .sales-app .rs th.n { text-align:right; white-space:nowrap }
+.sales-app .rs tr.thin td { color:var(--muted) }
+.sales-app .rs-report { margin:0; padding:var(--s-3) var(--s-4); white-space:pre-wrap; background:var(--bg); border-radius:var(--r-ctl); font:var(--fs-2)/1.55 inherit }
+.sales-app .rs-heat td { min-width:64px; text-align:center; border:1px solid var(--line) }
+.sales-app .rs-heat td small { display:block; color:var(--muted); font-size:var(--fs-1) }
+.sales-app .rs-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:var(--s-2) }
+.sales-app .rs-grid input, .sales-app .rs-grid select { width:100% }
+.sales-app .rs-note { margin:var(--s-2) 0; color:var(--muted); font-size:var(--fs-1) }
+.sales-app .rs-chip.me { background:var(--warn-bg); border-color:var(--warn-line); color:var(--warn) }
+.sales-app .stu .prevwrap { position:relative; max-width:820px; margin:var(--s-2) 0 17% }
+.sales-app .stu .crop { position:relative; overflow:hidden; aspect-ratio:820/312; border-radius:var(--r-card); background:#222; box-shadow:var(--sh-pop) }
+.sales-app .stu .crop img { position:absolute; left:0; top:50%; transform:translateY(-50%); display:block; width:100% }
+.sales-app .stu .avatar { position:absolute; left:2.6%; bottom:0; transform:translateY(62%); width:20.5%; aspect-ratio:1; overflow:hidden; border:5px solid #fff; border-radius:50%; background:#fff; box-shadow:var(--sh-pop) }
+.sales-app .stu .avatar img { display:block; width:100%; height:100% }
+.sales-app .stu .top { display:grid; grid-template-columns:minmax(0, 820px) 1fr; gap:var(--s-5); align-items:start }
+.sales-app .stu .gal { display:grid; grid-template-columns:repeat(auto-fill, minmax(176px, 1fr)); gap:var(--s-3); margin-top:var(--s-2) }
+.sales-app .stu .gal button { all:unset; position:relative; display:block; width:100%; overflow:hidden; border:2px solid transparent; border-radius:var(--r-ctl); cursor:pointer }
+.sales-app .stu .gal button.on, .sales-app .stu .pgal button.on img, .sales-app .stu .pal button.on i, .sales-app .stu .hist a.on img { border-color:var(--dept) }
+.sales-app .stu .gal img { display:block; width:100% }
+.sales-app .stu .gal span { display:block; padding:var(--s-1) var(--s-2); background:var(--bg); font-size:var(--fs-1) }
+.sales-app .stu .pgal { display:flex; gap:var(--s-3); flex-wrap:wrap; margin-top:var(--s-2) }
+.sales-app .stu .pgal button { all:unset; width:104px; text-align:center; font-size:var(--fs-1); cursor:pointer }
+.sales-app .stu .pgal img { display:block; width:96px; height:96px; margin:0 auto var(--s-1); border:3px solid transparent; border-radius:50% }
+.sales-app .stu .pal { display:flex; gap:var(--s-3); flex-wrap:wrap; margin-top:var(--s-2) }
+.sales-app .stu .pal button { all:unset; width:92px; text-align:center; font-size:var(--fs-1); cursor:pointer }
+.sales-app .stu .pal i { position:relative; display:block; height:44px; border:2px solid transparent; border-radius:var(--r-ctl) }
+.sales-app .stu .pal i b { position:absolute; right:var(--s-2); bottom:var(--s-2); width:14px; height:14px; border:2px solid rgba(255,255,255,.7); border-radius:50% }
+.sales-app .stu .all { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:var(--s-4); margin-top:var(--s-2) }
+.sales-app .stu .all img { display:block; width:100%; border:1px solid var(--line); border-radius:var(--r-ctl) }
+.sales-app .stu .sizes { display:flex; gap:var(--s-4); flex-wrap:wrap; align-items:flex-end; margin-top:var(--s-2) }
+.sales-app .stu .sizes figure { margin:0; text-align:center; font-size:var(--fs-1) }
+.sales-app .stu .sizes img { display:block; margin:0 auto var(--s-1); border-radius:50% }
+.sales-app .stu .hist { display:flex; gap:var(--s-3); flex-wrap:wrap; margin-top:var(--s-2) }
+.sales-app .stu .hist a { width:150px; text-decoration:none; font-size:var(--fs-1) }
+.sales-app .stu .hist img { display:block; width:100%; border:2px solid transparent; border-radius:var(--r-ctl) }
+.sales-app .stu .ed input[type=text], .sales-app .stu .ed textarea, .sales-app .stu .ed select { width:100% }
+.sales-app .stu .ed .cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:var(--s-3) }
+.sales-app .stu .colors { display:flex; gap:var(--s-4); flex-wrap:wrap; margin-top:var(--s-2) }
+.sales-app .stu .colors label { display:flex; align-items:center; gap:var(--s-2); font-size:var(--fs-2) }
+.sales-app .stu .colors input { width:44px; height:var(--ctl-sm); padding:0 }
+.sales-app .sx-var { margin-top:var(--s-3) }
+.sales-app .sx-var > summary { cursor:pointer; font-size:var(--fs-2); font-weight:600 }
+.sales-app .sx-var .vch { margin:var(--s-2) 0; padding:var(--s-2) var(--s-3) }
+.sales-app .sx-var .vch > summary { cursor:pointer; font-size:var(--fs-2) }
+.sales-app .sx-var .vb { display:flex; gap:var(--s-2); flex-wrap:wrap; margin:var(--s-2) 0 }
+.sales-app .delta { font-weight:500 }
+.sales-app .goalbar { flex:1 1 120px; height:8px; overflow:hidden; border-radius:var(--r-pill); background:var(--line) }
+.sales-app .goalbar i { display:block; height:100%; background:var(--dept) }
+.sales-app .goalbar i.full { background:var(--ok) }
+.sales-app .goalnote { min-width:170px; color:var(--muted); font-size:var(--fs-1) }
+/* ===== 7. responsive and print ===== */
+@media (max-width:900px) {
+  .sales-app .layout { grid-template-columns:1fr; }
+  .sales-app .mailview { grid-template-columns:minmax(0,1fr); gap:var(--s-3); }
+  .sales-app .mailside { position:static; max-height:none; overflow:visible; }
+  .sales-app .folderpane { flex-direction:row; overflow-x:auto; gap:var(--s-1); scrollbar-width:none; }
+  .sales-app .fp-group { flex-direction:row; gap:var(--s-1); flex:none; }
+  .sales-app .fp-hd, .sales-app .fp-tip { display:none; }
+  .sales-app .fp-item { flex:none; padding:0 var(--s-3); background:rgba(0,0,0,.05); border-radius:var(--r-pill); font-size:13px; }
+  .sales-app .fp-item.on { background:color-mix(in srgb, var(--dept) 12%, var(--surface)); color:var(--dept); }
+  .sales-app .fp-item.on::before { display:none; }
+  .sales-app .fp-item.zero .fp-n { visibility:visible; }
+  .sales-app .cmdbar .runtop { flex-wrap:wrap; }
+  .sales-app .sticky { position:static; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .sales-app .spin, .sales-app .prog i { animation:none !important; }
+}
+@media (max-width:820px) {
+  .sales-app .kpis { grid-template-columns:1fr 1fr; }
+  .sales-app .lead .cols { grid-template-columns:1fr; }
+  .sales-app details.drop .menu { left:0; right:auto; }
+  .sales-app .qr { grid-template-columns:1fr; }
+  .sales-app .composer .cgrid { grid-template-columns:1fr; }
+  .sales-app .lpcard { flex-direction:column; }
+  .sales-app .lpcard img { width:100%; max-height:160px; }
+  .sales-app .split { grid-template-columns:1fr; }
+  .sales-app .spost .sgrid { grid-template-columns:minmax(0, 1fr); }
+  .sales-app ol.fbsteps > li { padding-left:16px; padding-top:50px; }
+  .sales-app ul.perms { grid-template-columns:1fr; }
+  .sales-app .subnav { flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; scrollbar-width:thin; }
+  .sales-app .subnav a { flex:none; white-space:nowrap; }
+  .sales-app .kpis.audit { grid-template-columns:repeat(3,1fr); }
+}
+@media (max-width:1180px) {
+  .sales-app .withpage { grid-template-columns:1fr; }
+  .sales-app .wppage { position:static; }
+}
+@media (max-width:820px) {
+  .sales-app .unm { flex-direction:column; }
+  .sales-app .unm form { max-width:none; }
+}
+@media print {
+  .sales-app header, .sales-app nav, .sales-app .subnav, .sales-app .btns, .sales-app .sx-bulk, .sales-app .btn, .sales-app .flash, .sales-app #busy { display:none !important; }
+  .sales-app .card, .sales-app .sx-card { box-shadow:none; break-inside:avoid; }
+  .sales-app .sx-print { display:block !important; }
+}
+@media (max-width:820px) {
+  .sales-app .sx-bulk { padding:8px 8px; }
+}
+/* phones (Outlook mobile): a header with the launcher, search and account; the rail becomes a bottom tab bar; bars that follow the thumb sit above it */
+@media (max-width:860px) {
+  .sales-app .bizbtn { width:44px; height:44px }
+  .sales-app .sx-bulk.on, .sales-app .formbar, .sales-app .btns.stick { bottom:calc(var(--tabbar) + env(safe-area-inset-bottom) + 8px) }
+  .sales-app .sx-toast { bottom:calc(var(--tabbar) + env(safe-area-inset-bottom) + 16px) }
+  .sales-app .wiz .two, .sales-app .lead .two { grid-template-columns:1fr; }
+  .sales-app form.inline > .btn { flex:none; white-space:nowrap; }
+  .sales-app form.inline > input { flex:1 1 auto; min-width:0; }
+  .sales-app .dd .menu { position:fixed; left:12px; right:12px; top:auto; min-width:0; }
+}
+@media (max-width:860px) {
+  .sales-app .hq-top { grid-template-columns:1fr; }
+  .sales-app .hq-hero h1 { font-size:20px; line-height:28px }
+  .sales-app .hq-feed li, .sales-app .hq-feed li.tb { grid-template-columns:1fr; gap:0; }
+  .sales-app .eyebrows .job { border-left:0; padding-left:0; }
+  .sales-app .row { grid-template-columns:1fr; }
+  .sales-app .btn { max-width:100%; white-space:normal; height:auto; min-height:var(--ctl); padding-block:var(--s-2); }
+  /* a long label wraps instead of running off the screen */
+}
+@media (max-width:980px) {
+  .sales-app .stu .top { grid-template-columns:1fr }
+}
+@media (max-width:640px) {
+  .sales-app .rs th, .sales-app .rs td { padding:var(--s-1); font-size:var(--fs-1) }
+}
+.sales-app input[type=file] { max-width:100%; font:inherit; font-size:var(--fs-2); color:var(--muted) }
+.sales-app input[type=file]::file-selector-button { height:var(--ctl-sm); margin-right:var(--s-3); padding:0 var(--s-3); border:1px solid var(--line-strong); border-radius:var(--r-ctl); background:var(--surface); color:var(--ink); font:inherit; font-size:var(--fs-2); font-weight:600; cursor:pointer }
+.sales-app input[type=file]::file-selector-button:hover { background:var(--surface-2) }
+/* touch and small screens: 44px controls, 16px fields (no zoom on focus), tables scroll sideways instead of squashing */
+@media (pointer:coarse), (max-width:860px) {
+  .sales-app { --ctl:44px; --ctl-sm:44px }
+  .sales-app input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]), .sales-app select, .sales-app textarea { font-size:16px !important }
+  /* every field, even a compact one in a filter bar: iOS zooms into anything smaller */
+  .sales-app .tabs a, .sales-app .filters a, .sales-app .menu .item { min-height:44px; display:inline-flex; align-items:center }
+  .sales-app .task button { position:relative; width:32px; height:32px }
+  .sales-app .task button::after { content:""; position:absolute; inset:-6px }
+  /* a 44px touch target around the 32px box */
+  .sales-app .menu .item { display:flex }
+  .sales-app .btns > form > .btn:only-child { width:auto }
+  .sales-app table.grid, .sales-app .sx-table, .sales-app .rs, .sales-app .hist { display:block; max-width:100%; overflow-x:auto }
+  .sales-app .card { padding:var(--s-3) }
+  .sales-app .formbar .btn.primary { flex:1 1 auto }
+  .sales-app .pagehead .headacts { width:100% }
+  .sales-app .pagehead .headacts .btn { flex:1 1 auto }
+}
+@media (prefers-reduced-motion:reduce) {
+  .sales-app * { transition:none !important; animation:none !important }
+}
+@media (pointer:coarse), (max-width:860px) {
+  .sales-app .stu .gal button, .sales-app .stu .pgal button, .sales-app .stu .pal button { min-height:44px }
+}
+/* ===== access: the account menu in the top bar and Team access ===== */
+.sales-app .av { display:inline-grid; place-items:center; width:30px; height:30px; flex:none; border-radius:50%; background:var(--av, #46607a); color:#fff; font-size:12px; font-weight:700; letter-spacing:.02em; box-shadow:0 0 0 2px var(--surface) }
+.sales-app .av.lg { width:40px; height:40px; font-size:14px; box-shadow:none }
+.sales-app .avbtn { display:inline-flex; align-items:center; gap:8px; height:40px; padding:0 10px 0 5px; border-radius:var(--r-ctl); border:1px solid transparent; background:none; color:var(--ink); font-weight:600; font-size:13px; transition:background .15s }
+.sales-app .avbtn:hover, .sales-app .dd.open > .avbtn { background:color-mix(in srgb, var(--ink) 5%, transparent) }
+.sales-app .avname { max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.sales-app .dd.acct { position:relative }
+.sales-app .dd.acct .menu { left:auto; right:0; min-width:250px; transform-origin:top right }
+.sales-app .acct-hd { display:flex; align-items:center; gap:10px; padding:10px 8px 6px }
+.sales-app .acct-hd b { display:block; font-size:15px; color:var(--ink) }
+.sales-app .acct-hd small { color:var(--muted); font-size:12px }
+.sales-app .acct-biz { padding:0 8px 8px; font-size:13px; color:var(--ink) }
+.sales-app .acc-list { display:grid; gap:var(--s-3); margin:var(--s-3) 0 }
+.sales-app .acc-row { display:grid; grid-template-columns:minmax(220px, 1fr) minmax(0, 1.3fr) minmax(0, 1.1fr) 170px; gap:var(--s-4); align-items:start; padding:var(--s-4); border:1px solid var(--line); border-radius:var(--r-card); background:#fff }
+.sales-app .acc-row.off { background:var(--bg); }
+.sales-app .acc-row.off .acc-who > div { opacity:.6 }
+.sales-app .acc-who { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.sales-app .acc-who b { display:block }
+.sales-app .acc-who small { color:var(--muted); font-size:12px }
+.sales-app .acc-part label { font-size:12px; font-weight:600; color:var(--muted); display:block; margin-bottom:4px }
+.sales-app .acc-biz { display:flex; flex-wrap:wrap; gap:4px 14px; margin-bottom:6px }
+.sales-app label.tick { display:inline-flex; align-items:center; gap:6px; font-size:14px; font-weight:500; color:var(--ink); margin:0 }
+.sales-app label.tick input { width:auto; margin:0 }
+.sales-app .acc-inline { display:flex; gap:6px; align-items:center }
+.sales-app .acc-inline input { flex:1; min-width:0 }
+.sales-app .acc-acts { margin:0; flex-wrap:nowrap; justify-content:flex-end }
+.sales-app .acc-add summary { cursor:pointer; font-weight:600; color:var(--dept); padding:6px 0 }
+.sales-app .acc-add form { margin-top:var(--s-3) }
+.sales-app td.ta-bar { min-width:120px; width:25% }
+/* Audit > Follow-ups: messages sent per period */
+.sales-app td.bad { color:var(--bad) }
+.sales-app .guide { display:grid; gap:var(--s-3); max-width:820px }
+/* the Guide (lib/view_guide.php) */
+.sales-app .guide .card { margin:0; scroll-margin-top:calc(var(--hdr) + 16px) }
+.sales-app .guide ol.steps { font-size:var(--fs-3); line-height:1.55; margin-left:var(--s-5) }
+.sales-app .guide ol.steps li { margin:var(--s-2) 0 }
+.sales-app .guide-part { margin:var(--s-5) 0 0; font-size:var(--fs-4) }
+@media (max-width:860px) {
+  .sales-app .acc-row { grid-template-columns:1fr; }
+  .sales-app .dd.acct .menu { left:12px; right:12px }
+  /* a phone: the account menu keeps the 12px gutter like every other menu */
+}
+/* ===== admin deletes ===== */
+.sales-app .lead .thread .tm { margin:4px 0; padding:4px 8px; border-radius:8px; font-size:12px; background:var(--bg); }
+.sales-app .lead .thread .tm.in { background:var(--ok-bg); }
+.sales-app .admdel { display:inline; margin:0; }
+.sales-app .admx { float:right; width:22px; height:22px; min-height:0; padding:0; border:0; background:none; color:var(--muted); font-size:15px; line-height:1; border-radius:6px; cursor:pointer; }
+.sales-app .admx:hover { color:var(--bad); background:var(--bad-bg); }
+.sales-app .delpick { padding:1px 4px; background:var(--bad-bg); border-color:var(--bad-line); }
+.sales-app .admbar { background:#fff; border-color:var(--bad-line); }
+/* ===== phones: nothing wider than the screen ===== */
+.sales-app select { max-width:100%; }
+.sales-app img, .sales-app video, .sales-app canvas, .sales-app iframe, .sales-app svg, .sales-app table { max-width:100%; }
+@media (max-width:860px) {
+  .sales-app .findrow > *, .sales-app .row > div { min-width:0; }
+  .sales-app .chip, .sales-app .pill, .sales-app .sx-chip, .sales-app .rs-chip { white-space:normal; max-width:100%; }
+  .sales-app details.card > summary { flex-wrap:wrap; }
+  .sales-app details.drop .menu { position:static; min-width:0; max-width:100%; margin-top:6px; box-shadow:none; }
+  /* opens under its button, inside the screen */
+  .sales-app pre, .sales-app code { white-space:pre-wrap; word-break:break-word; }
+  .sales-app .hint, .sales-app p, .sales-app li, .sales-app td { overflow-wrap:anywhere; }
+}
+.sales-app .pager { display:flex; gap:var(--s-2); align-items:center; flex-wrap:wrap; margin:var(--s-2) 0 var(--s-3); }
+.sales-app .pg-off { display:none !important }
+.sales-app .pager [aria-disabled] { opacity:.45; pointer-events:none }
+.sales-app .adv-moves { margin:var(--s-2) 0 var(--s-3); padding-left:var(--s-5) }
+.sales-app .adv-moves li { margin:0 0 var(--s-3) }
+.sales-app .adv-moves form { margin-top:var(--s-1) }
+.sales-app .cppv { width:100%; height:auto; border-radius:var(--r-ctl); border:1px solid var(--line); background:var(--surface-2); object-fit:contain }
+.sales-app .cppv.story { max-height:440px }
+/* Leads: Outlook message rows. Tick | initials avatar | name, score / type · city, at most two chips that need action. Every list rule is scoped to .leadlist so the reading pane (also class "lead") is untouched */
+.sales-app .leadlist details.lead { border-bottom:1px solid var(--line) }
+.sales-app .leadlist details.lead:last-child { border-bottom:0 }
+.sales-app .leadlist details.lead > summary { list-style:none; display:grid; grid-template-columns:auto 32px minmax(0,1fr) auto auto; grid-template-areas:"pick av name name meta" "pick av sub tags tags"; column-gap:12px; row-gap:2px; align-items:center; min-height:64px; padding:10px 16px 10px 8px; margin:0; cursor:pointer; color:var(--ink); font-size:14px; transition:background-color .12s }
+.sales-app .leadlist details.lead > summary::-webkit-details-marker, .sales-app .leadlist details.lead > summary::after { display:none }
+.sales-app .leadlist details.lead > summary:hover { background:rgba(0,0,0,.03) }
+.sales-app .leadlist details.lead:first-child > summary { border-radius:var(--r-card) var(--r-card) 0 0 }
+.sales-app .leadlist details.lead:last-child:not([open]) > summary { border-radius:0 0 var(--r-card) var(--r-card) }
+.sales-app .leadlist details.lead > summary .lpick { grid-area:pick }
+.sales-app .leadlist details.lead > summary .lav { grid-area:av }
+.sales-app .leadlist details.lead > summary .who { display:contents }
+.sales-app .leadlist details.lead > summary .who b { grid-area:name; display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; font-weight:400; color:var(--ink) }
+.sales-app .leadlist details.lead > summary .who small { grid-area:sub; display:block; min-width:0; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; color:var(--muted) }
+.sales-app .leadlist details.lead > summary .lmeta { grid-area:meta; justify-self:end; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums }
+.sales-app .leadlist details.lead > summary .tags { grid-area:tags; justify-self:end; display:flex; gap:4px; flex-wrap:nowrap; min-width:0 }
+.sales-app .leadlist details.lead > summary .tags > :is(.warn, .bad, .hot) { display:block; max-width:132px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+/* the list shows at most two chips, and only ones that need action; the rest, and the ready / score / status columns, are in the open lead */
+.sales-app .leadlist details.lead > summary .tags > :not(.warn, .bad, .hot), .sales-app .leadlist details.lead > summary .tags > :nth-child(n+3 of .warn, .bad, .hot), .sales-app .leadpanes.on .leadlist details.lead > summary .tags > :nth-child(n+2 of .warn, .bad, .hot) { display:none }
+.sales-app .leadlist details.lead:not([open]) > summary .tags > .hot, .sales-app .leadpanes.on .leadlist details.lead > summary .tags > .hot { background:none; border-color:transparent; padding:0; color:var(--dept); font-size:12px }
+/* unread = they wrote or a reply is waiting: bar and bold name, like unread mail */
+.sales-app .leadlist details.lead.unread > summary { box-shadow:inset 3px 0 0 var(--dept) }
+.sales-app .leadlist details.lead.unread > summary .who b { font-weight:600; color:var(--dept) }
+.sales-app .leadlist details.lead.sel > summary { background:color-mix(in srgb, var(--dept) 10%, #fff); box-shadow:inset 3px 0 0 var(--dept) }
+/* initials avatar (Leads .lav, Mailbox .av-in): white initials on a small fixed palette, each >= 4.5:1 */
+.sales-app .lav, .sales-app .av-in { display:inline-grid; place-items:center; flex:none; width:32px; height:32px; border-radius:50%; background:var(--av, var(--muted)); color:#fff; font-size:12px; font-weight:600; line-height:1; letter-spacing:.02em; user-select:none }
+.sales-app .lav.av0 { --av:#a4373a }
+.sales-app .lav.av1 { --av:#8764b8 }
+.sales-app .lav.av2 { --av:#038387 }
+.sales-app .lav.av3 { --av:#4f6bed }
+.sales-app .lav.av4 { --av:#986f0b }
+.sales-app .lav.av5 { --av:#c239b3 }
+.sales-app .lav.av6 { --av:#107c10 }
+.sales-app .lav.av7 { --av:#8e562e }
+/* tick box before the avatar */
+.sales-app .lpick { display:flex; align-items:center; justify-content:center; width:28px; height:28px; margin:0; cursor:pointer; border-radius:var(--r-ctl) }
+.sales-app .lpick:hover { background:rgba(0,0,0,.05) }
+.sales-app .lpick input { width:16px; height:16px; margin:0; cursor:pointer; accent-color:var(--dept) }
+.sales-app .lpick.none { cursor:default }
+.sales-app .lpick.none:hover { background:none }
+/* dense list (50+ a page): shorter rows, same two lines */
+.sales-app .leadlist.dense details.lead > summary { min-height:52px; padding-top:6px; padding-bottom:6px }
+/* ready / score / status read like the date column of a mail list: plain text (open row and reading pane head) */
+.sales-app .lead .tags .fixcols { display:inline-flex; gap:12px; margin:0 8px 0 0; order:-1 }
+.sales-app .lead .tags .pill.blank { display:none }
+.sales-app .lead .tags .fixcols .pill { min-width:0; background:none; border:0; padding:0; justify-content:flex-end; color:var(--muted); font-weight:500; font-variant-numeric:tabular-nums }
+.sales-app .lead .tags .fixcols .pill.ok { color:var(--ok) }
+.sales-app .lead .tags .fixcols .pill.warn { color:var(--warn) }
+.sales-app .lead .tags .fixcols .pill.hot { color:var(--ink); font-weight:600 }
+.sales-app .lead .tags .fixcols .c-status { color:var(--ink-2); order:1 }
+.sales-app .lead .tags .fixcols .c-score { order:2 }
+.sales-app .lead .tags .fixcols .c-ready { order:3 }
+/* opened in place (below 1280px, or without JS): every chip and the columns show on a third line */
+.sales-app .leadpanes:not(.on) .leadlist details.lead[open] { background:var(--surface-2); box-shadow:inset 3px 0 0 var(--dept) }
+.sales-app .leadpanes:not(.on) .leadlist details.lead[open] > summary { grid-template-areas:"pick av name name meta" "pick av sub sub sub" "pick av tags tags tags" }
+.sales-app .leadpanes:not(.on) .leadlist details.lead[open] > summary .tags { justify-self:start; flex-wrap:wrap; margin-top:6px }
+.sales-app .leadpanes:not(.on) .leadlist details.lead[open] > summary .tags > * { display:inline-flex; max-width:none }
+.sales-app .leadpanes:not(.on) .leadlist details.lead[open] > summary .lmeta { display:none }
+/* the three panes (folders | list | reading pane): .leadpanes > .leadcol is in lib/view_agents.php; app.js adds section.lead.readpane and "on" at >= 1280px only */
+.sales-app .leadcol { min-width:0 }
+.sales-app .leadpanes.on .leadcol > :first-child { margin-top:0 }
+/* the list column's notices (Unmatched replies, Today): one quiet line each until opened */
+.sales-app .leadpanes.on .leadcol > details.card { padding:10px 16px; margin-bottom:8px }
+.sales-app .leadcol > .unmatched > summary .t-sm { display:none }
+/* said again inside when opened */
+.sales-app .leadpanes.on .leadcol > .pager:not(:last-child) { display:none }
+/* the list pages at its foot, like a mail list */
+.sales-app:not(:has(.lsel:checked)) .leadpanes.on .selbar { background:none; border-color:transparent; box-shadow:none; padding:0 0 0 8px }
+/* the tick-all line is flat until something is ticked */
+.sales-app .leadpanes.on { display:grid; grid-template-columns:minmax(340px, 440px) minmax(0, 1fr); gap:16px; align-items:start }
+.sales-app .leadpanes.on details.lead[open] { background:none; box-shadow:none }
+.sales-app .leadpanes.on details.lead > .body { display:none }
+/* never inline on a wide screen: the body is in the pane */
+.sales-app .readpane { position:sticky; top:calc(var(--hdr) + 12px); height:calc(100vh - var(--hdr) - 24px); margin-top:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; background:var(--surface); border-radius:var(--r-card); box-shadow:var(--sh-card); container-type:inline-size }
+.sales-app .readpane[hidden] { display:none }
+.sales-app .rdp-head { position:sticky; top:0; z-index:3; background:var(--surface); padding:16px 24px 12px; border-bottom:1px solid var(--line) }
+.sales-app .rdp-head h2 { margin:0; font:600 20px/1.3 var(--display); letter-spacing:-.01em; color:var(--ink) }
+.sales-app .rdp-sub { margin:2px 0 0; font-size:13px; color:var(--muted) }
+.sales-app .rdp-head .tags { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-start; align-items:center; margin-top:10px }
+.sales-app .rdp-head .tags .fixcols .c-score::before { content:"Fit "; font-weight:400; color:var(--muted) }
+.sales-app .readpane > .body { border-top:0; padding:12px 24px 24px }
+.sales-app .readpane.locked .actions { opacity:.55 }
+@container (max-width:760px) {
+  .sales-app .readpane .cols { grid-template-columns:minmax(0, 1fr) }
+}
+.sales-app .rdp-empty { height:100%; min-height:240px; padding-top:96px; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:8px; color:var(--muted); font-size:14px; text-align:center }
+.sales-app .rdp-empty svg { width:56px; height:56px; opacity:.35 }
+.sales-app .rdp-empty p { margin:0 }
+@media (min-width:1600px) {
+  .sales-app .leadpanes.on { grid-template-columns:460px minmax(0, 1fr) }
+}
+@media (max-width:860px) {
+  .sales-app .leadlist details.lead > summary { grid-template-areas:"pick av name name meta" "pick av sub sub sub" "pick av tags tags tags"; column-gap:10px; padding:10px 12px 10px 4px }
+  .sales-app .leadlist details.lead > summary .tags { justify-self:start; flex-wrap:wrap }
+  .sales-app .leadlist details.lead > summary .tags:not(:has(> :is(.warn, .bad, .hot))) { display:none }
+  .sales-app .leadpanes:not(.on) .leadlist details.lead[open] > summary .tags { display:flex }
+}
+@media (pointer:coarse) {
+  .sales-app .lpick { width:44px; height:44px }
+  .sales-app .lpick input { width:20px; height:20px }
+}
+.sales-app .selbar { position:sticky; top:calc(var(--hdr) + 8px); z-index:20; display:flex; gap:var(--s-2) var(--s-3); align-items:center; flex-wrap:wrap; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-ctl); padding:8px 12px 8px 16px; margin-bottom:8px; font-size:13px; box-shadow:var(--sh-card); }
+.sales-app .selbar.on { background:var(--ok-bg); border-color:var(--ok-line); }
+.sales-app .selbar label { display:flex; align-items:center; gap:6px; margin:0; color:var(--ink-2); white-space:nowrap; }
+.sales-app .selbar .tick input { width:18px; height:18px; margin:0; accent-color:var(--ok); }
+.sales-app .selbar .selcount { min-width:64px; color:var(--ink); }
+.sales-app .selbar input[type=datetime-local] { width:auto; height:var(--ctl-sm); font-size:var(--fs-2); }
+.sales-app .selbar .hint { margin:0; flex:1 1 240px; }
+.sales-app .selbar.locked, .sales-app .leadlist.locked .actions, .sales-app .leadlist.locked .lpick { opacity:.55; }
+/* in the narrow list column next to the reading pane the tick bar stays one quiet line until a lead is ticked */
+/* the selection bar is one quiet row that scrolls away; once something is ticked it stays in reach (on a phone, never more than a third of the screen) */
+.sales-app .leadpanes .selbar { position:relative; top:auto }
+.sales-app:has(.lsel:checked) .leadpanes .selbar { position:sticky; top:calc(var(--hdr) + 8px) }
+.sales-app:not(:has(.lsel:checked)) .leadpanes .selbar :is(.selwhen, .hint, button[value=approve_send]) { display:none }
+@media (max-width:860px) {
+  .sales-app:has(.lsel:checked) .leadpanes .selbar { max-height:38vh; overflow-y:auto; overscroll-behavior:contain }
+}
+.sales-app .runlock { background:var(--warn-bg); border-color:var(--warn-line); border-left-color:var(--warn); }
+.sales-app .lead .actions { justify-content:space-between; gap:var(--s-2) var(--s-4); }
+.sales-app .lead .actions .agrp { display:flex; gap:var(--s-2); flex-wrap:wrap; align-items:center; }
+.sales-app .lead .actions .agrp + .agrp { padding-left:var(--s-4); border-left:1px solid var(--line); }
+.sales-app .lead .actions .agrp:last-child { margin-left:auto; }
+@media (max-width:760px) {
+  .sales-app .lead .actions .agrp + .agrp { padding-left:0; border-left:0; }
+  .sales-app .lead .actions .agrp:last-child { margin-left:0; }
+}
+.sales-app .runbar[data-running="1"] { position:sticky; top:calc(var(--hdr) + 8px); z-index:21; box-shadow:var(--sh-pop); }
+.sales-app .listbar .typesel { display:flex; flex:1 1 auto; gap:var(--s-2); align-items:center; flex-wrap:wrap; justify-content:flex-end; margin-left:auto; }
+.sales-app .listbar .typesel input[type=search] { width:220px; height:var(--ctl-sm); font-size:var(--fs-2); margin:0; }
+.sales-app .listbar .typesel select { max-width:200px; }
+.sales-app .listbar .fmore[open] .fmore-in { justify-content:flex-end; }
+@media (max-width:760px) {
+  .sales-app .listbar .typesel { justify-content:flex-start; margin-left:0; width:100%; }
+  .sales-app .listbar .typesel input[type=search] { flex:1 1 140px; width:auto; }
+  .sales-app .listbar .fmore[open] .fmore-in { justify-content:flex-start; }
+}
+/* Leads: the Outbox, folders and the sending advice */
+.sales-app .outbox { border-color:var(--warn-line); }
+.sales-app .outbox .obrow { display:flex; justify-content:space-between; gap:var(--s-3); align-items:flex-start; padding:var(--s-2) 0; border-top:1px solid var(--line); }
+.sales-app .outbox .obrow:first-of-type { border-top:0; }
+.sales-app .outbox .obrow .btns { flex:0 0 auto; }
+.sales-app .selbar .selfolder { display:inline-flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.sales-app .selbar .selfolder select, .sales-app .selbar .selfolder input { height:var(--ctl-sm); font-size:var(--fs-2); width:auto; max-width:170px; margin:0; }
+.sales-app .selbar .advice { flex:1 1 100%; color:var(--ink-2); }
+.sales-app .lead .tags .pill.folder { background:var(--surface-2); color:var(--ink-2); text-decoration:none; }
+@media (max-width:760px) {
+  .sales-app .outbox .obrow { flex-direction:column; }
+}
+.sales-app .talklist { list-style:none; margin:0; padding:0; }
+.sales-app .talklist li { display:grid; grid-template-columns:48px 1fr; gap:2px var(--s-2); padding:var(--s-2) 0; border-top:1px solid var(--line); font-size:var(--fs-3); }
+.sales-app .talklist li:first-child { border-top:0; }
+.sales-app .talklist li time { color:var(--muted); font-size:var(--fs-1); grid-row:span 2; padding-top:2px; }
+.sales-app .talklist li b { color:var(--ink); }
+.sales-app .talklist li span { color:var(--ink-2); }
+.sales-app .talklist li.you b { color:var(--ok); }
+/* Overview: a note under each headline number, and the team's report (one row per head: what they report, where they stand against their goal) */
+.sales-app .hq-kpi small { margin-top:2px; font-size:var(--fs-1); color:var(--muted); line-height:1.35 }
+.sales-app .hq-kpi.warn small { color:var(--warn) }
+.sales-app .hq-board .hq-headline { margin-bottom:var(--s-2) }
+.sales-app .hq-heads { list-style:none; margin:var(--s-3) 0 0; padding:0 }
+.sales-app .hq-heads li { display:grid; grid-template-columns:minmax(150px, 210px) 1fr; gap:var(--s-1) var(--s-4); padding:var(--s-3) 0; border-top:1px solid var(--line) }
+.sales-app .hq-heads li:first-child { border-top:0 }
+/* The promotion sit-down on the Overview (lib/sx_huddle.php) */
+.sales-app .hd-moves { list-style:none; margin:0; padding:0 }
+.sales-app .hd-moves li { display:flex; align-items:center; gap:var(--s-3); padding:var(--s-2) 0; border-top:1px solid var(--line) }
+.sales-app .hd-moves li:first-child { border-top:0 }
+.sales-app .hd-moves li.done b { color:var(--muted); text-decoration:line-through; font-weight:500 }
+.sales-app .hd-moves .grow { min-width:0 }
+@media (max-width:860px) {
+  .sales-app .hd-moves li { flex-wrap:wrap }
+}
+.sales-app .hq-ontrack { margin-top:var(--s-2); border-top:1px solid var(--line); padding-top:var(--s-2) }
+.sales-app .hq-ontrack > summary { cursor:pointer; color:var(--ok); font-size:var(--fs-2); font-weight:500 }
+.sales-app .hq-head-who { display:flex; flex-direction:column; align-items:flex-start; gap:var(--s-1); font-size:var(--fs-3) }
+.sales-app .hq-head-say p { margin:0 0 2px; font-size:var(--fs-3); color:var(--ink-2) }
+.sales-app .hq-head-say a { color:inherit; text-decoration:none }
+.sales-app .hq-head-say a:hover { text-decoration:underline }
+.sales-app .hq-head-say small { display:block; margin-top:var(--s-1); font-size:var(--fs-1); color:var(--muted); line-height:1.45 }
+.sales-app .hq-heads li.behind .hq-head-say small { color:var(--ink-2) }
+.sales-app .hq-checks { margin-top:var(--s-3); padding:var(--s-3) var(--s-4); border-radius:var(--r-ctl); background:var(--surface-2); border:1px solid var(--line); font-size:var(--fs-2) }
+.sales-app .hq-checks ul { margin:var(--s-1) 0 0; padding-left:var(--s-4) }
+.sales-app .hq-checks a { color:var(--ink-2) }
+@media (max-width:820px) {
+  .sales-app .hq-heads li { grid-template-columns:1fr }
+  .sales-app .hq-head-who { flex-direction:row; align-items:center }
+}
+.sales-app .hq-top + .hq-today, .sales-app .hq-today + .hq-board { margin-top:var(--s-3) }
+/* Social > Scouting: the desk (numbers and the goal), then the finds as cards to decide on */
+.sales-app .sf-desk-head { display:flex; gap:var(--s-4); align-items:flex-start; justify-content:space-between }
+.sales-app .sf-desk-head > div { max-width:760px }
+.sales-app .sf-scoutnow { display:flex; flex-direction:column; align-items:flex-end; gap:var(--s-1); text-align:right; flex:none }
+.sales-app .sf-stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:var(--s-2); margin:var(--s-3) 0 var(--s-2) }
+.sales-app .sf-stat { display:flex; flex-direction:column; gap:2px; padding:var(--s-3) var(--s-4); border:1px solid var(--line); border-radius:var(--r-ctl); background:var(--surface-2); color:var(--ink); text-decoration:none }
+.sales-app a.sf-stat:hover { border-color:var(--line-strong) }
+.sales-app .sf-stat span { font-size:var(--fs-1); color:var(--muted) }
+.sales-app .sf-stat b { font-size:26px; line-height:1.1; letter-spacing:-.03em; font-variant-numeric:tabular-nums }
+.sales-app .sf-stat b em { font-style:normal; font-size:var(--fs-3); font-weight:500; color:var(--muted); letter-spacing:0 }
+.sales-app .sf-stat small { font-size:var(--fs-1); color:var(--muted) }
+.sales-app .sf-stat.warn { background:var(--warn-bg); border-color:var(--warn-line) }
+.sales-app .sf-stat.warn b { color:var(--warn) }
+.sales-app .sf-stat.ok { background:var(--ok-bg); border-color:var(--ok-line) }
+.sales-app .sf-stat.ok b { color:var(--ok) }
+.sales-app .sf-goal { display:flex; align-items:center; gap:var(--s-1); margin-top:var(--s-1) }
+.sales-app .sf-goal label { display:flex; align-items:center; gap:var(--s-1); font-size:var(--fs-1); margin:0 }
+.sales-app .sf-goal input { width:58px; height:var(--ctl-sm); padding:0 var(--s-2) }
+.sales-app .sf-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap:var(--s-3); align-items:start }
+.sales-app .sf-card { display:flex; flex-direction:column; gap:var(--s-2); margin:0 }
+.sales-app .sf-tags { display:flex; flex-wrap:wrap; gap:var(--s-1) }
+.sales-app .sf-name { margin:0; font-size:var(--fs-4) }
+.sales-app .sf-name a { color:var(--ink); text-decoration:none }
+.sales-app .sf-name a:hover { text-decoration:underline }
+.sales-app .sf-meta { margin:0; font-size:var(--fs-2); color:var(--muted) }
+.sales-app .sf-why { margin:0; font-size:var(--fs-3); color:var(--ink-2) }
+.sales-app .sf-move { padding:var(--s-2) var(--s-3); border-left:3px solid var(--dept, var(--line-strong)); background:var(--surface-2); border-radius:0 var(--r-ctl) var(--r-ctl) 0; font-size:var(--fs-2) }
+.sales-app .sf-move p { margin:2px 0 0; color:var(--ink-2) }
+.sales-app .sf-card textarea { font-size:var(--fs-2) }
+.sales-app .sf-act { display:flex; flex-direction:column; gap:var(--s-2) }
+@media (max-width:820px) {
+  .sales-app .sf-desk-head { flex-direction:column }
+  .sales-app .sf-scoutnow { align-items:flex-start; text-align:left }
+}
+.sales-app .sf-card h3.sf-name { text-transform:none; letter-spacing:-.01em; font-size:var(--fs-4); font-weight:650; color:var(--ink) }
+.sales-app .hq-head-who .chip { align-self:flex-start }
+/* Sales > Mailbox: Outlook's message list. Avatar | sender, time / subject, tags / snippet; link / make a lead shows on hover (desktop) or under the text (touch) */
+.sales-app .card.mb-list { padding:0 }
+.sales-app .mb-row { --rowbg:var(--surface); position:relative; display:grid; grid-template-columns:32px minmax(0,1fr); gap:0 12px; align-items:start; padding:8px 16px; background:var(--rowbg); line-height:1.4; border-top:1px solid color-mix(in srgb, var(--line) 65%, transparent) }
+.sales-app .mb-row:first-child { border-top:0; border-radius:var(--r-card) var(--r-card) 0 0 }
+.sales-app .mb-row:last-child { border-radius:0 0 var(--r-card) var(--r-card) }
+.sales-app .mb-row:only-child { border-radius:var(--r-card) }
+.sales-app .mb-row:hover { --rowbg:color-mix(in srgb, var(--ink) 3%, var(--surface)) }
+.sales-app .mb-row.look { box-shadow:inset 3px 0 0 var(--dept) }
+/* needs a look = unread mail */
+.sales-app .mb-row .av-in { margin-top:2px }
+.sales-app .mb-main { min-width:0 }
+.sales-app .mb-top, .sales-app .mb-line { display:flex; align-items:baseline; gap:var(--s-2); min-width:0 }
+.sales-app .mb-from { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink); font-size:14px; font-weight:400 }
+.sales-app .mb-row.look .mb-from { font-weight:600 }
+.sales-app .mb-row.done .mb-from { color:var(--muted) }
+.sales-app .mb-addr { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:12px }
+.sales-app .mb-top time { flex:none; margin-left:auto; padding-left:var(--s-2); color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap }
+.sales-app .mb-row.look time { color:var(--dept); font-weight:600 }
+.sales-app .mb-line { margin-top:1px }
+.sales-app .mb-subj { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink-2); font-size:13px }
+.sales-app .mb-row.look .mb-subj { color:var(--dept); font-weight:600 }
+.sales-app .mb-tags { display:inline-flex; flex-wrap:nowrap; align-items:center; gap:var(--s-2); flex:0 1 auto; max-width:55%; min-width:0; overflow:hidden; white-space:nowrap }
+.sales-app .mb-tags:empty { display:none }
+.sales-app .mb-kind { color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis }
+.sales-app .mb-lead { min-width:0; max-width:240px; overflow:hidden; text-overflow:ellipsis; color:var(--dept); font-size:12px; font-weight:600; text-decoration:none }
+.sales-app .mb-lead:hover { text-decoration:underline }
+.sales-app .mb-snip { margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:13px }
+.sales-app .mb-act { grid-column:2; min-width:0; display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; gap:var(--s-2); margin-top:var(--s-2) }
+.sales-app .mb-act select { flex:1 1 200px; width:auto; min-width:0; max-width:320px; height:var(--ctl-sm); font-size:13px }
+.sales-app .mb-act .btns { display:flex; flex-wrap:wrap; gap:var(--s-2); margin:0 }
+@media (hover:hover) and (pointer:fine) and (min-width:861px) {
+  .sales-app .mb-act { position:absolute; top:50%; right:12px; flex-wrap:nowrap; margin:0; padding:4px 0 4px 32px; transform:translateY(-50%); background:var(--rowbg); opacity:0; pointer-events:none; transition:opacity .12s var(--ease) }
+  .sales-app .mb-row:hover .mb-act, .sales-app .mb-act:focus-within { opacity:1; pointer-events:auto }
+  .sales-app .mb-act select { flex:none; width:210px }
+  .sales-app .mb-act .btns { flex-wrap:nowrap }
+}
+@media (max-width:860px) {
+  .sales-app .mb-row { padding:12px; gap:0 10px }
+  .sales-app .mb-addr { display:none }
+  .sales-app .mb-tags { max-width:50% }
+  .sales-app .mb-act select { flex:1 1 100%; width:100%; max-width:none }
+  .sales-app .mb-act .btns { flex:1 1 100% }
+  .sales-app .mb-act .btns .btn { flex:1 1 auto }
+}
+/* Social > Page posts: "Repost with new words" opens right under the post */
+.sales-app .rp-inline { margin-top:var(--s-2) }
+.sales-app .rp-inline > summary { list-style:none; display:inline-flex; cursor:pointer }
+.sales-app .rp-inline > summary::-webkit-details-marker { display:none }
+.sales-app .rp-inline[open] > summary { background:var(--surface-2) }
+.sales-app .rp-form { margin-top:var(--s-2); padding:var(--s-3) var(--s-4); border:1px solid var(--line); border-radius:var(--r-ctl); background:var(--surface-2) }
+/* Social > Shop: the feed address to copy, items found in our posts, and the shop's items as cards that open into their form */
+.sales-app .copyrow { display:flex; gap:var(--s-2); margin:var(--s-1) 0 }
+.sales-app .copyrow input { flex:1; font-family:ui-monospace,Consolas,monospace; font-size:var(--fs-2) }
+.sales-app .shop-cands { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap:var(--s-3) }
+.sales-app .shop-cand { display:flex; gap:var(--s-3); padding:var(--s-3); border:1px solid var(--line); border-radius:var(--r-ctl); background:var(--surface-2) }
+.sales-app .shop-cand img { width:96px; height:96px; object-fit:cover; border-radius:10px; flex:none }
+.sales-app .shop-price { font-weight:700; color:var(--ink); margin:2px 0 }
+.sales-app .shop-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap:var(--s-3); align-items:start }
+.sales-app details.shop-item { margin:0 }
+.sales-app details.shop-item > summary { display:flex; gap:var(--s-3); align-items:flex-start; cursor:pointer; list-style:none }
+.sales-app details.shop-item > summary::-webkit-details-marker { display:none }
+.sales-app details.shop-item > summary img, .sales-app .shop-noimg { width:88px; height:88px; object-fit:cover; border-radius:10px; flex:none; background:var(--surface-2) }
+.sales-app .shop-noimg { display:flex; align-items:center; justify-content:center; font-size:var(--fs-1); color:var(--muted); border:1px dashed var(--line-strong) }
+.sales-app .shop-sum { display:flex; flex-direction:column; gap:2px; min-width:0 }
+.sales-app .shop-form { margin-top:var(--s-3) }
+.sales-app .muted-card { opacity:.75 }
+/* Leads: a lead that wrote back reads top to bottom: what they wrote, the team's take, our answer (the first message folds away) */
+.sales-app .rx-them { border-color:var(--ok-line) }
+.sales-app .rx-msg { font-size:var(--fs-3); line-height:1.55; color:var(--ink); white-space:normal; max-height:420px; overflow:auto; padding:var(--s-2) var(--s-3); background:var(--ok-bg); border-radius:var(--r-ctl) }
+.sales-app .rx-earlier { margin-top:var(--s-2) }
+.sales-app .rx-earlier > summary, .sales-app .rx-talk > summary { cursor:pointer; font-size:var(--fs-2); color:var(--muted) }
+.sales-app .rx-take .rx-k { margin:var(--s-2) 0 2px; font-size:var(--fs-1); font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted) }
+.sales-app .rx-take .rx-k.warnt { color:var(--warn) }
+.sales-app .rx-list { margin:0; padding-left:18px; font-size:var(--fs-2); color:var(--ink-2) }
+.sales-app .rx-list li { margin:2px 0 }
+.sales-app .rx-opts { display:grid; gap:var(--s-2) }
+.sales-app .rx-opt { display:flex; flex-direction:column; gap:2px; padding:var(--s-2) var(--s-3); border:1px solid var(--line); border-radius:var(--r-ctl); background:var(--surface-2); font-size:var(--fs-2) }
+.sales-app .rx-for { color:var(--ok) }
+.sales-app .rx-against { color:var(--bad) }
+.sales-app .rx-decision { margin:var(--s-3) 0 0; padding:var(--s-2) var(--s-3); border-left:3px solid var(--ok); background:var(--ok-bg); border-radius:0 var(--r-ctl) var(--r-ctl) 0; font-size:var(--fs-2) }
+.sales-app .rx-talk { margin-top:var(--s-2) }
+.sales-app .rx-none { display:flex; align-items:center; justify-content:space-between; gap:var(--s-3); flex-wrap:wrap }
+.sales-app .replybox .rx-head { display:flex; align-items:center; gap:var(--s-2); margin-bottom:var(--s-1) }
+.sales-app .replybox .rx-lab { display:block; margin:var(--s-2) 0 2px; font-size:var(--fs-1); font-weight:600; color:var(--ink-2) }
+.sales-app .replybox textarea { font-size:var(--fs-3); line-height:1.55 }
+.sales-app .replybox .sigprev { background:rgba(255,255,255,.6) }
+.sales-app details.rx-first > summary { cursor:pointer; margin:0 }
+.sales-app details.rx-first[open] > summary { margin-bottom:var(--s-2) }
+.sales-app details.rx-first .msgpanel { margin:0; border:0; padding:0; background:none; box-shadow:none }
+.sales-app .lc .talklist li, .sales-app .talklist li:has(> time:empty) { grid-template-columns:1fr; gap:0 }
+.sales-app .talklist li time:empty { display:none }
+/* the list bar: the search stays out, the rest of the filters behind one button */
+.sales-app .listbar .fmore { display:inline-flex; position:relative }
+.sales-app .listbar .fmore > summary { list-style:none; cursor:pointer }
+.sales-app .listbar .fmore > summary::-webkit-details-marker { display:none }
+.sales-app .listbar .fmore[open] { flex-basis:100% }
+.sales-app .listbar .fmore .fmore-in { display:flex; gap:var(--s-2); flex-wrap:wrap; margin-top:var(--s-2); width:100% }
+.sales-app .listbar .fmore[open] > summary { align-self:flex-start }
+.sales-app .listbar .fmore[open] { flex-direction:column }
+/* the bulk bar: moving, filing and deleting appear once a lead is ticked */
+.sales-app .selbar .sel-more { display:none }
+.sales-app:has(.lsel:checked) .selbar .sel-more { display:contents }
+.sales-app:has(.lsel:checked) .selbar .sel-tip { display:none }
+.sales-app .selbar .sel-tip { flex:1 1 auto }
+.sales-app .sf-post { padding:var(--s-3) var(--s-4); border:1px solid var(--line); border-radius:var(--r-card); background:var(--surface-2) }
+.sales-app .sf-posts .sf-grid { margin-top:var(--s-3) }
+/* Social > Scouting: a short header, one list at a time, one line per item that opens for the details */
+.sales-app .sc-head .sc-top { display:flex; justify-content:space-between; gap:var(--s-4); align-items:flex-start; flex-wrap:wrap }
+.sales-app .sc-head .sc-now { display:flex; flex-direction:column; align-items:flex-end; gap:4px }
+.sales-app .sc-src { display:flex; flex-wrap:wrap; gap:var(--s-2); margin-top:var(--s-3) }
+.sales-app .sc-chip { display:inline-flex; gap:6px; align-items:center; padding:4px 10px; border-radius:var(--r-pill); border:1px solid var(--line); background:var(--surface-2); font-size:var(--fs-1); color:var(--ink-2) }
+.sales-app .sc-chip.ok { border-color:var(--ok-line); background:var(--ok-bg) }
+.sales-app .sc-chip.off { color:var(--muted) }
+.sales-app .sc-row { border-top:1px solid var(--line) }
+.sales-app .sc-row:first-of-type { border-top:0 }
+.sales-app .sc-row > summary { list-style:none; display:grid; grid-template-columns:auto 1fr auto; gap:var(--s-3); align-items:center; padding:10px 4px; cursor:pointer }
+.sales-app .sc-row > summary::-webkit-details-marker { display:none }
+.sales-app .sc-row > summary:hover { background:var(--surface-2) }
+.sales-app .sc-row[open] > summary { background:var(--surface-2) }
+.sales-app .sc-main { display:flex; flex-direction:column; min-width:0 }
+.sales-app .sc-main b { font-size:var(--fs-3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.sales-app .sc-sub { font-size:var(--fs-2); color:var(--ink-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.sales-app .sc-meta { font-size:var(--fs-1); color:var(--muted); white-space:nowrap }
+.sales-app .sc-body { padding:var(--s-2) 4px var(--s-4); display:flex; flex-direction:column; gap:var(--s-2) }
+.sales-app .sc-body textarea { font-size:var(--fs-2) }
+.sales-app .sc-body p { margin:0 }
+.sales-app .sc-goal { display:flex; justify-content:space-between; align-items:center; gap:var(--s-3); flex-wrap:wrap; margin-bottom:var(--s-2) }
+.sales-app .okt { color:var(--ok) }
+@media (max-width:640px) {
+  .sales-app .sc-head .sc-now { align-items:flex-start }
+  .sales-app .sc-row > summary { grid-template-columns:auto 1fr }
+  .sales-app .sc-meta { display:none }
+}
+/* Brand > Brand kit: from your website, and the Facebook bio */
+.sales-app .sl-head { display:flex; justify-content:space-between; gap:var(--s-3); align-items:flex-start; flex-wrap:wrap }
+.sales-app .sl-row { display:flex; gap:var(--s-3); align-items:center; flex-wrap:wrap; margin-top:var(--s-2); font-size:var(--fs-2) }
+.sales-app .sl-k { min-width:90px; font-size:var(--fs-1); font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted) }
+.sales-app .sl-sw { display:inline-flex; gap:4px }
+.sales-app .sl-sw i { width:26px; height:26px; border-radius:8px; border:1px solid var(--line); display:inline-block }
+.sales-app .sl-photos { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap:var(--s-3); margin-top:var(--s-3) }
+.sales-app .sl-ph { margin:0; border:1px solid var(--line); border-radius:var(--r-card); overflow:hidden; background:var(--surface-2) }
+.sales-app .sl-ph.on { border-color:var(--ok); box-shadow:0 0 0 2px var(--ok-bg) }
+.sales-app .sl-ph img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover }
+.sales-app .sl-ph figcaption { display:flex; flex-direction:column; gap:6px; padding:8px 10px }
+.sales-app .fbbio { border-top:1px solid var(--line); margin-top:var(--s-4); padding-top:var(--s-2) }
+.sales-app .fbbio-f { padding:var(--s-3) 0; border-bottom:1px dashed var(--line) }
+.sales-app .fbbio-f:last-of-type { border-bottom:0 }
+.sales-app .fbbio-o { display:grid; grid-template-columns:auto 1fr auto; gap:var(--s-2); align-items:center; padding:6px 0; font-size:var(--fs-2) }
+.sales-app .fbbio-o .btns { margin:0; flex-wrap:nowrap }
+@media (max-width:640px) {
+  .sales-app .fbbio-o { grid-template-columns:1fr }
+}
+.sales-app .nd-head { display:flex; justify-content:space-between; gap:var(--s-3); align-items:flex-start; flex-wrap:wrap; margin-bottom:var(--s-2) }
+
+/* ===== 8. inside the panel's page: what the panel's shell needs from the sales area ===== */
+/* the page title is the panel's page head (view_page_head); the sales head under it is a second-level heading */
+.sales-app .pagehead h2 { margin: 0; font: 600 20px/28px var(--display); letter-spacing: -.01em; color: var(--ink) }
+/* the business switcher sits in that page head on a light surface (it was white on the coloured band) */
+.sales-app .page-actions .bizbtn { width: var(--control-h); height: var(--control-h); color: var(--ink); background: var(--surface); border: 1px solid var(--field-line); border-radius: var(--r-ctl) }
+.sales-app .page-actions .bizbtn:hover, .sales-app .page-actions .dd.open > .bizbtn { background: var(--n-100) }
+.sales-app .page-actions .dd .menu { left: auto; right: 0 }
+/* the one tab strip: the panel's own .tabs rules also reach these links, so say what the sales strip wants */
+.sales-app .tabs a { margin: 0; min-height: 0; background: none; border: 0; border-radius: 0 }
+.sales-app .tabs a:hover { background: none; border: 0; text-decoration: none }
+/* a note from the sales area shows the same as a panel note */
+.sales-app .flash { margin: 0 0 var(--s-3) }

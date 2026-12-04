@@ -118,16 +118,20 @@ function view_head(string $title, bool $nav = true): void
         $groups = [
             'Businesses' => [['index.php', 'Businesses'], ['tenant.php', 'Add business'], ['clients.php', 'Clients']],
             'Billing' => [['invoices.php', 'Billing'], ['reports.php', 'Reports'], ['outbox.php', 'Outbox'], ['automations.php', 'Automations']],
+            'Sales' => [['sales.php', 'Overview'], ['sales-leads.php', 'Leads'], ['sales-mailbox.php', 'Mailbox'], ['sales-whatsapp.php', 'WhatsApp'], ['sales-targeting.php', 'Targeting and messages']],
+            'Marketing' => [['social.php', 'Social'], ['brand.php', 'Brand'], ['insights.php', 'Insights'], ['sales-audit.php', 'Sales audit']],
             'Operations' => [['problems.php', 'Problem reports'], ['maintenance.php', 'Maintenance'], ['whatsnew.php', 'What\'s new and banners'],
                 ['terms.php', 'Licence terms'], ['deploy.php', 'Deployments'], ['backups.php', 'Backups'], ['audit.php', 'Audit log']],
-            'Settings' => [['users.php', 'Users'], ['settings.php', 'Settings'], ['keys.php', 'Signing key'], ['account.php', 'My account']],
+            'Settings' => [['users.php', 'Users'], ['settings.php', 'Settings'], ['keys.php', 'Signing key'], ['account.php', 'My account'], ['sales-settings.php', 'Sales settings']],
             'Help' => [['guide.php', 'Guide'], ['guide-sales.php', 'Sales guide']],
         ];
         // One icon per link (see view_icon).
         $icons = ['index.php' => 'business', 'tenant.php' => 'plus', 'clients.php' => 'clients', 'invoices.php' => 'billing', 'reports.php' => 'reports',
             'outbox.php' => 'outbox', 'automations.php' => 'automations', 'maintenance.php' => 'maintenance', 'deploy.php' => 'deploy',
             'problems.php' => 'flag', 'whatsnew.php' => 'bell', 'terms.php' => 'terms', 'backups.php' => 'backups', 'audit.php' => 'audit', 'users.php' => 'users', 'settings.php' => 'settings', 'keys.php' => 'key',
-            'account.php' => 'account', 'guide.php' => 'guide', 'guide-sales.php' => 'briefcase'];
+            'account.php' => 'account', 'guide.php' => 'guide', 'guide-sales.php' => 'briefcase',
+            'sales.php' => 'briefcase', 'sales-leads.php' => 'clients', 'sales-mailbox.php' => 'mail', 'sales-whatsapp.php' => 'outbox', 'sales-targeting.php' => 'flag',
+            'social.php' => 'bell', 'brand.php' => 'edit', 'insights.php' => 'reports', 'sales-audit.php' => 'eye', 'sales-settings.php' => 'settings'];
         $menu = '';
         $crumb = '';
         foreach ($groups as $heading => $links) {
