@@ -176,7 +176,7 @@ t_ok('mail: HTML has no raw <script> from the name', stripos($mail['html'], '<sc
 t_ok('mail: HTML has no raw <img> from the message', stripos($mail['html'], '<img src=x') === false && strpos($mail['html'], '&lt;img src=x onerror=alert(2)&gt;<br>Line two') !== false);
 t_ok('mail: the plain text keeps the words as typed', strpos($mail['text'], '<img src=x onerror=alert(2)>') !== false && strpos($mail['text'], 'Hello,') !== false);
 t_ok('mail: the subject is one line', strpos(maint_mail_build('T', "A\r\nBcc: x@y.z", 'b', $co)['subject'], "\n") === false);
-t_ok('mail: the layout says a plain thank you (not "your business")', strpos($mail['html'], '<strong>Thank you.</strong>') !== false && strpos($mail['html'], 'Thank you for your business') === false);
+t_ok('mail: the layout says a plain thank you (not "your business")', strpos($mail['html'], '>Thank you.</p>') !== false && strpos($mail['html'], 'Thank you for your business') === false);
 t_eq('mail: HTML in a draft is refused', 'Write the subject and message as plain text (no HTML).', maint_mail_check('Hi', 'a <b>bold</b> move'));
 t_ok('mail: an empty subject is refused', maint_mail_check('', 'body') !== '');
 t_ok('mail: an over-long message is refused', maint_mail_check('s', str_repeat('a', MAINT_MAIL_BODY_MAX + 1)) !== '');
