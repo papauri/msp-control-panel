@@ -148,8 +148,12 @@ data folders since they are sitting behind a db". FEATURE (owner's words). Owner
 - START FRESH: no import of the old copy's data. The panel's sales area starts empty; the old copy's data stays where it
   is as an archive. (So O3 is dropped; O4 still copies the .env keys; C2's doc/media redirects lose their purpose because
   old ids will not exist: re-decide C2 in Phase C.)
-- Test target: the owner creates an empty test database + user on the same cPanel; its details go in a local, git-ignored
-  test env file; it is declared the sales DB test target. Never the live panel DB in tests.
+- Owner 2026-12-06: "You are going to use the same database as msp": the sales tables live in the panel's own database
+  (the one db() opens from the panel .env), through the panel connection. No separate sales database, no sales DB
+  settings in sales/.env, and no separate test database.
+- Testing: the panel DB is LIVE. Builds are proven by pure suites (fake PDO / file backend in temp folders) and php -l.
+  Any test that writes real rows (e.g. a locking check on MySQL) runs only with the owner's OK for that exact run, on
+  throwaway rows/tables it removes; the first live use after the migration is a read-only smoke check.
 Design (to be planned by planner, spec-checked before any build: migration build = Fable spec-check per RULES):
 - Swap storage at the chokepoints: pm_load / pm_save / pm_update (sales/lib/store.php:57-160) on one generic table
   (e.g. sl_store: name PK, data LONGTEXT JSON, updated_at, version); a small file API (sl_files: path PK, mime, bytes

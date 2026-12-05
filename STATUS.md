@@ -74,10 +74,10 @@ Everything up to commit `5022fe1` is live:
   sales.php?tab=proposal (Billing note) render inside the panel with the new sidebar; S13 docs done (map card, 2026-12-06).
 - Owner 2026-12-06 (FEATURE): all sales storage moves into the panel database BEFORE Phase C: records, tasks (job
   queue, schedules, run state) AND pictures/PDFs/logos; no sales folder on the server. START FRESH (no import of the old
-  copy's data). Test target: the owner creates an empty test DB + user on the same cPanel (details in a local git-ignored
-  test env file). Plan section "PHASE D" in .claude/SALES_MERGE_PLAN.md (replaces L7).
-- NEXT: (1) owner creates the test DB; (2) fresh session: planner -> spec-check (Fable, migration build) -> db-builder ->
-  reviewer-critical for Phase D; owner OKs the exact SQL before it runs on the live DB; (3) then Phase C (C1 public shims:
+  copy's data). Owner: "You are going to use the same database as msp": sl_ tables in the panel's own DB through db(), no
+  separate sales or test DB; tests are pure (fake PDO), any real-row test needs the owner's OK for that run. Plan section "PHASE D" in .claude/SALES_MERGE_PLAN.md (replaces L7).
+- NEXT: (1) fresh session: planner -> spec-check (Fable, migration build) -> db-builder ->
+  reviewer-critical for Phase D; owner OKs the exact SQL before it runs on the live DB; (2) then Phase C (C1 public shims:
   must NOT inherit standalone admin; C2 re-decided since old ids will not exist), then the owner's steps (O3 dropped).
 - LATER: DNS lookups run while dormant; index.php ~:652,658 wrong dormant reason; PM_DATA_DIR=/ becomes ''; poll_run.php
   mixed line endings; pm_image_pick refuses uppercase/80+ char names; pm_users() reads USER_ lines for Audit lists; a
