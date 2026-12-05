@@ -76,8 +76,14 @@ Everything up to commit `5022fe1` is live:
   queue, schedules, run state) AND pictures/PDFs/logos; no sales folder on the server. START FRESH (no import of the old
   copy's data). Owner: "You are going to use the same database as msp": sl_ tables in the panel's own DB through db(), no
   separate sales or test DB; tests are pure (fake PDO), any real-row test needs the owner's OK for that run. Plan section "PHASE D" in .claude/SALES_MERGE_PLAN.md (replaces L7).
-- NEXT: (1) fresh session: planner -> spec-check (Fable, migration build) -> db-builder ->
-  reviewer-critical for Phase D; owner OKs the exact SQL before it runs on the live DB; (2) then Phase C (C1 public shims:
+- PHASE D IN PROGRESS 2026-12-06 (Claude): build plan D0-D16 in the plan (8602e58); D0 spec-check CHANGES, 6 blockers
+  written into the plan (SPEC-CHECK D0). Owner answers: Q-D1 build the sales backup (D14); Q-D3 first sales page open may
+  write default rows; Q-D2 (OK the 021 SQL) asked at D16. Building D1 (migration file + read-only check, nothing run)
+  and D2 (storage core) next, then D3-D16 in order.
+- Owner 2026-12-06 (FEATURE): one AI key + AI settings for the whole panel (Settings > AI; sales helpers use it; "We
+  pay" businesses may use the panel key; existing hotel set-ups untouched until resent; panel model picker). Planned as
+  "PHASE AI" in the plan: built in a fresh session AFTER Phase D, before Phase C.
+- NEXT: (1) finish Phase D (owner OKs the exact SQL before it runs on the live DB); (2) Phase AI; (3) then Phase C (C1 public shims:
   must NOT inherit standalone admin; C2 re-decided since old ids will not exist), then the owner's steps (O3 dropped).
 - LATER: DNS lookups run while dormant; index.php ~:652,658 wrong dormant reason; PM_DATA_DIR=/ becomes ''; poll_run.php
   mixed line endings; pm_image_pick refuses uppercase/80+ char names; pm_users() reads USER_ lines for Audit lists; a

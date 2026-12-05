@@ -413,6 +413,47 @@ paths, so every suite stays green after each task. D12 flips PM_DATA to sl:// la
 | D15 | Docs:<br>- `.claude/PROJECT.md`: sales storage = panel DB tables sl_store / sl_files; storage.php and storage_db.php added to the critical areas; PM_DATA_DIR removed.<br>- `STATUS.md`: the Phase D state and its next step.<br>- this plan: Phase C notes (O3 is gone; C1 needs no storage work).<br>- `sales/SOURCE.txt`: note that storage is changed from b706853. | `.claude/PROJECT.md`; `STATUS.md`; `.claude/SALES_MERGE_PLAN.md`; `sales/SOURCE.txt` | none (docs) | NORMAL | docs-keeper | D13 | "node ../AI-Setup/scripts/check-paths.mjs .claude/PROJECT.md" -> all found |
 | D16 | Gate, in this order:<br>1. reviewer-critical on the whole Phase D diff (risk-route.mjs), then a Fable final review (a high-risk diff after Opus passed).<br>2. Every suite: the 25 existing pure suites, the 9 sales suites, and sales_migration, sales_storage, sales_storage_db, sales_store_lint, sales_store_send (and sales_backup); none with --db.<br>3. The owner OKs the 021 SQL (Q-D2).<br>4. The main session runs "php scripts/migrate.php", then "php scripts/sales-store-check.php" (SELECT only), then "php scripts/export-db.php" (cp_ only).<br>5. Commit and push. Phase D ships dormant.<br>6. After the owner's Update from Remote: panel-act text of the P0.3 pages (unchanged). With Q-D3 yes, open sales.php, sales-leads.php and sales-settings.php: they render, and Health shows "Storage: panel database".<br>7. sales-store-check.php again: the rows now exist.<br>8. OWNER ONLY (agents never delete on the live host): the Phase 1 deploy opened sales pages, so sales/data and sales/output (with .htaccess) almost certainly exist on the host, holding dormant defaults. In cPanel File Manager, zip them as a backup, then remove both folders (START FRESH: nothing in them is kept). Then reopen sales.php: no folder comes back. | all of the above | none | CRITICAL (live DDL, live system) | reviewer-critical, then main session | D1-D15 | "git diff --name-only --diff-filter=M origin/main" -> nothing outside sales/, scripts/tests/sales_*, public/sales-image.php and docs; every suite "0 failed"; "php scripts/sales-store-check.php" -> both tables listed, exit 0 |
 
+SPEC-CHECK D0 (2026-12-06): CHANGES, 6 blockers. The main session wrote them in here. Builders MUST apply them; they
+win over the decisions and briefs above.
+- B1 (D2) Stat cache: PHP caches stat results for wrapper paths too, and only the plain file handler clears them. The
+  wrapper calls clearstatcache() after every commit, unlink, rename, mkdir, rmdir and touch. sales_storage_test covers
+  each case (is_file / filemtime / filesize right after the change; stamp files, social.php:2053).
+- B2 (D4, D7) Lock leak: a GET_LOCK is not freed by an exception the way flock is (that one dies with its handle). Every
+  SHORT lock uses pm_with_lock (try/finally), including agents.php:223-264 (a throw at 259), agents.php:282-296 and
+  outbound.php:38-47. Only the D5 run guards may stay bare (held for the whole process).
+- B3 (D3) Lock nesting: mail.php:123 holds mail_send and then maillog.php:26 runs pm_update('mail_log'). On MySQL before
+  5.7.5 or an old MariaDB, a second GET_LOCK frees the first one. pm_lock keeps its own count per name (re-entrant).
+  Only the first call runs GET_LOCK and only the last pm_unlock runs RELEASE_LOCK. A NULL result is a failure. The busy
+  probe (brand_launch.php:57-63) must report "busy" to the process that holds the lock. D3 tests the nesting.
+- B4 (D3) Appends: CONCAT returns NULL when the result is over max_allowed_packet, and a non-strict sql_mode stores ''
+  in the NOT NULL column. Append = UPDATE sl_files SET bytes = CONCAT(bytes, ?), size = size + ? WHERE path = ? AND
+  size + ? <= limit. Check rowCount: if 0, insert it when the row is missing, else throw. Every INSERT binds data/bytes
+  explicitly. put_new = INSERT ... ON DUPLICATE KEY UPDATE name = name (not INSERT IGNORE, which hides other errors).
+  sl_store writes refuse invalid UTF-8. D1's check script also prints @@sql_mode.
+- B5 (decision 3) Live data split: the old app read PM_DATA_DIR from the process environment, so an old cron line can
+  carry it. The dir backend needs PHP_SAPI cli AND getenv('PM_DATA_DIR') AND getenv('PM_TEST') (every suite sets PM_TEST,
+  e.g. sales_config_test.php:33).
+- B6 (D12) Tests must never reach the live DB: sales_config_test.php children at :85 and :109 run without PM_DATA_DIR,
+  so they would be DB mode, and this laptop's .env is the LIVE DB (the tables exist after D16). Fix:
+  - the backend choice is a pure function pm_store_backend_pick(string $sapi, array $env), tested in-process;
+  - store.php makes no DB call when it loads;
+  - any DB-mode child defines a db() that throws before store.php loads;
+  - rewrite the :85 and :109 cases.
+- Notes (not blockers; builders apply where cheap):
+  - N1 A commit on flush empties the buffer (or close appends it again in 'a' mode). ftruncate alone never commits: the
+    unlocked reader at social.php:67-69 would see an empty row. Write handles are closed explicitly.
+  - N2 The rename transaction rolls back in finally and refuses to start if a transaction is already open.
+  - N3 D16 step 4: migrate.php runs every unapplied file. First confirm 001-020 are recorded in cp_schema_migrations
+    (SELECT only).
+  - N4 agents.php:582: @ does not stop exceptions, and the line runs after a paid AI call outside the try at 583. Wrap
+    it (D4).
+  - N5 D15: MOVING.md and EMERGENCY.md say the panel export and move-check cover cp_ tables only (dbexport.php:16,
+    move-check.php:58), and how to move sl_ tables.
+Verified by D0 (no change): 021 goes through migrate.php:32-33; CREATE TABLE IF NOT EXISTS gives a note, not an
+exception (db.php:13); prepares are not emulated; VARCHAR(190) utf8mb4 fits the index; no panel code lists all tables;
+bootstrap.php has no output or session and is safe to require from a function; all sales functions are pm_*; the panel
+mailer/PDF load lazily; swarm.php:70 passes its env to the worker.
+
 RISKS (Phase D):
 - Speed: each pm_load is one query now, and big stores (leads) travel as one row. Measure at D16 step 6. A per-request
   read cache is LATER, not part of this build.
@@ -424,6 +465,9 @@ RISKS (Phase D):
   through php://memory instead.
 - fclose ignores a wrapper's close result. The wrapper therefore throws on a failed commit (D2 test), so a write is never
   silently lost.
+
+OWNER ANSWERS (Phase D, 2026-12-06): Q-D1 = (a) build D14, the sales backup. Q-D3 = yes, the first sales page open may
+write its default rows. Q-D2 (the SQL) is asked at D16, after the spec check and review.
 
 OPEN QUESTIONS FOR THE OWNER (Phase D):
 - Q-D1 Backups. Your panel backups (daily encrypted, and the Backups page download) cover only the cp_ tables, so
@@ -437,6 +481,26 @@ OPEN QUESTIONS FOR THE OWNER (Phase D):
 - Q-D3 Opening a sales page for the first time writes its empty default rows (pm_load on a miss, the one-time draft fix,
   the page-view log). After the read-only check, may the first sales page open write those rows? Recommended: yes. They
   are the same empty defaults the Phase 1 screens already wrote as files.
+
+## PHASE AI: one AI key and one set of AI settings for the whole panel (owner 2026-12-06; after Phase D, before Phase C)
+Owner 2026-12-06: "Use the same AI key and AI settings in the whole MSP panel". FEATURE (owner's words). Owner answers
+2026-12-06:
+- Scope: ONE panel AI settings page (Settings > AI): one sealed key per provider (Anthropic for writing, Google for
+  pictures, any other provider the panel supports) and the models. The Sales and Marketing helpers use it, so no AI keys
+  stay in sales/.env (ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL, AGENT_MODEL, GEMINI_API_KEY, GEMINI_MODEL, IMAGE_MODEL
+  move out). On a business's Assistant page (public/ai.php), a "We pay" business may choose "Use the panel's key"
+  instead of pasting one. Existing hotel Assistant set-ups stay exactly as they are until the owner sends again (no
+  automatic resend: the "do not mess" rule).
+- Models: the sales helpers follow the panel's automatic model picker (app/ai.php ai_auto_assign: newest affordable,
+  heavy models never), with roles Primary / Fast / Fallback plus a Pictures model, each Automatic or chosen by hand.
+  The code-fixed models in sales/lib/agents.php:375, :706 and sales/lib/sx_aiimage.php:85 go.
+- Timing: planned and built in a fresh session AFTER Phase D ships. Sales stays dormant, so nothing waits on it.
+Facts for the planner (2026-12-06): panel per-business AI = app/ai.php + public/ai.php + cp_ai_config (migration 013;
+key sealed under keys_derive('cp-ai-v1'), last 4 in clear). Sales readers of the AI env keys: sales/lib/agents.php (10
+lines), sx_aiimage.php (6), sx_photopost.php (3), brands.php (2), sx_learn.php (2). The panel key must be stored sealed
+in the database (never in a .env, never logged or shown); app/ai.php and cp_ai_config may only be CALLED, not edited,
+unless the owner OKs the exact change (the business "Use the panel's key" choice will need one: planner asks).
+Steps: planner -> spec-check (security: keys) -> builder-critical -> reviewer-critical (panel-hms-lead + panel-security-lead).
 
 ## PHASE C: cut-over to ONE live copy
 Build tasks (they ship dormant, before the owner's steps):
