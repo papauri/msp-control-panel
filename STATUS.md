@@ -72,8 +72,13 @@ Everything up to commit `5022fe1` is live:
 - Deploy check done 2026-12-06: the 10 existing panel pages read the same as the P0.3 baseline (only check-in/sign-in
   times and the billing@ setting from 752de8e differ); sales.php, sales-leads.php, social.php, sales-settings.php and
   sales.php?tab=proposal (Billing note) render inside the panel with the new sidebar; S13 docs done (map card, 2026-12-06).
-- NEXT: Phase C (C1 public shims: must NOT inherit standalone admin, see the plan's REVIEW NOTES; C2 old-app redirects +
-  index.php close), then the owner's steps O1-O9; later phases L1-L8, one per session.
+- Owner 2026-12-06 (FEATURE): all sales storage moves into the panel database BEFORE Phase C: records, tasks (job
+  queue, schedules, run state) AND pictures/PDFs/logos; no sales folder on the server. START FRESH (no import of the old
+  copy's data). Test target: the owner creates an empty test DB + user on the same cPanel (details in a local git-ignored
+  test env file). Plan section "PHASE D" in .claude/SALES_MERGE_PLAN.md (replaces L7).
+- NEXT: (1) owner creates the test DB; (2) fresh session: planner -> spec-check (Fable, migration build) -> db-builder ->
+  reviewer-critical for Phase D; owner OKs the exact SQL before it runs on the live DB; (3) then Phase C (C1 public shims:
+  must NOT inherit standalone admin; C2 re-decided since old ids will not exist), then the owner's steps (O3 dropped).
 - LATER: DNS lookups run while dormant; index.php ~:652,658 wrong dormant reason; PM_DATA_DIR=/ becomes ''; poll_run.php
   mixed line endings; pm_image_pick refuses uppercase/80+ char names; pm_users() reads USER_ lines for Audit lists; a
   refused billing POST still writes one activity line; ?file= still serves old proposal PDFs; create-proposal buttons

@@ -139,6 +139,33 @@ Folder layout (all NEW; NEW paths are written without backticks in this plan):
 | S12 | Phase 1 gate and review:<br>1. reviewer-critical on the whole diff (risk-route.mjs).<br>2. All 25 existing pure suites (php scripts/tests/NAME.php each, none with --db) plus the 7 new sales suites.<br>3. Commit and push. Phase 1 ships DORMANT: no sales/.env on the host and an empty sales/data.<br>4. After the owner's Update from Remote, panel-act text of the P0.3 pages is compared with the baseline: only the new sidebar links differ. Text and shots of sales.php, social.php and sales-settings.php show the empty sales screens inside the panel. | all of the above | `app/view.php` | CRITICAL (live system) | reviewer-critical, then main session | S1-S11 | `git diff --name-only --diff-filter=M origin/main` -> `app/view.php` (+ docs); every suite "0 failed"; after deploy `node .claude/tools/panel-act.mjs text index.php invoices.php outbox.php settings.php users.php` -> same text as P0.3 apart from the sidebar |
 | S13 | Docs:<br>- Add the sales area to `.claude/PROJECT.md` (critical areas for sales/) and to `STATUS.md` (a section for this merge with its next step).<br>- Add an index line to `../STATUS.md` (Proposals moving into the panel).<br>- Add a sales row to `.claude/DEPARTMENTS.md` routing only if the owner wants a sales lead (Q8). | `.claude/PROJECT.md`; `STATUS.md`; `../STATUS.md` | none (docs) | NORMAL | docs-keeper | S12 | `node ../AI-Setup/scripts/check-paths.mjs .claude/PROJECT.md` -> all found |
 
+## PHASE D: all sales storage in the panel database (owner 2026-12-06; runs BEFORE Phase C; replaces L7)
+Owner 2026-12-06: "I dont want tasks ad data saved locally but in our database istead. That way I dot have to migrate
+data folders since they are sitting behind a db". FEATURE (owner's words). Owner answers 2026-12-06:
+- Everything goes in the database: records (the 109 JSON stores via pm_load/pm_save/pm_update), tasks (job queue,
+  schedules, run state, stamps, heartbeats), AND files: pictures, PDFs, uploaded logos/signatures/hero images
+  (today in sales/data/*, sales/output/ (PM_OUT) and the run-time writes into sales/assets). No sales folder on the server.
+- START FRESH: no import of the old copy's data. The panel's sales area starts empty; the old copy's data stays where it
+  is as an archive. (So O3 is dropped; O4 still copies the .env keys; C2's doc/media redirects lose their purpose because
+  old ids will not exist: re-decide C2 in Phase C.)
+- Test target: the owner creates an empty test database + user on the same cPanel; its details go in a local, git-ignored
+  test env file; it is declared the sales DB test target. Never the live panel DB in tests.
+Design (to be planned by planner, spec-checked before any build: migration build = Fable spec-check per RULES):
+- Swap storage at the chokepoints: pm_load / pm_save / pm_update (sales/lib/store.php:57-160) on one generic table
+  (e.g. sl_store: name PK, data LONGTEXT JSON, updated_at, version); a small file API (sl_files: path PK, mime, bytes
+  LONGBLOB, size, updated_at) replacing every direct PM_DATA / PM_OUT / PM_ROOT.'/assets' write and read (grep: ~104
+  PM_DATA uses in 34 files, 13 PM_OUT, asset writes listed in P0.2 section 1); named locks via GET_LOCK replacing flock.
+- INVARIANT: pm_update keeps its no-lost-update guarantee (row lock in a transaction, or GET_LOCK; the row must exist
+  before it is locked). Note pm_load writes defaults on a miss, so a GET inserts rows.
+- A backend switch behind the chokepoints: the 9 pure suites keep the file backend in temp folders; a new DB suite runs
+  against the declared test DB only.
+- Daily JSON backups / archive (sales/data/backup, archive) are replaced by the panel's database backups.
+- Media serving: sales-image.php / doc / media read from sl_files. Mind max_allowed_packet (no file today > 8 MB).
+- New migration file(s) after 020 (CREATE TABLE only, sl_ prefix, no cp_ change); the owner sees the exact SQL and OKs it
+  before it runs on the live DB; then `php scripts/export-db.php` (it exports cp_* only into the git-ignored database/;
+  sl_ rows hold people's data and blobs: keep them out of that export unless the owner asks).
+- Sizes: measure on the live copy only, never from this laptop's dev copy (its data/ is a dev copy: never import it).
+
 ## PHASE C: cut-over to ONE live copy
 Build tasks (they ship dormant, before the owner's steps):
 
