@@ -69,11 +69,11 @@ Everything up to commit `5022fe1` is live:
   panel code change). Panel sign-in only (fails closed), sales-only CSP (unsafe-inline until L4), billing screens hidden
   and their POSTs refused, Team editor hidden. DORMANT: no SALES_LIVE=1 in sales/.env = nothing sends, spends or spawns;
   sales cron.php 404. Suites: 25 existing + 9 sales (scripts/tests/sales_*_test.php), all 0 failed.
-- NEXT (after the owner's Update from Remote): compare `node .claude/tools/panel-act.mjs text index.php tenant.php
-  clients.php invoices.php reports.php outbox.php automations.php settings.php users.php guide.php` with the P0.3
-  baseline (taken 2026-12-05, session scratchpad); shots of sales.php, social.php, sales-settings.php. Then S13 docs
-  (map card CRITICAL AREAS for sales/), then Phase C (C1 public shims: must NOT inherit standalone admin, see the plan's
-  REVIEW NOTES; C2 old-app redirects) and the owner's steps O1-O9. Later phases L1-L8 one per session.
+- Deploy check done 2026-12-06: the 10 existing panel pages read the same as the P0.3 baseline (only check-in/sign-in
+  times and the billing@ setting from 752de8e differ); sales.php, sales-leads.php, social.php, sales-settings.php and
+  sales.php?tab=proposal (Billing note) render inside the panel with the new sidebar; S13 docs done (map card, 2026-12-06).
+- NEXT: Phase C (C1 public shims: must NOT inherit standalone admin, see the plan's REVIEW NOTES; C2 old-app redirects +
+  index.php close), then the owner's steps O1-O9; later phases L1-L8, one per session.
 - LATER: DNS lookups run while dormant; index.php ~:652,658 wrong dormant reason; PM_DATA_DIR=/ becomes ''; poll_run.php
   mixed line endings; pm_image_pick refuses uppercase/80+ char names; pm_users() reads USER_ lines for Audit lists; a
   refused billing POST still writes one activity line; ?file= still serves old proposal PDFs; create-proposal buttons

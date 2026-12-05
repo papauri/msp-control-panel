@@ -1,4 +1,4 @@
-# MSP control panel: map card (updated 2026-11-23)
+# MSP control panel: map card (updated 2026-12-06)
 WHAT: Private PHP panel that licenses and bills the owner's hotel PMS/HMS installs (signed licence answers, trials, invoices, ProManaged billing).
 STACK: PHP 7.4+ (8.3 used), MySQL (tables prefixed cp_), openssl, vendored PHPMailer and TCPDF in lib/, cPanel hosting, GitHub (main).
 LIVE SYSTEM: yes   (details: see STATUS.md and README.md, never copied here)
@@ -16,6 +16,9 @@ CRITICAL AREAS:
 - decision -> app/status.php, app/trials.php, app/hms.php, app/domain.php, client/licence-verify.php, public/api/licence.php
 - state -> app/maintenance.php, public/maintenance.php, migrations/, scripts/migrate.php, database/
 - integrations -> public/api/licence.php, public/api/hms-staff.php, app/hms.php, app/ai.php, public/ai.php, app/deploy.php, client/licence-verify.php
+- sales (dormant, Phase 1 shipped 2026-12-05) -> sales/ (copy of ProManaged Proposals b706853, see sales/SOURCE.txt; sales/vendor committed), sales/.htaccess, sales/composer.json, sales/panel/entry.php (front controller: panel sign-in, sales CSP, route redirect), sales/panel/routes.php (route map, CSP, billing-POST refusal), sales/panel/image.php + public/sales-image.php (signed-in image server), sales/lib/auth.php (sign-in bridge, fails closed), sales/lib/store.php (data folders PM_DATA_DIR/PM_OUT_DIR; dormant switch pm_live/SALES_LIVE; pm_curl_exec), sales/lib/mail.php, sales/lib/engage.php, sales/cron.php (404 while dormant), sales/lib/run_agents.php, send_due.php, poll_run.php, social_run.php, agent_worker.php (CLI, exit while dormant), public/assets/sales/ (sales.css scoped .sales-app), app/view.php sidebar groups
+- sales messages/money -> sales/lib/mail.php, sales/lib/engage.php, sales/lib/run_agents.php, sales/lib/send_due.php, sales/lib/social_run.php (any sales send or spend: messages + money rules)
+- sales secrets -> sales/.env (never committed; sales/.gitignore covers data/, output/, .env), sales/.env.example (names only)
 KEY FILES:
 - README.md - setup on cPanel, security notes
 - BILLING.md - billing design
@@ -29,5 +32,8 @@ KEY FILES:
 - migrations/ - schema, applied in order by scripts/migrate.php
 - scripts/tests/ - test suites (_harness.php shared)
 - .claude/DEPLOY_HOTEL_SPEC.md - hotel side of Update from Remote
+- scripts/tests/sales_*_test.php - 9 sales suites (pure; keep them dormant, no live sends)
+- public/sales.php, sales-leads.php, sales-mailbox.php, sales-whatsapp.php, sales-targeting.php, social.php, brand.php, insights.php, sales-audit.php, sales-settings.php - 10 sales screens (inside the panel)
+- .claude/SALES_MERGE_PLAN.md - sales merge plan (Phase C and later still to do)
 CONVENTIONS: no Composer, no sodium, no build step; migrations applied by the agent, then `php scripts/export-db.php` refreshes database/ (git-ignored).
 DEEPER MAPS: BILLING.md (billing design) | STATUS.md (live state) | .claude/DEPARTMENTS.md (department leads: panel-billing/licensing/hms/messages/operations/support/security-lead, 2026-12-03)

@@ -15,6 +15,7 @@ other: a lead names the next one in its NEXT line.
 | Operations | `panel-operations-lead` | deployments (Update from Remote), maintenance windows, backups, exports, migrations, moving/emergency | migrations, backups, deploy flow, anything run by cron |
 | Support | `panel-support-lead` | problem reports, licence terms, What's new and banners, guides | wording the hotels' staff see from the panel |
 | Security and access | `panel-security-lead` | sign-in, 2-step codes, users, sessions, CSRF, rate limits, password reset, audit log, .htaccess, secrets | any change to access, input at a trust boundary, or secrets |
+| Sales (merged, dormant) | no sales lead (owner Q8): shared builders | `sales/` and the 10 public sales entries (`public/sales*.php`, social, brand, insights) | `panel-security-lead` for `sales/panel/` and `sales/lib/auth.php`; `panel-messages-lead` for anything that sends |
 
 Shared parts that no department owns: the page shell `app/view.php` and `public/assets/app.css` (screens go to the
 shared `ui-builder`, under the RULES.md UI rules), and `app/bootstrap.php`. The showcase stays with `artifacts-lead`.
